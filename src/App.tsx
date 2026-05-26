@@ -240,7 +240,7 @@ export const App: React.FC = () => {
                   width: '64px', 
                   height: '64px', 
                   borderRadius: '18px', 
-                  background: 'linear-gradient(135deg, #092c1c 0%, #00e5a3 100%)', 
+                  background: 'linear-gradient(135deg, #03242e 0%, #E6FF2D 100%)', 
                   color: '#fff', 
                   display: 'flex', 
                   alignItems: 'center', 
@@ -249,7 +249,7 @@ export const App: React.FC = () => {
                   fontWeight: 900, 
                   fontFamily: 'var(--font-display)', 
                   marginBottom: '24px',
-                  boxShadow: '0 8px 24px rgba(0, 229, 163, 0.15)'
+                  boxShadow: '0 8px 24px rgba(230, 255, 45, 0.15)'
                 }}>
                   V
                 </div>
@@ -416,8 +416,17 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   solanaFeePayerBalance,
   regenerateFeePayer,
 }) => {
-  const { login, logout, authenticated, user } = usePrivy();
+  const { login, logout, authenticated, user, ready } = usePrivy();
   const { wallets } = useWallets();
+
+  const [realWallet, setRealWallet] = useState<MockWallet | null>(null);
+  const [isDeriving, setIsDeriving] = useState(false);
+  const [realTronWeb, setRealTronWeb] = useState<any>(null);
+  const [balanceLoading, setBalanceLoading] = useState(false);
+
+  const hasCachedKey = user?.id ? !!sessionStorage.getItem(`veloce_derived_privkey_${user.id}`) : false;
+  const isAutoRecovering = authenticated && !realWallet && hasCachedKey;
+  const isSdkLoading = !ready;
 
   const getFeePayerAddress = () => {
     if (!solanaFeePayerPrivateKey) return '';
@@ -429,10 +438,6 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   };
   const solanaFeePayerAddress = getFeePayerAddress();
 
-  const [realWallet, setRealWallet] = useState<MockWallet | null>(null);
-  const [isDeriving, setIsDeriving] = useState(false);
-  const [realTronWeb, setRealTronWeb] = useState<any>(null);
-  const [balanceLoading, setBalanceLoading] = useState(false);
 
   const [transactions, setTransactions] = useState<MockTransaction[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -1054,6 +1059,29 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
     }
   };
 
+  if (isSdkLoading || isAutoRecovering) {
+    return (
+      <div className="kast-backdrop">
+        <div className="kast-phone-frame" style={{ border: '8px solid rgba(230, 255, 45, 0.08)' }}>
+          <div className="kast-dynamic-island"></div>
+          <div className="kast-screen fade-in" style={{ padding: '60px 24px', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '24px' }}>
+              <Loader2 size={38} className="spin-animation" style={{ color: 'var(--color-primary)' }} />
+              <div>
+                <h2 style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-display)', color: '#fff', marginBottom: '8px' }}>
+                  Acessando Carteira Segura
+                </h2>
+                <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', maxWidth: '245px', lineHeight: '1.5' }}>
+                  Sincronizando suas contas e saldos em dólar (USDT) nas redes Base, TRON e Solana...
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       {realWallet ? (
@@ -1231,7 +1259,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                   width: '64px', 
                   height: '64px', 
                   borderRadius: '18px', 
-                  background: 'linear-gradient(135deg, #092c1c 0%, #00e5a3 100%)', 
+                  background: 'linear-gradient(135deg, #03242e 0%, #E6FF2D 100%)', 
                   color: '#fff', 
                   display: 'flex', 
                   alignItems: 'center', 
@@ -1240,7 +1268,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                   fontWeight: 900, 
                   fontFamily: 'var(--font-display)', 
                   marginBottom: '24px',
-                  boxShadow: '0 8px 24px rgba(0, 229, 163, 0.15)'
+                  boxShadow: '0 8px 24px rgba(230, 255, 45, 0.15)'
                 }}>
                   V
                 </div>

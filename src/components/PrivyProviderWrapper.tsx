@@ -20,7 +20,7 @@ export const PrivyProviderWrapper: React.FC<PrivyWrapperProps> = ({ children, ap
         loginMethods: ['email', 'google', 'wallet'],
         appearance: {
           theme: 'dark',
-          accentColor: '#E53E3E', // TRON Ruby red
+          accentColor: '#E6FF2D', // Veloce Neon Lime
           showWalletLoginFirst: false,
         },
         // We configure the chains Privy supports. For TRON (Tier 2), Privy handles it via custom signing,

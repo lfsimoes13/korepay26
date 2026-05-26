@@ -8,15 +8,15 @@
   --bg-dark-card: rgba(255, 255, 255, 0.03);
   --bg-dark-input: rgba(255, 255, 255, 0.02);
   
-  --color-mint: #00e5a3;
-  --color-mint-glow: rgba(0, 229, 163, 0.15);
+  --color-mint: #E6FF2D;
+  --color-mint-glow: rgba(230, 255, 45, 0.15);
   --color-gold: #f0b83f;
   --color-gold-glow: rgba(240, 184, 63, 0.1);
   --color-red: #ff3344;
   --color-blue: #0052ff;
   
   --color-primary: var(--color-mint);
-  --color-primary-hover: #00ffb8;
+  --color-primary-hover: #e0f91a;
   --color-text-white: #ffffff;
   --color-text-gray: #8c8e8d;
   --color-text-secondary: var(--color-text-gray);
@@ -50,12 +50,12 @@ body {
   overflow: hidden;
 }
 
-/* Immersive Forest Green Glow Backdrop */
+/* Immersive Slate Teal Glow Backdrop */
 .kast-backdrop {
   min-height: 100vh;
   width: 100%;
   background: var(--bg-dark-absolute);
-  background-image: radial-gradient(circle at top, rgba(9, 44, 28, 0.35) 0%, rgba(3, 4, 3, 1) 70%);
+  background-image: radial-gradient(circle at top, rgba(3, 36, 46, 0.45) 0%, rgba(3, 4, 3, 1) 70%);
   display: flex;
   justify-content: center;
   align-items: center;
