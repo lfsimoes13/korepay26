@@ -696,9 +696,12 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   };
 
   const handleDeriveRealWallet = async () => {
-    const embeddedWallet = wallets.find((w) => w.walletClientType === 'privy');
+    // Highly resilient check supporting both privy client type and embedded connector type
+    const embeddedWallet = wallets.find((w) => w.walletClientType === 'privy' || w.connectorType === 'embedded');
     if (!embeddedWallet) {
-      alert('Nenhuma carteira embutida do Privy ativa encontrada. Verifique seu status de login.');
+      const walletsInfo = wallets.map(w => `${w.walletClientType || 'unknown'}/${w.connectorType || 'unknown'}:${w.address.slice(0, 6)}...`).join(', ') || 'Nenhuma';
+      addLog('error', `[ERRO WAAS] Nenhuma carteira embutida do Privy ativa encontrada. Conectadas: ${walletsInfo}`);
+      alert(`Nenhuma carteira embutida do Privy ativa encontrada.\nConectadas atualmente: ${walletsInfo}\n\nPor favor, aguarde de 2 a 5 segundos para a sincronização da rede e tente novamente.`);
       return;
     }
 
