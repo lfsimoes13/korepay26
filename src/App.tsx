@@ -57,7 +57,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 
 export const App: React.FC = () => {
   const [privyAppId, setPrivyAppId] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_privy_appid') || '';
+    return import.meta.env.VITE_PRIVY_APP_ID || localStorage.getItem('veloce_config_privy_appid') || '';
   });
   const [usdtContract, setUsdtContract] = useState<string>(() => {
     return localStorage.getItem('veloce_config_usdt_contract') || INITIAL_USDT_CONTRACT;
@@ -251,7 +251,7 @@ export const App: React.FC = () => {
       {renderSettingsOverlay()}
 
       {/* Render Privy if App ID is configured, otherwise prompt configuration in settings */}
-      {!privyAppId || privyAppId.trim() === '' || privyAppId.trim().startsWith('client-') ? (
+      {!privyAppId || privyAppId.trim() === '' ? (
         <div className="kast-backdrop">
           <div className="kast-phone-frame">
             <div className="kast-dynamic-island"></div>
