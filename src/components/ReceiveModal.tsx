@@ -41,7 +41,6 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
   const [withdrawTxHash, setWithdrawTxHash] = useState<string>('');
   const [withdrawError, setWithdrawError] = useState<string>('');
   const [statusLogs, setStatusLogs] = useState<string[]>([]);
-  const [countdown, setCountdown] = useState<number>(5); // Auto payout countdown for simulator
   // Reset PIX state when closing or tab changes
   useEffect(() => {
     if (!isOpen) {
@@ -73,117 +72,65 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
     }
   }, [isOpen, modalTab]);
 
-  // PIX Status Polling or Simulated Auto-Payout trigger
+  // PIX Status Polling
   useEffect(() => {
     if (!pixCharge || paymentStatus !== 'PENDING') return;
 
     let intervalId: any = null;
-    let timeoutId: any = null;
 
     const addLog = (msg: string) => {
       setStatusLogs(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]);
     };
 
-    if (pixCharge.isSimulated) {
-      addLog('🛠️ Simulador: Cobrança PIX criada. Aguardando pagamento de teste...');
-      
-      // Auto success countdown simulation
-      let currentSeconds = 5;
-      setCountdown(5);
-      
-      intervalId = setInterval(() => {
-        currentSeconds -= 1;
-        setCountdown(currentSeconds);
-        if (currentSeconds <= 0) {
+    addLog('🟢 Modo Real: Monitorando status de pagamento do PIX no gateway da CEX...');
+    
+    intervalId = setInterval(async () => {
+      try {
+        const check = await checkPixStatus(brasilBitcoinApiKey, brasilBitcoinApiSecret, pixCharge.txId);
+        if (check.success && check.status === 'PAID') {
           clearInterval(intervalId);
-          triggerSimulatedPayout();
+          addLog('✅ PIX Recebido e Confirmado na CEX!');
+          setPaymentStatus('PAID');
+          setWithdrawStatus('PROCESSING');
+          executeRealWithdrawal();
         }
-      }, 1000);
+      } catch (err: any) {
+        console.error('Real CEX status poll failed:', err);
+      }
+    }, 3000);
 
-      const triggerSimulatedPayout = async () => {
-        addLog('✅ PIX Pago! Simulando autorização de pagamento...');
-        setPaymentStatus('PAID');
-        setWithdrawStatus('PROCESSING');
-        addLog(`🏦 CEX Brasil Bitcoin: Creditando saldo BRL e executando ordem de compra a R$ ${exchangeRate.toFixed(2)}...`);
-        
-        // Wait 1.5 seconds for premium effect
-        setTimeout(async () => {
-          addLog(`💱 Conversão concluída: Gerado ${pixCharge.estimatedUsdt.toFixed(2)} USDT.`);
-          const destination = getAddressForChain(pixChain);
-          addLog(`📤 Disparando saque automático via rede ${pixChain} para o endereço: ${destination}...`);
-          
-          try {
-            const res = await withdrawUsdtFromCex('', '', pixCharge.estimatedUsdt, destination, pixChain);
-            if (res.success) {
-              setWithdrawStatus('SUCCESS');
-              setWithdrawTxHash(res.txHash || '');
-              addLog(`🎉 Saque simulado liquidado com sucesso! Hash: ${res.txHash}`);
-            } else {
-              setWithdrawStatus('FAILED');
-              setWithdrawError(res.error || 'Erro desconhecido');
-              addLog(`❌ Erro no saque: ${res.error}`);
-            }
-          } catch (e: any) {
-            setWithdrawStatus('FAILED');
-            setWithdrawError(e.message || 'Falha de rede');
-            addLog(`❌ Erro de processamento: ${e.message}`);
-          }
-        }, 1500);
-      };
+    const executeRealWithdrawal = async () => {
+      const destination = getAddressForChain(pixChain);
+      addLog(`💱 CEX: Executando compra automática de USDT e processando saque para a carteira Web3...`);
+      addLog(`📤 Enviando para a rede ${pixChain} -> ${destination}...`);
 
-    } else {
-      // REAL CEX POLLING
-      addLog('🟢 Modo Real: Monitorando status de pagamento do PIX no gateway da CEX...');
-      
-      intervalId = setInterval(async () => {
-        try {
-          const check = await checkPixStatus(brasilBitcoinApiKey, brasilBitcoinApiSecret, pixCharge.txId);
-          if (check.success && check.status === 'PAID') {
-            clearInterval(intervalId);
-            addLog('✅ PIX Recebido e Confirmado na CEX!');
-            setPaymentStatus('PAID');
-            setWithdrawStatus('PROCESSING');
-            executeRealWithdrawal();
-          }
-        } catch (err: any) {
-          console.error('Real CEX status poll failed:', err);
-        }
-      }, 3000);
+      try {
+        const res = await withdrawUsdtFromCex(
+          brasilBitcoinApiKey,
+          brasilBitcoinApiSecret,
+          pixCharge.estimatedUsdt,
+          destination,
+          pixChain
+        );
 
-      const executeRealWithdrawal = async () => {
-        const destination = getAddressForChain(pixChain);
-        addLog(`💱 CEX: Executando compra automática de USDT e processando saque para a carteira Web3...`);
-        addLog(`📤 Enviando para a rede ${pixChain} -> ${destination}...`);
-
-        try {
-          const res = await withdrawUsdtFromCex(
-            brasilBitcoinApiKey,
-            brasilBitcoinApiSecret,
-            pixCharge.estimatedUsdt,
-            destination,
-            pixChain
-          );
-
-          if (res.success) {
-            setWithdrawStatus('SUCCESS');
-            setWithdrawTxHash(res.txHash || '');
-            addLog(`🎉 Payout real liquidado! Hash da transação: ${res.txHash}`);
-          } else {
-            setWithdrawStatus('FAILED');
-            setWithdrawError(res.error || 'Erro de saque na corretora');
-            addLog(`❌ Erro no saque CEX PJ: ${res.error}`);
-          }
-        } catch (e: any) {
+        if (res.success) {
+          setWithdrawStatus('SUCCESS');
+          setWithdrawTxHash(res.txHash || '');
+          addLog(`🎉 Payout real liquidado! Hash da transação: ${res.txHash}`);
+        } else {
           setWithdrawStatus('FAILED');
-          setWithdrawError(e.message || 'Falha de conexão com a API');
-          addLog(`❌ Falha crítica de requisição: ${e.message}`);
+          setWithdrawError(res.error || 'Erro de saque na corretora');
+          addLog(`❌ Erro no saque CEX PJ: ${res.error}`);
         }
-      };
-    }
+      } catch (e: any) {
+        setWithdrawStatus('FAILED');
+        setWithdrawError(e.message || 'Falha de conexão com a API');
+        addLog(`❌ Falha crítica de requisição: ${e.message}`);
+      }
+    };
 
     return () => {
       if (intervalId) clearInterval(intervalId);
-      if (timeoutId) clearTimeout(timeoutId);
     };
   }, [pixCharge, paymentStatus]);
 
@@ -292,31 +239,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
     }
   };
 
-  // Force simulated paid state immediately for testing
-  const handleForcePaySimulation = () => {
-    if (!pixCharge || paymentStatus !== 'PENDING') return;
-    setStatusLogs(prev => [...prev, `⚡ [AÇÃO MANUAL] Forçando simulação de confirmação de pagamento...`]);
-    setCountdown(0);
-    setPaymentStatus('PAID');
-    setWithdrawStatus('PROCESSING');
-    
-    setTimeout(async () => {
-      const destination = getAddressForChain(pixChain);
-      try {
-        const res = await withdrawUsdtFromCex('', '', pixCharge.estimatedUsdt, destination, pixChain);
-        if (res.success) {
-          setWithdrawStatus('SUCCESS');
-          setWithdrawTxHash(res.txHash || '');
-        } else {
-          setWithdrawStatus('FAILED');
-          setWithdrawError(res.error || 'Erro simulado');
-        }
-      } catch (e: any) {
-        setWithdrawStatus('FAILED');
-        setWithdrawError(e.message);
-      }
-    }, 1000);
-  };
+
 
   const mainContent = (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '480px' }}>
@@ -665,30 +588,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Simulation Helpers */}
-                  {pixCharge.isSimulated && (
-                    <div style={{ marginTop: '20px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '16px' }}>
-                      <p style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '10px' }}>
-                        💡 <strong>Simulação Ativa:</strong> O PIX será liquidado e pago automaticamente em: <span style={{ color: 'var(--color-primary)', fontWeight: 'bold' }}>{countdown}s</span>
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleForcePaySimulation}
-                        style={{
-                          background: 'rgba(255,255,255,0.05)',
-                          color: '#fff',
-                          border: '1px solid rgba(255,255,255,0.08)',
-                          borderRadius: '10px',
-                          padding: '6px 12px',
-                          fontSize: '11px',
-                          cursor: 'pointer',
-                          fontWeight: 'bold'
-                        }}
-                      >
-                        Pagar PIX Agora (Simulado)
-                      </button>
-                    </div>
-                  )}
+
                 </div>
               ) : (
                 /* Pagamento Confirmado / Liquidando */

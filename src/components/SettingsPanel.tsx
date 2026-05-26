@@ -547,16 +547,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div style={{ background: 'rgba(240, 184, 63, 0.05)', border: '1px solid rgba(240, 184, 63, 0.15)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#f0b83f', fontWeight: 700 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(240, 184, 63, 0.15)', color: '#f0b83f', fontSize: '12px', fontWeight: 'bold' }}>!</span>
-                      Gateway em Modo Simulação
+                  <div style={{ background: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.15)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#ef4444', fontWeight: 700 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', fontSize: '12px', fontWeight: 'bold' }}>!</span>
+                      Gateway de Produção Inativo
                     </div>
                     <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: '1.5', margin: 0 }}>
-                      Nenhuma credencial configurada no arquivo <code>.env</code>. O aplicativo está rodando o simulador de alta fidelidade para testes de desenvolvimento.
+                      Nenhuma credencial configurada no arquivo <code>.env</code>. O processador de pagamentos via PIX e saques USDT está inativo (sem simulação local).
                     </p>
                     <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', fontSize: '10px', color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
-                      💡 Para ativar transações PIX e saques USDT de produção, preencha as chaves <code>VITE_BRASIL_BITCOIN_API_KEY</code> e <code>VITE_BRASIL_BITCOIN_API_SECRET</code> no seu arquivo <code>.env</code>.
+                      💡 Para habilitar os depósitos PIX-in automáticos e saques USDT em tempo real, preencha as chaves <code>VITE_BRASIL_BITCOIN_API_KEY</code> e <code>VITE_BRASIL_BITCOIN_API_SECRET</code> no seu ambiente ou no arquivo <code>.env</code> e reconstrua a aplicação.
                     </div>
                   </div>
                 );
