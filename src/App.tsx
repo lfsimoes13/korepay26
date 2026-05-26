@@ -59,39 +59,18 @@ export const App: React.FC = () => {
   const [privyAppId, setPrivyAppId] = useState<string>(() => {
     return import.meta.env.VITE_PRIVY_APP_ID || localStorage.getItem('veloce_config_privy_appid') || '';
   });
-  const [usdtContract, setUsdtContract] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_usdt_contract') || INITIAL_USDT_CONTRACT;
-  });
-  const [rpcUrl, setRpcUrl] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_rpc_url') || INITIAL_RPC_URL;
-  });
+  const [usdtContract, setUsdtContract] = useState<string>(INITIAL_USDT_CONTRACT);
+  const [rpcUrl, setRpcUrl] = useState<string>(INITIAL_RPC_URL);
 
   // Solana & Base EVM States
-  const [solanaRpc, setSolanaRpc] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_solana_rpc') || 'https://api.mainnet-beta.solana.com';
-  });
-  const [solanaUsdtMint, setSolanaUsdtMint] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_solana_usdt_mint') || 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
-  });
-  const [baseRpc, setBaseRpc] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_base_rpc') || 'https://mainnet.base.org';
-  });
-  const [baseUsdtContract, setBaseUsdtContract] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_base_usdt_contract') || '0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea';
-  });
+  const [solanaRpc, setSolanaRpc] = useState<string>('https://solana-rpc.publicnode.com');
+  const [solanaUsdtMint, setSolanaUsdtMint] = useState<string>('Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB');
+  const [baseRpc, setBaseRpc] = useState<string>('https://mainnet.base.org');
+  const [baseUsdtContract, setBaseUsdtContract] = useState<string>('0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea');
 
   // Ethereum Mainnet & Brasil Bitcoin States
-  const [ethereumRpc, setEthereumRpc] = useState<string>(() => {
-    const saved = localStorage.getItem('veloce_config_ethereum_rpc');
-    if (!saved || saved === 'https://cloudflare-eth.com') {
-      localStorage.setItem('veloce_config_ethereum_rpc', 'https://ethereum-rpc.publicnode.com');
-      return 'https://ethereum-rpc.publicnode.com';
-    }
-    return saved;
-  });
-  const [ethereumUsdtContract, setEthereumUsdtContract] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_ethereum_usdt_contract') || '0xdAC17F958D2ee523a2206206994597C13D831ec7';
-  });
+  const [ethereumRpc, setEthereumRpc] = useState<string>('https://ethereum-rpc.publicnode.com');
+  const [ethereumUsdtContract, setEthereumUsdtContract] = useState<string>('0xdAC17F958D2ee523a2206206994597C13D831ec7');
   const [brasilBitcoinApiKey, setBrasilBitcoinApiKey] = useState<string>(() => {
     return localStorage.getItem('veloce_config_brasil_bitcoin_apikey') || '';
   });

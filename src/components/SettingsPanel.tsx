@@ -41,21 +41,21 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   privyAppId: _privyAppId,
   setPrivyAppId: _setPrivyAppId,
   usdtContract,
-  setUsdtContract,
+  setUsdtContract: _setUsdtContract,
   rpcUrl,
-  setRpcUrl,
+  setRpcUrl: _setRpcUrl,
   solanaRpc,
-  setSolanaRpc,
+  setSolanaRpc: _setSolanaRpc,
   solanaUsdtMint,
-  setSolanaUsdtMint,
+  setSolanaUsdtMint: _setSolanaUsdtMint,
   baseRpc,
-  setBaseRpc,
+  setBaseRpc: _setBaseRpc,
   baseUsdtContract,
-  setBaseUsdtContract,
+  setBaseUsdtContract: _setBaseUsdtContract,
   ethereumRpc,
-  setEthereumRpc,
+  setEthereumRpc: _setEthereumRpc,
   ethereumUsdtContract,
-  setEthereumUsdtContract,
+  setEthereumUsdtContract: _setEthereumUsdtContract,
   brasilBitcoinApiKey,
   setBrasilBitcoinApiKey,
   brasilBitcoinApiSecret,
@@ -157,40 +157,30 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <TronIcon size={16} /> Rede TRON Cripto
               </div>
               <div className="kast-form-group">
-                <label className="kast-label" htmlFor="network-preset">Predefinição de Rede</label>
-                <select
+                <label className="kast-label" htmlFor="network-preset">Rede</label>
+                <div 
                   id="network-preset"
                   className="kast-input"
-                  value={
-                    usdtContract === 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' && rpcUrl === 'https://api.trongrid.io'
-                      ? 'mainnet'
-                      : usdtContract === 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf' && rpcUrl === 'https://api.nileex.io'
-                      ? 'nile'
-                      : 'custom'
-                  }
-                  onChange={(e) => {
-                    const preset = e.target.value;
-                    if (preset === 'mainnet') {
-                      setUsdtContract('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
-                      setRpcUrl('https://api.trongrid.io');
-                    } else if (preset === 'nile') {
-                      setUsdtContract('TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf');
-                      setRpcUrl('https://api.nileex.io');
-                    }
+                  style={{ 
+                    background: 'rgba(16, 185, 129, 0.05)', 
+                    border: '1px solid rgba(16, 185, 129, 0.2)', 
+                    color: '#10b981', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    height: '42px',
+                    padding: '0 12px',
+                    borderRadius: '10px'
                   }}
-                  style={{ background: 'var(--bg-dark-input)', color: '#fff', cursor: 'pointer' }}
                 >
-                  <option value="mainnet">🟢 TRON Mainnet (Rede Principal - Real)</option>
-                  <option value="nile">🧪 TRON Nile Testnet (Rede de Testes)</option>
-                  <option value="custom">⚙️ Configuração Personalizada</option>
-                </select>
+                  🟢 TRON Mainnet (Rede Principal - Produção)
+                </div>
               </div>
 
-              {usdtContract === 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' && rpcUrl === 'https://api.trongrid.io' && (
-                <div style={{ background: 'rgba(255, 62, 62, 0.05)', border: '1px solid rgba(255, 62, 62, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#ff8888', marginBottom: '16px', lineHeight: '1.4' }}>
-                  🟢 <strong>Modo TRON Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar TRX para cobrir taxas de energia da rede.
-                </div>
-              )}
+              <div style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#88ff88', marginBottom: '16px', lineHeight: '1.4' }}>
+                🟢 <strong>Modo TRON Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar TRX para cobrir taxas de energia da rede.
+              </div>
 
               <div className="kast-form-group">
                 <label className="kast-label" htmlFor="usdt-contract" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -200,10 +190,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   type="text"
                   id="usdt-contract"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={usdtContract}
-                  onChange={(e) => setUsdtContract(e.target.value)}
-                  disabled={usdtContract === 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' || usdtContract === 'TXYZopYRdj2D9XRtbG411XZZ3kM5VkAeBf'}
+                  disabled={true}
                 />
               </div>
 
@@ -213,10 +202,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   type="text"
                   id="rpc-url"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={rpcUrl}
-                  onChange={(e) => setRpcUrl(e.target.value)}
-                  disabled={rpcUrl === 'https://api.trongrid.io' || rpcUrl === 'https://api.nileex.io'}
+                  disabled={true}
                 />
               </div>
             </>
@@ -229,39 +217,29 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <SolanaIcon size={16} /> Rede Solana Cripto
               </div>
               <div className="kast-form-group">
-                <label className="kast-label">Predefinição de Rede</label>
-                <select
+                <label className="kast-label">Rede</label>
+                <div 
                   className="kast-input"
-                  value={
-                    solanaUsdtMint === 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' && (solanaRpc === 'https://api.mainnet-beta.solana.com' || solanaRpc === 'https://rpc.ankr.com/solana' || solanaRpc === 'https://solana-rpc.publicnode.com')
-                      ? 'mainnet'
-                      : solanaUsdtMint === 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' && solanaRpc === 'https://api.devnet.solana.com'
-                      ? 'devnet'
-                      : 'custom'
-                  }
-                  onChange={(e) => {
-                    const preset = e.target.value;
-                    if (preset === 'mainnet') {
-                      setSolanaUsdtMint('Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB');
-                      setSolanaRpc('https://solana-rpc.publicnode.com');
-                    } else if (preset === 'devnet') {
-                      setSolanaUsdtMint('Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB');
-                      setSolanaRpc('https://api.devnet.solana.com');
-                    }
+                  style={{ 
+                    background: 'rgba(16, 185, 129, 0.05)', 
+                    border: '1px solid rgba(16, 185, 129, 0.2)', 
+                    color: '#10b981', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    height: '42px',
+                    padding: '0 12px',
+                    borderRadius: '10px'
                   }}
-                  style={{ background: 'var(--bg-dark-input)', color: '#fff', cursor: 'pointer' }}
                 >
-                  <option value="mainnet">🟢 Solana Mainnet (Rede Principal - Real)</option>
-                  <option value="devnet">🧪 Solana Devnet (Rede de Testes)</option>
-                  <option value="custom">⚙️ Configuração Personalizada</option>
-                </select>
+                  🟢 Solana Mainnet (Rede Principal - Produção)
+                </div>
               </div>
 
-              {(solanaRpc === 'https://api.mainnet-beta.solana.com' || solanaRpc === 'https://rpc.ankr.com/solana' || solanaRpc === 'https://solana-rpc.publicnode.com') && (
-                <div style={{ background: 'rgba(255, 62, 62, 0.05)', border: '1px solid rgba(255, 62, 62, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#ff8888', marginBottom: '16px', lineHeight: '1.4' }}>
-                  🟢 <strong>Modo Solana Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar SOL para cobrir taxas de gás de rede.
-                </div>
-              )}
+              <div style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#88ff88', marginBottom: '16px', lineHeight: '1.4' }}>
+                🟢 <strong>Modo Solana Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar SOL para cobrir taxas de gás de rede.
+              </div>
 
               <div className="kast-form-group">
                 <label className="kast-label" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -270,10 +248,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <input
                   type="text"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={solanaUsdtMint}
-                  onChange={(e) => setSolanaUsdtMint(e.target.value)}
-                  disabled={solanaRpc !== 'https://api.mainnet-beta.solana.com' && solanaRpc !== 'https://rpc.ankr.com/solana' && solanaRpc !== 'https://solana-rpc.publicnode.com' && solanaRpc !== 'https://api.devnet.solana.com' && solanaRpc !== 'custom'}
+                  disabled={true}
                 />
               </div>
 
@@ -282,10 +259,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <input
                   type="text"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={solanaRpc}
-                  onChange={(e) => setSolanaRpc(e.target.value)}
-                  disabled={solanaRpc !== 'https://api.mainnet-beta.solana.com' && solanaRpc !== 'https://rpc.ankr.com/solana' && solanaRpc !== 'https://solana-rpc.publicnode.com' && solanaRpc !== 'https://api.devnet.solana.com' && solanaRpc !== 'custom'}
+                  disabled={true}
                 />
               </div>
 
@@ -444,39 +420,29 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <BaseIcon size={16} /> Rede Base L2 (EVM)
               </div>
               <div className="kast-form-group">
-                <label className="kast-label">Predefinição de Rede</label>
-                <select
+                <label className="kast-label">Rede</label>
+                <div 
                   className="kast-input"
-                  value={
-                    baseUsdtContract === '0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea' && baseRpc === 'https://mainnet.base.org'
-                      ? 'mainnet'
-                      : baseUsdtContract === '0x50c5725949a6f017460140b27a0aa0b4b8175e47' && baseRpc === 'https://sepolia.base.org'
-                      ? 'sepolia'
-                      : 'custom'
-                  }
-                  onChange={(e) => {
-                    const preset = e.target.value;
-                    if (preset === 'mainnet') {
-                      setBaseUsdtContract('0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea');
-                      setBaseRpc('https://mainnet.base.org');
-                    } else if (preset === 'sepolia') {
-                      setBaseUsdtContract('0x50c5725949a6f017460140b27a0aa0b4b8175e47');
-                      setBaseRpc('https://sepolia.base.org');
-                    }
+                  style={{ 
+                    background: 'rgba(16, 185, 129, 0.05)', 
+                    border: '1px solid rgba(16, 185, 129, 0.2)', 
+                    color: '#10b981', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    height: '42px',
+                    padding: '0 12px',
+                    borderRadius: '10px'
                   }}
-                  style={{ background: 'var(--bg-dark-input)', color: '#fff', cursor: 'pointer' }}
                 >
-                  <option value="mainnet">🟢 Base Mainnet (Rede Principal - Real)</option>
-                  <option value="sepolia">🧪 Base Sepolia Testnet (Rede de Testes)</option>
-                  <option value="custom">⚙️ Configuração Personalizada</option>
-                </select>
+                  🟢 Base Mainnet (Rede Principal - Produção)
+                </div>
               </div>
 
-              {baseRpc === 'https://mainnet.base.org' && (
-                <div style={{ background: 'rgba(255, 62, 62, 0.05)', border: '1px solid rgba(255, 62, 62, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#ff8888', marginBottom: '16px', lineHeight: '1.4' }}>
-                  🟢 <strong>Modo Base Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar ETH para cobrir taxas de gás de rede.
-                </div>
-              )}
+              <div style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#88ff88', marginBottom: '16px', lineHeight: '1.4' }}>
+                🟢 <strong>Modo Base Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar ETH para cobrir taxas de gás de rede.
+              </div>
 
               <div className="kast-form-group">
                 <label className="kast-label" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -485,10 +451,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <input
                   type="text"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={baseUsdtContract}
-                  onChange={(e) => setBaseUsdtContract(e.target.value)}
-                  disabled={baseRpc !== 'https://mainnet.base.org' && baseRpc !== 'https://sepolia.base.org' && baseRpc !== 'custom'}
+                  disabled={true}
                 />
               </div>
 
@@ -497,10 +462,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <input
                   type="text"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={baseRpc}
-                  onChange={(e) => setBaseRpc(e.target.value)}
-                  disabled={baseRpc !== 'https://mainnet.base.org' && baseRpc !== 'https://sepolia.base.org' && baseRpc !== 'custom'}
+                  disabled={true}
                 />
               </div>
             </>
@@ -513,33 +477,29 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <EthereumIcon size={16} /> Rede Ethereum Mainnet (L1)
               </div>
               <div className="kast-form-group">
-                <label className="kast-label">Predefinição de Rede</label>
-                <select
+                <label className="kast-label">Rede</label>
+                <div 
                   className="kast-input"
-                  value={
-                    ethereumUsdtContract === '0xdAC17F958D2ee523a2206206994597C13D831ec7' && ethereumRpc === 'https://ethereum-rpc.publicnode.com'
-                      ? 'mainnet'
-                      : 'custom'
-                  }
-                  onChange={(e) => {
-                    const preset = e.target.value;
-                    if (preset === 'mainnet') {
-                      setEthereumUsdtContract('0xdAC17F958D2ee523a2206206994597C13D831ec7');
-                      setEthereumRpc('https://ethereum-rpc.publicnode.com');
-                    }
+                  style={{ 
+                    background: 'rgba(16, 185, 129, 0.05)', 
+                    border: '1px solid rgba(16, 185, 129, 0.2)', 
+                    color: '#10b981', 
+                    display: 'flex', 
+                    alignItems: 'center', 
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                    height: '42px',
+                    padding: '0 12px',
+                    borderRadius: '10px'
                   }}
-                  style={{ background: 'var(--bg-dark-input)', color: '#fff', cursor: 'pointer' }}
                 >
-                  <option value="mainnet">🟢 Ethereum Mainnet (Rede Principal - Real)</option>
-                  <option value="custom">⚙️ Configuração Personalizada</option>
-                </select>
+                  🟢 Ethereum Mainnet (Rede Principal - Produção)
+                </div>
               </div>
 
-              {ethereumRpc === 'https://ethereum-rpc.publicnode.com' && (
-                <div style={{ background: 'rgba(255, 62, 62, 0.05)', border: '1px solid rgba(255, 62, 62, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#ff8888', marginBottom: '16px', lineHeight: '1.4' }}>
-                  🟢 <strong>Modo Ethereum Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar ETH para cobrir taxas de gás (gwei) da rede L1.
-                </div>
-              )}
+              <div style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.15)', borderRadius: '8px', padding: '10px', fontSize: '11px', color: '#88ff88', marginBottom: '16px', lineHeight: '1.4' }}>
+                🟢 <strong>Modo Ethereum Mainnet Ativo:</strong> Esta rede utiliza fundos <strong>reais</strong>. Certifique-se de carregar ETH para cobrir taxas de gás (gwei) da rede L1.
+              </div>
 
               <div className="kast-form-group">
                 <label className="kast-label" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -548,10 +508,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <input
                   type="text"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={ethereumUsdtContract}
-                  onChange={(e) => setEthereumUsdtContract(e.target.value)}
-                  disabled={ethereumRpc === 'https://ethereum-rpc.publicnode.com'}
+                  disabled={true}
                 />
               </div>
 
@@ -560,10 +519,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <input
                   type="text"
                   className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
+                  style={{ fontFamily: 'var(--font-mono)', opacity: 0.6, cursor: 'not-allowed' }}
                   value={ethereumRpc}
-                  onChange={(e) => setEthereumRpc(e.target.value)}
-                  disabled={ethereumRpc === 'https://ethereum-rpc.publicnode.com'}
+                  disabled={true}
                 />
               </div>
 
