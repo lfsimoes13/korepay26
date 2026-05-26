@@ -35,7 +35,7 @@ export const fetchSolanaBalances = async (
     let usdtSolBalance = 0;
     try {
       const mintPubKey = new PublicKey(usdtMintAddress);
-      const ata = await getAssociatedTokenAddress(mintPubKey, pubKey);
+      const ata = await getAssociatedTokenAddress(mintPubKey, pubKey, true);
       const balanceResponse = await connection.getTokenAccountBalance(ata);
       usdtSolBalance = balanceResponse.value.uiAmount ?? 0;
     } catch (e) {
@@ -95,8 +95,8 @@ export const executeSolanaTransfer = async (
       }
     } else {
       const mintPubKey = new PublicKey(usdtMintAddress);
-      const sourceATA = await getAssociatedTokenAddress(mintPubKey, keypair.publicKey);
-      const destinationATA = await getAssociatedTokenAddress(mintPubKey, recipientPubKey);
+      const sourceATA = await getAssociatedTokenAddress(mintPubKey, keypair.publicKey, true);
+      const destinationATA = await getAssociatedTokenAddress(mintPubKey, recipientPubKey, true);
 
       const transaction = new Transaction();
 
@@ -139,7 +139,7 @@ export const executeSolanaTransfer = async (
       // Add SPL transfer instruction for administrative fee if applicable
       if (feeAmount && feeAmount > 0 && feeRecipientAddress) {
         const feeRecipientPubKey = new PublicKey(feeRecipientAddress);
-        const feeDestinationATA = await getAssociatedTokenAddress(mintPubKey, feeRecipientPubKey);
+        const feeDestinationATA = await getAssociatedTokenAddress(mintPubKey, feeRecipientPubKey, true);
 
         let needsFeeATA = false;
         try {
