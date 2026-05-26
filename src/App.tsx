@@ -1142,20 +1142,32 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                   <KeyRound size={28} />
                 </div>
 
-                <h1 className="auth-title" style={{ fontSize: '24px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '12px', color: '#fff' }}>Ativar Carteira</h1>
+                <h1 className="auth-title" style={{ fontSize: '24px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '12px', color: '#fff' }}>Ativar Conta Digital</h1>
                 <p className="auth-subtitle" style={{ fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: '1.5', marginBottom: '24px' }}>
-                  Sua conta Privy está conectada! Assine a mensagem digital para derivar com segurança suas chaves para <strong>TRON</strong>, <strong>Solana</strong> e <strong>Base</strong>.
+                  Sua conexão foi realizada! Para garantir a segurança dos seus fundos, vamos ativar o seu cofre de acesso seguro exclusivo.
                 </p>
 
-                <div style={{ background: 'rgba(255, 255, 255, 0.02)', border: '1px solid var(--border-glass)', borderRadius: '14px', padding: '16px', marginBottom: '28px', fontSize: '11px', color: 'var(--color-text-muted)', lineHeight: '1.5', textAlign: 'left' }}>
-                  🛡️ <strong>Derivação Não Custodial</strong>: Suas chaves são computadas na memória local a partir da sua assinatura. O Veloce Bank nunca encosta nos seus ativos ou armazena chaves privadas.
+                {/* Gorgeous visual step indicator */}
+                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px', background: 'rgba(255, 255, 255, 0.01)', border: '1px solid var(--border-glass)', borderRadius: '14px', padding: '16px', textAlign: 'left' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#10b981', fontWeight: 600 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '20px', height: '20px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', fontSize: '10px', fontWeight: 'bold' }}>✓</span>
+                    Identificação conectada com sucesso
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#fff', fontWeight: 600 }}>
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '20px', height: '20px', borderRadius: '50%', background: 'var(--color-primary)', color: '#000', fontSize: '10px', fontWeight: 'bold' }}>2</span>
+                    Ativação do cofre digital de segurança (Pendente)
+                  </div>
+                </div>
+
+                <div style={{ background: 'rgba(0, 229, 163, 0.02)', border: '1px solid rgba(0, 229, 163, 0.15)', borderRadius: '14px', padding: '16px', marginBottom: '28px', fontSize: '11px', color: 'var(--color-text-muted)', lineHeight: '1.5', textAlign: 'left' }}>
+                  🔒 <strong>Cofre Autônomo e Seguro</strong>: Seus ativos são protegidos por criptografia militar local. O Veloce Bank nunca possui a custódia das suas chaves ou acesso ao seu saldo. Apenas você controla o seu dinheiro.
                 </div>
 
                 {isDeriving ? (
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '16px' }}>
                     <Loader2 size={24} className="spin-animation" style={{ color: 'var(--color-primary)' }} />
                     <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                      Aguardando assinatura do Privy...
+                      Ativando cofre digital... Confirme no popup de segurança.
                     </span>
                   </div>
                 ) : (
@@ -1180,7 +1192,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                         boxShadow: '0 4px 15px rgba(0, 229, 163, 0.2)' 
                       }}
                     >
-                      Assinar & Derivar Contas
+                      Ativar Minha Conta Digital
                     </button>
                     <button 
                       className="kast-action-btn" 
