@@ -517,50 +517,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 />
               </div>
 
-              <div className="settings-section-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '24px' }}>
-                🏦 Gateway CEX (Brasil Bitcoin PJ)
-              </div>
-              
-              {(() => {
-                const envApiKey = import.meta.env.VITE_BRASIL_BITCOIN_API_KEY || '';
-                const envApiSecret = import.meta.env.VITE_BRASIL_BITCOIN_API_SECRET || '';
-                const isConfigured = envApiKey.trim().length > 10 && envApiSecret.trim().length > 10;
 
-                return isConfigured ? (
-                  <div style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#10b981', fontWeight: 700 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', fontSize: '12px', fontWeight: 'bold' }}>✓</span>
-                      Conexão de Produção Ativa
-                    </div>
-                    <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: '1.5', margin: 0 }}>
-                      O Gateway está operando com chaves de produção reais configuradas de forma segura no servidor. Chaves e segredos estão blindados contra inspeção visual e acessos de terceiros.
-                    </p>
-                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
-                        <span style={{ color: 'var(--color-text-muted)' }}>Chave de API (PJ):</span>
-                        <span style={{ fontFamily: 'var(--font-mono)', color: '#fff', fontWeight: 600 }}>••••••••{envApiKey.substring(envApiKey.length - 6)} 🔒</span>
-                      </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
-                        <span style={{ color: 'var(--color-text-muted)' }}>Segredo de API (PJ):</span>
-                        <span style={{ fontFamily: 'var(--font-mono)', color: '#fff', fontWeight: 600 }}>•••••••••••••••••••••••• 🔒</span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ background: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.15)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#ef4444', fontWeight: 700 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(239, 68, 68, 0.15)', color: '#ef4444', fontSize: '12px', fontWeight: 'bold' }}>!</span>
-                      Gateway de Produção Inativo
-                    </div>
-                    <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: '1.5', margin: 0 }}>
-                      Nenhuma credencial configurada no arquivo <code>.env</code>. O processador de pagamentos via PIX e saques USDT está inativo (sem simulação local).
-                    </p>
-                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', fontSize: '10px', color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
-                      💡 Para habilitar os depósitos PIX-in automáticos e saques USDT em tempo real, preencha as chaves <code>VITE_BRASIL_BITCOIN_API_KEY</code> e <code>VITE_BRASIL_BITCOIN_API_SECRET</code> no seu ambiente ou no arquivo <code>.env</code> e reconstrua a aplicação.
-                    </div>
-                  </div>
-                );
-              })()}
             </>
           )}
 
