@@ -17,7 +17,8 @@ export default defineConfig({
   build: {
     rollupOptions: {
       external: [
-        /^@solana.*/,
+        '@solana/kit',
+        /^@solana-program.*/,
       ],
     },
   },
