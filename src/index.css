@@ -1353,7 +1353,7 @@ body {
 .sig-spin {
   width: 48px;
   height: 48px;
-  border: 3px solid rgba(0, 229, 163, 0.1);
+  border: 3px solid rgba(230, 255, 45, 0.1);
   border-top-color: var(--color-mint);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -1364,7 +1364,7 @@ body {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: rgba(0, 229, 163, 0.08);
+  background: rgba(230, 255, 45, 0.08);
   border: 2px solid var(--color-mint);
   color: var(--color-mint);
   display: flex;
@@ -1373,4 +1373,484 @@ body {
   margin-bottom: 20px;
   box-shadow: 0 0 16px var(--color-mint-glow);
 }
+
+/* ============================================================================
+   KARTA.SOCIAL PREMIUM DESIGN SYSTEM
+   ============================================================================ */
+
+/* Karta Header Customization */
+.karta-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 64px;
+  margin-bottom: 30px;
+  width: 100%;
+}
+
+.karta-avatar-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f4b251; /* Outfit / Karta golden yellow */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  position: relative;
+  cursor: pointer;
+  border: 1.5px solid rgba(255,255,255,0.1);
+  transition: transform var(--transition-fast);
+}
+.karta-avatar-btn:hover {
+  transform: scale(1.05);
+}
+
+.karta-avatar-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #1c1c1e;
+  border: 1.5px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8e8e93;
+}
+
+.karta-header-title {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  color: #8e8e93;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.karta-chat-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #1c1c1e;
+  border: 1px solid rgba(255,255,255,0.06);
+  color: var(--color-text-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.karta-chat-btn:hover {
+  background: rgba(255,255,255,0.05);
+}
+
+/* Karta Consolidated Balance */
+.karta-balance-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 32px;
+}
+
+.karta-balance-row {
+  display: flex;
+  align-items: flex-start;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1.0;
+}
+
+.karta-balance-symbol {
+  font-size: 42px;
+  margin-top: 6px;
+  margin-right: 2px;
+  font-weight: 800;
+}
+
+.karta-balance-integer {
+  font-size: 68px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.karta-balance-decimals {
+  font-size: 34px;
+  margin-top: 6px;
+  font-weight: 800;
+}
+
+/* Karta Large Capsule Action Buttons */
+.karta-action-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.karta-action-btn-capsule {
+  flex: 1;
+  height: 58px;
+  border-radius: 22px;
+  background: #E6FF2D; /* Vibrant Lime Neon */
+  color: #000000;
+  font-size: 16px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 15px rgba(230, 255, 45, 0.1);
+}
+.karta-action-btn-capsule:hover {
+  transform: translateY(-1.5px);
+  background: #f0ff55;
+  box-shadow: 0 6px 20px rgba(230, 255, 45, 0.2);
+}
+.karta-action-btn-capsule:active {
+  transform: translateY(0.5px);
+}
+
+/* Karta KYC Verify Identity Banner Card */
+.karta-kyc-card {
+  width: 100%;
+  background: #E6FF2D;
+  border-radius: 26px;
+  padding: 24px;
+  color: #000000;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  cursor: pointer;
+  transition: all 0.25s var(--transition-smooth);
+  box-shadow: 0 4px 20px rgba(230, 255, 45, 0.1);
+  text-align: left;
+}
+.karta-kyc-card:hover {
+  transform: scale(1.01) translateY(-1px);
+  box-shadow: 0 6px 24px rgba(230, 255, 45, 0.25);
+}
+
+.karta-kyc-left {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex: 1;
+}
+
+.karta-kyc-icon-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.04);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.karta-kyc-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: rgba(0, 0, 0, 0.5);
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.karta-kyc-title {
+  font-size: 19px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  margin-bottom: 2px;
+  letter-spacing: -0.01em;
+}
+
+.karta-kyc-subtitle {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.75);
+}
+
+.karta-kyc-progress-row {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.karta-kyc-progress-bar {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.karta-kyc-progress-seg {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.1);
+}
+.karta-kyc-progress-seg.done {
+  background: #000;
+}
+
+.karta-kyc-progress-text {
+  font-size: 9px;
+  font-weight: 800;
+  color: rgba(0, 0, 0, 0.5);
+  letter-spacing: 0.06em;
+}
+
+.karta-kyc-arrow {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+
+/* Karta Virtual & Metal Visa Cards Grid */
+.karta-cards-grid {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 20px;
+}
+
+.karta-visa-mini-card {
+  flex: 1;
+  background: #1c1c1e;
+  border: 1.5px solid rgba(255,255,255,0.03);
+  border-radius: 22px;
+  padding: 18px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 110px;
+  cursor: pointer;
+  transition: all 0.2s;
+  overflow: hidden;
+  text-align: left;
+}
+.karta-visa-mini-card:hover {
+  border-color: rgba(255,255,255,0.08);
+  background: #242426;
+}
+
+.karta-visa-mini-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.karta-visa-chip-icon {
+  width: 28px;
+  height: 18px;
+  border-radius: 4px;
+  background: #E6FF2D; /* Virtual yellow */
+}
+.karta-visa-chip-icon.metal {
+  background: #5c5c5e; /* Metal dark */
+}
+
+.karta-visa-mini-title {
+  font-size: 15px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  color: #ffffff;
+}
+
+.karta-visa-mini-status {
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: #8e8e93;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.karta-visa-padlock-overlay {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(0.5px);
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Karta Karat Referral Card */
+.karta-rewards-card {
+  width: 100%;
+  background: #121214;
+  border: 1.5px solid rgba(230, 255, 45, 0.12);
+  border-radius: 22px;
+  padding: 16px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: left;
+}
+.karta-rewards-card:hover {
+  border-color: rgba(230, 255, 45, 0.3);
+  background: #18181b;
+}
+
+.karta-rewards-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.karta-rewards-diamond-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(230, 255, 45, 0.08);
+  border: 1px solid rgba(230, 255, 45, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #E6FF2D;
+}
+
+.karta-rewards-title {
+  font-size: 15px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  color: #ffffff;
+}
+
+.karta-rewards-desc {
+  font-size: 12px;
+  color: #8e8e93;
+}
+
+.karta-rewards-right {
+  text-align: right;
+}
+
+.karta-rewards-points {
+  font-size: 15px;
+  font-weight: 700;
+  color: #E6FF2D;
+  font-family: var(--font-display);
+}
+
+.karta-rewards-value {
+  font-size: 12px;
+  color: #8e8e93;
+}
+
+/* Karta Transactions Container */
+.karta-transactions-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 0 4px;
+}
+
+.karta-tx-section-title {
+  font-size: 22px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  color: #ffffff;
+}
+
+.karta-tx-view-all {
+  font-size: 12px;
+  font-weight: 700;
+  color: #E6FF2D;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.karta-transactions-box {
+  width: 100%;
+  background: #121214;
+  border: 1px solid rgba(255,255,255,0.03);
+  border-radius: 26px;
+  padding: 24px;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.karta-tx-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 20px 0;
+  gap: 12px;
+}
+
+.karta-tx-empty-emoji {
+  font-size: 40px;
+}
+
+.karta-tx-empty-title {
+  font-size: 17px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+.karta-tx-empty-desc {
+  font-size: 13px;
+  color: #8e8e93;
+  max-width: 250px;
+  line-height: 1.4;
+}
+
+/* Mobile Typography legibility enhancements */
+@media (max-width: 480px) {
+  .karta-balance-integer {
+    font-size: 58px;
+  }
+  .karta-balance-symbol {
+    font-size: 36px;
+  }
+  .karta-balance-decimals {
+    font-size: 28px;
+  }
+  .karta-kyc-title {
+    font-size: 17px;
+  }
+  .karta-kyc-subtitle {
+    font-size: 12px;
+  }
+  .karta-visa-mini-title {
+    font-size: 14px;
+  }
+  .karta-tx-section-title {
+    font-size: 20px;
+  }
+}
+
 

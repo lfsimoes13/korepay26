@@ -11,12 +11,13 @@ import {
   Home,
   Wallet,
   Settings as SettingsIcon,
-  ChevronRight,
   Eye,
   EyeOff,
-  Globe,
-  TrendingUp,
-  X
+  X,
+  Fingerprint,
+  ArrowRight,
+  Lock,
+  Gem
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
@@ -125,7 +126,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [showTxsDrawer, setShowTxsDrawer] = useState(false);
   const [showReceiveDrawer, setShowReceiveDrawer] = useState(false);
   const [revealedPrivateKeyChain, setRevealedPrivateKeyChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | null>(null);
-  const [carouselIndex, setCarouselIndex] = useState(1);
   const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
 
   // Total balance summation
@@ -253,171 +253,199 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {/* Screen Scroll Container */}
         <div className="kast-screen fade-in">
           
-          {/* Header section (Visible only on Home, Accounts tabs for visual consistency) */}
+          {/* Header section matching Karta.social */}
           {(currentTab === 'home' || currentTab === 'accounts') && (
-            <header className="kast-header">
-              <div className="kast-avatar" onClick={() => setShowAvatarDrawer(true)} title="Opções de Conta">
-                {userWallet.email ? userWallet.email.charAt(0).toUpperCase() : 'U'}
+            <header className="karta-header">
+              <div className="karta-avatar-btn" onClick={() => setShowAvatarDrawer(true)}>
+                <span>🐶</span>
+                <div className="karta-avatar-badge">
+                  <SettingsIcon size={8} />
+                </div>
               </div>
 
-              <div style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '13px', letterSpacing: '0.1em', color: 'var(--color-text-white)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <UsdtIcon size={16} />
-                <span>VELOCE BANK</span>
+              <div className="karta-header-title">
+                VELOCE BALANCE (USDT)
               </div>
 
               <button 
-                className="kast-bell-btn" 
+                className="karta-chat-btn" 
                 onClick={() => setShowLogsDrawer(!showLogsDrawer)}
                 title="Mostrar Logs Técnicos"
                 style={{ color: logs.some(l => l.type === 'error') ? 'var(--color-red)' : 'var(--color-mint)' }}
               >
-                <Bell size={16} />
+                <Bell size={18} />
               </button>
             </header>
           )}
 
-          {/* TAB 1: HOME */}
-          {currentTab === 'home' && (
-            <div className="fade-in">
-              {/* Balance display */}
-              <div className="kast-balance-section">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', marginBottom: '4px' }}>
-                  <UsdtIcon size={14} />
-                  <span className="kast-balance-title" style={{ margin: 0 }}>Patrimônio Consolidado</span>
-                </div>
-                <div className="kast-balance-amount">
-                  ${totalUsdt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </div>
-                <div className="kast-balance-fiat">
-                  ≈ R$ {(totalUsdt * 5.24).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} BRL
-                </div>
+          {/* TAB 1: HOME (KARTA STYLE REDESIGN) */}
+          {currentTab === 'home' && (() => {
+            const formattedBalance = totalUsdt.toFixed(2);
+            const [integerPart, decimalPart] = formattedBalance.split('.');
 
-                {/* Carousel dots mapping to chains */}
-                <div className="kast-carousel-dots">
-                  <div className={`kast-dot ${carouselIndex === 0 ? 'active' : ''}`} onClick={() => setCarouselIndex(0)} />
-                  <div className={`kast-dot ${carouselIndex === 1 ? 'active' : ''}`} onClick={() => setCarouselIndex(1)} />
-                  <div className={`kast-dot ${carouselIndex === 2 ? 'active' : ''}`} onClick={() => setCarouselIndex(2)} />
-                  <div className={`kast-dot ${carouselIndex === 3 ? 'active' : ''}`} onClick={() => setCarouselIndex(3)} />
-                </div>
-
-                {/* Mini metrics display based on active dot with SVG icons */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '11px', color: 'var(--color-text-gray)', marginTop: '8px', fontWeight: 500, fontFamily: 'var(--font-mono)' }}>
-                  {carouselIndex === 0 && (
-                    <>
-                      <TronIcon size={12} />
-                      <span>TRON: ${userWallet.usdtBalance.toFixed(2)} USDT • {userWallet.trxBalance.toFixed(2)} TRX</span>
-                    </>
-                  )}
-                  {carouselIndex === 1 && (
-                    <>
-                      <SolanaIcon size={12} />
-                      <span>Solana: ${(userWallet.usdtSolBalance || 0).toFixed(2)} USDT • ${(userWallet.solBalance || 0).toFixed(4)} SOL</span>
-                    </>
-                  )}
-                  {carouselIndex === 2 && (
-                    <>
-                      <BaseIcon size={12} />
-                      <span>Base: ${(userWallet.usdtBaseBalance || 0).toFixed(2)} USDT • ${(userWallet.ethBalance || 0).toFixed(4)} ETH</span>
-                    </>
-                  )}
-                  {carouselIndex === 3 && (
-                    <>
-                      <EthereumIcon size={12} />
-                      <span>Ethereum: ${(userWallet.usdtEthBalance || 0).toFixed(2)} USDT • ${(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH</span>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Action buttons (Receive, Pay, Swap, Sync) */}
-              <div className="kast-action-grid">
-                <div className="kast-action-card" onClick={() => setShowReceiveDrawer(true)}>
-                  <div className="kast-action-btn">
-                    <ArrowDownLeft size={20} />
-                  </div>
-                  <span className="kast-action-text">Receive</span>
-                </div>
-
-                <div className="kast-action-card" onClick={() => setCurrentTab('pay')}>
-                  <div className="kast-action-btn">
-                    <ArrowUpRight size={20} />
-                  </div>
-                  <span className="kast-action-text">Pay</span>
-                </div>
-
-                <div className="kast-action-card" onClick={() => setCurrentTab('swap')}>
-                  <div className="kast-action-btn">
-                    <RefreshCw size={20} className={balanceLoading ? "spin-animation" : ""} />
-                  </div>
-                  <span className="kast-action-text">Swap</span>
-                </div>
-
-                <div className="kast-action-card" onClick={handleManualRefresh}>
-                  <div className="kast-action-btn">
-                    <TrendingUp size={20} />
-                  </div>
-                  <span className="kast-action-text">Sync</span>
-                </div>
-              </div>
-
-              {/* Campaign Cards Section */}
-              <div className="kast-campaign-container">
-                {/* Solana Gasless status card */}
-                <div className="kast-campaign-card" onClick={() => setIsGaslessEnabled(!isGaslessEnabled)} style={{ cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <span className={`kast-card-tag ${isGaslessEnabled ? 'mint' : 'gold'}`}>
-                      {isGaslessEnabled ? 'Ativo ✨' : 'Ativar ⚡'}
-                    </span>
-                    <span style={{ fontSize: '10px', color: 'var(--color-text-muted)' }}>Solana WaaS</span>
-                  </div>
-                  <div className="kast-card-title">Transações Sem Gás</div>
-                  <p className="kast-card-subtitle" style={{ marginBottom: '14px' }}>
-                    {isGaslessEnabled 
-                      ? 'Taxas de USDT patrocinadas na Solana! Transmita fundos com 0 SOL de saldo.' 
-                      : 'Toque para ativar patrocínio de rede com o Master Fee Payer.'}
-                  </p>
-                  <div className="kast-progress-container">
-                    <div className="kast-progress-fill" style={{ width: isGaslessEnabled ? '100%' : '0%' }}></div>
-                  </div>
-                  <div style={{ fontSize: '9px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-mono)' }}>
-                    Master Fee Payer: {truncateAddress(solanaFeePayerAddress)} ({solanaFeePayerBalance.toFixed(4)} SOL)
+            return (
+              <div className="fade-in">
+                {/* Balance display exactly like Karta */}
+                <div className="karta-balance-container">
+                  <div className="karta-balance-row">
+                    <span className="karta-balance-symbol">$</span>
+                    <span className="karta-balance-integer">{Number(integerPart).toLocaleString()}</span>
+                    <span className="karta-balance-decimals">.{decimalPart}</span>
                   </div>
                 </div>
 
-                {/* RPC Connection status card */}
-                <div className="kast-campaign-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                    <span className="kast-card-tag mint">Conectado</span>
-                    <Globe size={14} style={{ color: 'var(--color-mint)' }} />
-                  </div>
-                  <div className="kast-card-title">Status da Blockchain</div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontFamily: 'var(--font-mono)' }}>
-                      <span style={{ color: 'var(--color-text-gray)' }}>TRON Nile RPC:</span>
-                      <span style={{ color: '#ff3344' }}>{rpcUrl.includes('nile') ? 'Testnet 🧪' : 'Mainnet 🟢'}</span>
+                {/* Large capsule action buttons */}
+                <div className="karta-action-row">
+                  <button className="karta-action-btn-capsule" onClick={() => setShowReceiveDrawer(true)}>
+                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>+</span> Top up
+                  </button>
+                  <button className="karta-action-btn-capsule" onClick={() => setCurrentTab('pay')}>
+                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>↑</span> Send
+                  </button>
+                </div>
+
+                {/* Verify Identity Banner Card */}
+                <div 
+                  className="karta-kyc-card" 
+                  onClick={() => alert("Verificação de Identidade (KYC) em breve! No momento, você pode realizar transações livremente no modo descentralizado.")}
+                >
+                  <div style={{ width: '100%' }}>
+                    <div className="karta-kyc-left">
+                      <div className="karta-kyc-icon-circle">
+                        <Fingerprint size={28} />
+                      </div>
+                      <div>
+                        <div className="karta-kyc-tag">GET YOUR CRYPTO CARD</div>
+                        <div className="karta-kyc-title">Verify Your Identity</div>
+                        <div className="karta-kyc-subtitle">Unlock full power of Veloce</div>
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontFamily: 'var(--font-mono)' }}>
-                      <span style={{ color: 'var(--color-text-gray)' }}>Solana RPC:</span>
-                      <span style={{ color: '#14F195' }}>{solanaRpc.includes('devnet') ? 'Devnet 🧪' : 'Mainnet 🟢'}</span>
+                    
+                    <div className="karta-kyc-progress-row">
+                      <div className="karta-kyc-progress-bar">
+                        <div className="karta-kyc-progress-seg done"></div>
+                        <div className="karta-kyc-progress-seg"></div>
+                        <div className="karta-kyc-progress-seg"></div>
+                        <div className="karta-kyc-progress-seg"></div>
+                      </div>
+                      <div className="karta-kyc-progress-text">1 of 4 STEPS DONE</div>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', fontFamily: 'var(--font-mono)' }}>
-                      <span style={{ color: 'var(--color-text-gray)' }}>Base Sepolia:</span>
-                      <span style={{ color: '#0052ff' }}>{baseRpc.includes('sepolia') ? 'Sepolia 🧪' : 'Mainnet 🟢'}</span>
+                  </div>
+                  <div className="karta-kyc-arrow">
+                    <ArrowRight size={18} />
+                  </div>
+                </div>
+
+                {/* Visa Virtual & Metal Cards Grid */}
+                <div className="karta-cards-grid">
+                  <div className="karta-visa-mini-card" onClick={() => alert("Cartão de Crédito Visa Virtual em breve! Aguarde o lançamento oficial da funcionalidade.")}>
+                    <div className="karta-visa-mini-top">
+                      <div className="karta-visa-chip-icon"></div>
+                      <span className="karta-visa-mini-status">Virtual</span>
+                    </div>
+                    <div className="karta-visa-mini-title">Visa Virtual</div>
+                    <div className="karta-visa-padlock-overlay">
+                      <Lock size={20} style={{ color: 'var(--color-primary)' }} />
+                    </div>
+                  </div>
+
+                  <div className="karta-visa-mini-card" onClick={() => alert("Cartão de Crédito Visa Metal em breve! Aguarde o lançamento oficial da funcionalidade.")}>
+                    <div className="karta-visa-mini-top">
+                      <div className="karta-visa-chip-icon metal"></div>
+                      <span className="karta-visa-mini-status">Metal</span>
+                    </div>
+                    <div className="karta-visa-mini-title">Visa Metal</div>
+                    <div className="karta-visa-padlock-overlay">
+                      <Lock size={20} style={{ color: 'var(--color-primary)' }} />
                     </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Transactions Row Link */}
-              <div className="kast-row-item" onClick={() => setShowTxsDrawer(true)}>
-                <span className="kast-row-title">Ver Histórico de Transações</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--color-mint)' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 600 }}>{userTxs.length} itens</span>
-                  <ChevronRight size={16} />
+                {/* Karat Rewards Referral Card */}
+                <div className="karta-rewards-card" onClick={() => alert("Sistema de Pontos Karat em breve! Ganhe convidando amigos e realizando swaps.")}>
+                  <div className="karta-rewards-left">
+                    <div className="karta-rewards-diamond-circle">
+                      <Gem size={20} />
+                    </div>
+                    <div>
+                      <div className="karta-rewards-title">Karat</div>
+                      <div className="karta-rewards-desc">Invite Friends to Earn</div>
+                    </div>
+                  </div>
+                  <div className="karta-rewards-right">
+                    <div className="karta-rewards-points">0.00 💎</div>
+                    <div className="karta-rewards-value">0.00 USDT</div>
+                  </div>
+                </div>
+
+                {/* Transactions Row Header */}
+                <div className="karta-transactions-title-row">
+                  <span className="karta-tx-section-title">Transactions</span>
+                  <span className="karta-tx-view-all" onClick={() => setShowTxsDrawer(true)}>
+                    View All ({userTxs.length})
+                  </span>
+                </div>
+
+                {/* Transactions Card Box */}
+                <div className="karta-transactions-box">
+                  {userTxs.length === 0 ? (
+                    <div className="karta-tx-empty-state">
+                      <span className="karta-tx-empty-emoji">🧐</span>
+                      <div className="karta-tx-empty-title">No History Yet</div>
+                      <div className="karta-tx-empty-desc">
+                        Once you start making transactions, they will appear here.
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      {userTxs.slice(0, 3).map((tx) => {
+                        const isSend = 
+                          tx.from === userWallet.address || 
+                          tx.from === userWallet.solAddress || 
+                          tx.from === userWallet.baseAddress;
+                        const dateStr = new Date(tx.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' });
+                        
+                        return (
+                          <div 
+                            key={tx.hash}
+                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.03)' }}
+                          >
+                            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: isSend ? 'rgba(255,51,68,0.08)' : 'rgba(230,255,45,0.08)', color: isSend ? 'var(--color-red)' : 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                {isSend ? '↑' : '↓'}
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#fff' }}>
+                                  {isSend ? 'Sent USDT' : 'Received USDT'}
+                                </div>
+                                <div style={{ fontSize: '10px', color: '#8e8e93', marginTop: '2px' }}>{dateStr} • {tx.chain}</div>
+                              </div>
+                            </div>
+                            <div style={{ textAlign: 'right' }}>
+                              <div style={{ fontSize: '14px', fontWeight: 'bold', color: isSend ? '#fff' : '#E6FF2D' }}>
+                                {isSend ? '-' : '+'}{tx.amount.toFixed(2)} USDT
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Manual Faucet Sync Helper (kept small below logs) */}
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '24px', gap: '12px' }}>
+                  <button 
+                    onClick={handleManualRefresh} 
+                    style={{ background: 'transparent', border: 'none', color: '#8e8e93', fontSize: '10px', textDecoration: 'underline', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    <RefreshCw size={10} className={balanceLoading ? "spin-animation" : ""} />
+                    Sincronizar saldos on-chain
+                  </button>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TAB 2: ACCOUNTS */}
           {currentTab === 'accounts' && (
