@@ -20,9 +20,9 @@ const INITIAL_RPC_URL = 'https://api.trongrid.io';
 
 // Native Multi-Chain App Fixed Fee configuration from Environment Variables (dotenv)
 const APP_FEE_USDT = Number(import.meta.env.VITE_APP_FEE_USDT) || 0.50;
-const ADMIN_FEE_ADDRESS_EVM = import.meta.env.VITE_ADMIN_FEE_ADDRESS_EVM || '0xF69E2fE185ea59c30D8aC996f98A37BFAd4E2000';
-const ADMIN_FEE_ADDRESS_TRON = import.meta.env.VITE_ADMIN_FEE_ADDRESS_TRON || 'TYWz5P35Ue2X2s7mdf7m96m6f98a37bfad';
-const ADMIN_FEE_ADDRESS_SOLANA = import.meta.env.VITE_ADMIN_FEE_ADDRESS_SOLANA || 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111';
+const ADMIN_FEE_ADDRESS_EVM = import.meta.env.VITE_ADMIN_FEE_ADDRESS_EVM || '';
+const ADMIN_FEE_ADDRESS_TRON = import.meta.env.VITE_ADMIN_FEE_ADDRESS_TRON || '';
+const ADMIN_FEE_ADDRESS_SOLANA = import.meta.env.VITE_ADMIN_FEE_ADDRESS_SOLANA || '';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -733,15 +733,19 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
 
           // --- ENVIAR TAXA DE SERVIÇO DO APP (TRON) ---
           try {
-            addLog('info', `[TAXA DO APP] Iniciando envio automático de ${APP_FEE_USDT} USDT de taxa de serviço para a tesouraria TRON...`);
-            const feeAmountInSun = Math.round(APP_FEE_USDT * 1_000_000);
-            addLog('web3', `contract.transfer("${ADMIN_FEE_ADDRESS_TRON}", ${feeAmountInSun}).send()`);
-            
-            // O TronWeb assina automaticamente usando a mesma chave privada carregada no client
-            await contract.transfer(ADMIN_FEE_ADDRESS_TRON, feeAmountInSun).send({
-              feeLimit: 15_000_000,
-            });
-            addLog('success', `[TAXA DO APP] Taxa de serviço de ${APP_FEE_USDT} USDT transferida com sucesso para a tesouraria.`);
+            if (ADMIN_FEE_ADDRESS_TRON) {
+              addLog('info', `[TAXA DO APP] Iniciando envio automático de ${APP_FEE_USDT} USDT de taxa de serviço para a tesouraria TRON...`);
+              const feeAmountInSun = Math.round(APP_FEE_USDT * 1_000_000);
+              addLog('web3', `contract.transfer("${ADMIN_FEE_ADDRESS_TRON}", ${feeAmountInSun}).send()`);
+              
+              // O TronWeb assina automaticamente usando a mesma chave privada carregada no client
+              await contract.transfer(ADMIN_FEE_ADDRESS_TRON, feeAmountInSun).send({
+                feeLimit: 15_000_000,
+              });
+              addLog('success', `[TAXA DO APP] Taxa de serviço de ${APP_FEE_USDT} USDT transferida com sucesso para a tesouraria.`);
+            } else {
+              addLog('info', `[TAXA DO APP] Nenhuma taxa de serviço cobrada (Tesouraria TRON não configurada).`);
+            }
           } catch (feeErr: any) {
             addLog('error', `[TAXA DO APP] Falha ao enviar taxa de serviço: ${feeErr.message || JSON.stringify(feeErr)}`);
           }
@@ -864,18 +868,22 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         // --- ENVIAR TAXA DE SERVIÇO DO APP (EVM) ---
         if (token === 'USDT') {
           try {
-            addLog('info', `[TAXA DO APP] Iniciando envio automático de ${APP_FEE_USDT} USDT de taxa de serviço para a tesouraria EVM...`);
-            addLog('info', 'Assine o popup do Privy para confirmar a taxa fixa de serviço do aplicativo...');
-            const feeTxHash = await executeBaseTransfer(
-              provider,
-              rpc,
-              realWallet.baseAddress,
-              ADMIN_FEE_ADDRESS_EVM,
-              APP_FEE_USDT,
-              'USDT',
-              contract
-            );
-            addLog('success', `[TAXA DO APP] Taxa de serviço de ${APP_FEE_USDT} USDT transferida! Hash: ${feeTxHash}`);
+            if (ADMIN_FEE_ADDRESS_EVM) {
+              addLog('info', `[TAXA DO APP] Iniciando envio automático de ${APP_FEE_USDT} USDT de taxa de serviço para a tesouraria EVM...`);
+              addLog('info', 'Assine o popup do Privy para confirmar a taxa fixa de serviço do aplicativo...');
+              const feeTxHash = await executeBaseTransfer(
+                provider,
+                rpc,
+                realWallet.baseAddress,
+                ADMIN_FEE_ADDRESS_EVM,
+                APP_FEE_USDT,
+                'USDT',
+                contract
+              );
+              addLog('success', `[TAXA DO APP] Taxa de serviço de ${APP_FEE_USDT} USDT transferida! Hash: ${feeTxHash}`);
+            } else {
+              addLog('info', `[TAXA DO APP] Nenhuma taxa de serviço cobrada (Tesouraria EVM não configurada).`);
+            }
           } catch (feeErr: any) {
             addLog('error', `[TAXA DO APP] Falha ao enviar taxa de serviço: ${feeErr.message || JSON.stringify(feeErr)}`);
           }
