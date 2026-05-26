@@ -9,18 +9,16 @@ interface ReceiveModalProps {
   onClose: () => void;
   userWallet: MockWallet;
   inline?: boolean;
-  brasilBitcoinApiKey?: string;
-  brasilBitcoinApiSecret?: string;
 }
 
 export const ReceiveModal: React.FC<ReceiveModalProps> = ({ 
   isOpen, 
   onClose, 
   userWallet, 
-  inline = false,
-  brasilBitcoinApiKey = '',
-  brasilBitcoinApiSecret = ''
+  inline = false
 }) => {
+  const brasilBitcoinApiKey = import.meta.env.VITE_BRASIL_BITCOIN_API_KEY || '';
+  const brasilBitcoinApiSecret = import.meta.env.VITE_BRASIL_BITCOIN_API_SECRET || '';
   const [modalTab, setModalTab] = useState<'CRYPTO' | 'PIX'>('CRYPTO');
   
   // Crypto standard tab states

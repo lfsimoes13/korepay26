@@ -14,10 +14,8 @@ import {
   Eye,
   EyeOff,
   X,
-  Fingerprint,
-  ArrowRight,
   Lock,
-  Gem
+  User
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
@@ -58,10 +56,6 @@ interface DashboardProps {
   setEthereumRpc: (val: string) => void;
   ethereumUsdtContract: string;
   setEthereumUsdtContract: (val: string) => void;
-  brasilBitcoinApiKey: string;
-  setBrasilBitcoinApiKey: (val: string) => void;
-  brasilBitcoinApiSecret: string;
-  setBrasilBitcoinApiSecret: (val: string) => void;
   isGaslessEnabled: boolean;
   setIsGaslessEnabled: (val: boolean) => void;
   solanaFeePayerAddress: string;
@@ -107,10 +101,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   setEthereumRpc,
   ethereumUsdtContract,
   setEthereumUsdtContract,
-  brasilBitcoinApiKey,
-  setBrasilBitcoinApiKey,
-  brasilBitcoinApiSecret,
-  setBrasilBitcoinApiSecret,
   isGaslessEnabled,
   setIsGaslessEnabled,
   solanaFeePayerAddress,
@@ -257,14 +247,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {(currentTab === 'home' || currentTab === 'accounts') && (
             <header className="karta-header">
               <div className="karta-avatar-btn" onClick={() => setShowAvatarDrawer(true)}>
-                <span>🐶</span>
+                <User size={20} style={{ color: '#000' }} />
                 <div className="karta-avatar-badge">
                   <SettingsIcon size={8} />
                 </div>
               </div>
 
               <div className="karta-header-title">
-                VELOCE BALANCE (USDT)
+                SALDO VELOCE (USDT)
               </div>
 
               <button 
@@ -297,43 +287,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {/* Large capsule action buttons */}
                 <div className="karta-action-row">
                   <button className="karta-action-btn-capsule" onClick={() => setShowReceiveDrawer(true)}>
-                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>+</span> Top up
+                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>+</span> Adicionar
                   </button>
                   <button className="karta-action-btn-capsule" onClick={() => setCurrentTab('pay')}>
-                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>↑</span> Send
+                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>↑</span> Enviar
                   </button>
-                </div>
-
-                {/* Verify Identity Banner Card */}
-                <div 
-                  className="karta-kyc-card" 
-                  onClick={() => alert("Verificação de Identidade (KYC) em breve! No momento, você pode realizar transações livremente no modo descentralizado.")}
-                >
-                  <div style={{ width: '100%' }}>
-                    <div className="karta-kyc-left">
-                      <div className="karta-kyc-icon-circle">
-                        <Fingerprint size={28} />
-                      </div>
-                      <div>
-                        <div className="karta-kyc-tag">GET YOUR CRYPTO CARD</div>
-                        <div className="karta-kyc-title">Verify Your Identity</div>
-                        <div className="karta-kyc-subtitle">Unlock full power of Veloce</div>
-                      </div>
-                    </div>
-                    
-                    <div className="karta-kyc-progress-row">
-                      <div className="karta-kyc-progress-bar">
-                        <div className="karta-kyc-progress-seg done"></div>
-                        <div className="karta-kyc-progress-seg"></div>
-                        <div className="karta-kyc-progress-seg"></div>
-                        <div className="karta-kyc-progress-seg"></div>
-                      </div>
-                      <div className="karta-kyc-progress-text">1 of 4 STEPS DONE</div>
-                    </div>
-                  </div>
-                  <div className="karta-kyc-arrow">
-                    <ArrowRight size={18} />
-                  </div>
                 </div>
 
                 {/* Visa Virtual & Metal Cards Grid */}
@@ -361,28 +319,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Karat Rewards Referral Card */}
-                <div className="karta-rewards-card" onClick={() => alert("Sistema de Pontos Karat em breve! Ganhe convidando amigos e realizando swaps.")}>
-                  <div className="karta-rewards-left">
-                    <div className="karta-rewards-diamond-circle">
-                      <Gem size={20} />
-                    </div>
-                    <div>
-                      <div className="karta-rewards-title">Karat</div>
-                      <div className="karta-rewards-desc">Invite Friends to Earn</div>
-                    </div>
-                  </div>
-                  <div className="karta-rewards-right">
-                    <div className="karta-rewards-points">0.00 💎</div>
-                    <div className="karta-rewards-value">0.00 USDT</div>
-                  </div>
-                </div>
-
                 {/* Transactions Row Header */}
                 <div className="karta-transactions-title-row">
-                  <span className="karta-tx-section-title">Transactions</span>
+                  <span className="karta-tx-section-title">Transações</span>
                   <span className="karta-tx-view-all" onClick={() => setShowTxsDrawer(true)}>
-                    View All ({userTxs.length})
+                    Ver Todas ({userTxs.length})
                   </span>
                 </div>
 
@@ -391,9 +332,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   {userTxs.length === 0 ? (
                     <div className="karta-tx-empty-state">
                       <span className="karta-tx-empty-emoji">🧐</span>
-                      <div className="karta-tx-empty-title">No History Yet</div>
+                      <div className="karta-tx-empty-title">Nenhum Histórico</div>
                       <div className="karta-tx-empty-desc">
-                        Once you start making transactions, they will appear here.
+                        Assim que realizar transações, elas aparecerão aqui.
                       </div>
                     </div>
                   ) : (
@@ -416,7 +357,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                               </div>
                               <div>
                                 <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#fff' }}>
-                                  {isSend ? 'Sent USDT' : 'Received USDT'}
+                                  {isSend ? 'USDT Enviado' : 'USDT Recebido'}
                                 </div>
                                 <div style={{ fontSize: '10px', color: '#8e8e93', marginTop: '2px' }}>{dateStr} • {tx.chain}</div>
                               </div>
@@ -804,10 +745,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 setEthereumRpc={setEthereumRpc}
                 ethereumUsdtContract={ethereumUsdtContract}
                 setEthereumUsdtContract={setEthereumUsdtContract}
-                brasilBitcoinApiKey={brasilBitcoinApiKey}
-                setBrasilBitcoinApiKey={setBrasilBitcoinApiKey}
-                brasilBitcoinApiSecret={brasilBitcoinApiSecret}
-                setBrasilBitcoinApiSecret={setBrasilBitcoinApiSecret}
                 isGaslessEnabled={isGaslessEnabled}
                 setIsGaslessEnabled={setIsGaslessEnabled}
                 solanaFeePayerAddress={solanaFeePayerAddress}
@@ -868,8 +805,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 onClose={() => setShowReceiveDrawer(false)}
                 userWallet={userWallet}
                 inline={true}
-                brasilBitcoinApiKey={brasilBitcoinApiKey}
-                brasilBitcoinApiSecret={brasilBitcoinApiSecret}
               />
             </div>
           </div>

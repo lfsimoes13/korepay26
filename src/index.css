@@ -1853,4 +1853,58 @@ body {
   }
 }
 
+/* Animated Wallet Login Logo */
+.wallet-animated-logo {
+  width: 90px;
+  height: 90px;
+  border-radius: 28px;
+  background: linear-gradient(135deg, rgba(3, 36, 46, 0.4) 0%, rgba(230, 255, 45, 0.15) 100%);
+  border: 1.5px solid rgba(230, 255, 45, 0.25);
+  box-shadow: 0 8px 24px rgba(230, 255, 45, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-primary);
+  margin-bottom: 40px;
+  animation: float-wallet 3.5s infinite ease-in-out;
+}
+
+@keyframes float-wallet {
+  0%, 100% {
+    transform: translateY(0px);
+    box-shadow: 0 8px 24px rgba(230, 255, 45, 0.1);
+  }
+  50% {
+    transform: translateY(-8px);
+    box-shadow: 0 16px 36px rgba(230, 255, 45, 0.2);
+  }
+}
+
+/* Fingerprint pulse and login glow keyframes */
+.fingerprint-pulse {
+  animation: finger-pulse 2s infinite ease-in-out;
+}
+
+@keyframes finger-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 0.75;
+  }
+}
+
+.pulse-login-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 35px rgba(0, 229, 163, 0.5) !important;
+}
+
+.pulse-login-btn:active {
+  transform: translateY(1px);
+}
+
+
+
 

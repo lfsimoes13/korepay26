@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { KeyRound, Loader2, AlertTriangle } from 'lucide-react';
+import { KeyRound, Loader2, AlertTriangle, Wallet, Fingerprint, User, Bell } from 'lucide-react';
 import { usePrivy, useWallets } from '@privy-io/react-auth';
 import { TronWeb } from 'tronweb';
 import type { MockWallet, MockTransaction } from './utils/tronSim';
@@ -71,12 +71,6 @@ export const App: React.FC = () => {
   // Ethereum Mainnet & Brasil Bitcoin States
   const [ethereumRpc, setEthereumRpc] = useState<string>('https://ethereum-rpc.publicnode.com');
   const [ethereumUsdtContract, setEthereumUsdtContract] = useState<string>('0xdAC17F958D2ee523a2206206994597C13D831ec7');
-  const [brasilBitcoinApiKey, setBrasilBitcoinApiKey] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_brasil_bitcoin_apikey') || '';
-  });
-  const [brasilBitcoinApiSecret, setBrasilBitcoinApiSecret] = useState<string>(() => {
-    return localStorage.getItem('veloce_config_brasil_bitcoin_apisecret') || '';
-  });
 
   // Gasless / Sponsored Transactions States
   const [isGaslessEnabled, setIsGaslessEnabled] = useState<boolean>(() => {
@@ -168,13 +162,6 @@ export const App: React.FC = () => {
     localStorage.setItem('veloce_config_ethereum_usdt_contract', ethereumUsdtContract);
   }, [ethereumUsdtContract]);
 
-  useEffect(() => {
-    localStorage.setItem('veloce_config_brasil_bitcoin_apikey', brasilBitcoinApiKey);
-  }, [brasilBitcoinApiKey]);
-
-  useEffect(() => {
-    localStorage.setItem('veloce_config_brasil_bitcoin_apisecret', brasilBitcoinApiSecret);
-  }, [brasilBitcoinApiSecret]);
 
   useEffect(() => {
     localStorage.setItem('veloce_config_gasless_enabled', String(isGaslessEnabled));
@@ -211,10 +198,6 @@ export const App: React.FC = () => {
         setEthereumRpc={setEthereumRpc}
         ethereumUsdtContract={ethereumUsdtContract}
         setEthereumUsdtContract={setEthereumUsdtContract}
-        brasilBitcoinApiKey={brasilBitcoinApiKey}
-        setBrasilBitcoinApiKey={setBrasilBitcoinApiKey}
-        brasilBitcoinApiSecret={brasilBitcoinApiSecret}
-        setBrasilBitcoinApiSecret={setBrasilBitcoinApiSecret}
         isGaslessEnabled={isGaslessEnabled}
         setIsGaslessEnabled={setIsGaslessEnabled}
         solanaFeePayerAddress={solanaFeePayerAddress}
@@ -332,10 +315,6 @@ export const App: React.FC = () => {
               setEthereumRpc={setEthereumRpc}
               ethereumUsdtContract={ethereumUsdtContract}
               setEthereumUsdtContract={setEthereumUsdtContract}
-              brasilBitcoinApiKey={brasilBitcoinApiKey}
-              setBrasilBitcoinApiKey={setBrasilBitcoinApiKey}
-              brasilBitcoinApiSecret={brasilBitcoinApiSecret}
-              setBrasilBitcoinApiSecret={setBrasilBitcoinApiSecret}
               isGaslessEnabled={isGaslessEnabled}
               setIsGaslessEnabled={setIsGaslessEnabled}
               solanaFeePayerPrivateKey={solanaFeePayerPrivateKey}
@@ -373,10 +352,6 @@ interface RealAppProps {
   setEthereumRpc: (val: string) => void;
   ethereumUsdtContract: string;
   setEthereumUsdtContract: (val: string) => void;
-  brasilBitcoinApiKey: string;
-  setBrasilBitcoinApiKey: (val: string) => void;
-  brasilBitcoinApiSecret: string;
-  setBrasilBitcoinApiSecret: (val: string) => void;
   isGaslessEnabled: boolean;
   setIsGaslessEnabled: (val: boolean) => void;
   solanaFeePayerPrivateKey: string;
@@ -405,10 +380,6 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   setEthereumRpc,
   ethereumUsdtContract,
   setEthereumUsdtContract,
-  brasilBitcoinApiKey,
-  setBrasilBitcoinApiKey,
-  brasilBitcoinApiSecret,
-  setBrasilBitcoinApiSecret,
   isGaslessEnabled,
   setIsGaslessEnabled,
   solanaFeePayerPrivateKey,
@@ -1118,10 +1089,6 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             setEthereumRpc={setEthereumRpc}
             ethereumUsdtContract={ethereumUsdtContract}
             setEthereumUsdtContract={setEthereumUsdtContract}
-            brasilBitcoinApiKey={brasilBitcoinApiKey}
-            setBrasilBitcoinApiKey={setBrasilBitcoinApiKey}
-            brasilBitcoinApiSecret={brasilBitcoinApiSecret}
-            setBrasilBitcoinApiSecret={setBrasilBitcoinApiSecret}
             isGaslessEnabled={isGaslessEnabled}
             setIsGaslessEnabled={setIsGaslessEnabled}
             solanaFeePayerAddress={solanaFeePayerAddress}
@@ -1145,8 +1112,6 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             isOpen={isReceiveOpen}
             onClose={() => setIsReceiveOpen(false)}
             userWallet={realWallet}
-            brasilBitcoinApiKey={brasilBitcoinApiKey}
-            brasilBitcoinApiSecret={brasilBitcoinApiSecret}
           />
         </>
       ) : authenticated ? (
@@ -1251,109 +1216,182 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         <div className="kast-backdrop">
           <div className="kast-phone-frame">
             <div className="kast-dynamic-island"></div>
-            <div className="kast-screen fade-in" style={{ padding: '60px 24px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%' }}>
+            <div className="kast-screen fade-in" style={{ position: 'relative', overflow: 'hidden', height: '100%' }}>
               
-              {/* Top part with logo and branding */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', marginTop: '40px' }}>
-                <div style={{ 
-                  width: '64px', 
-                  height: '64px', 
-                  borderRadius: '18px', 
-                  background: 'linear-gradient(135deg, #03242e 0%, #E6FF2D 100%)', 
-                  color: '#fff', 
+              {/* Mockup Background (Emerging Wallet Interface) */}
+              <div 
+                className="login-mock-wallet-bg" 
+                style={{ 
+                  position: 'absolute', 
+                  top: 0, 
+                  left: 0, 
+                  right: 0, 
+                  bottom: 0, 
+                  opacity: 0.16, 
+                  filter: 'blur(3.5px) grayscale(50%)', 
+                  pointerEvents: 'none', 
+                  padding: '30px 20px', 
                   display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center', 
-                  fontSize: '28px', 
-                  fontWeight: 900, 
-                  fontFamily: 'var(--font-display)', 
-                  marginBottom: '24px',
-                  boxShadow: '0 8px 24px rgba(230, 255, 45, 0.15)'
-                }}>
-                  V
-                </div>
-                <h1 style={{ fontSize: '32px', fontWeight: 900, fontFamily: 'var(--font-display)', color: '#fff', letterSpacing: '-0.5px', marginBottom: '8px' }}>
-                  Veloce Bank
-                </h1>
-                <p style={{ fontSize: '14px', color: 'var(--color-text-secondary)', maxWidth: '280px', lineHeight: '1.5' }}>
-                  A sua conta digital Web3 integrada e inteligente
-                </p>
-              </div>
-
-              {/* Middle features list (premium Kast-like detail) */}
-              <div style={{ margin: '40px 0', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                  <div style={{ color: 'var(--color-primary)' }}>⚡</div>
-                  <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>Gasless Transactions</div>
-                    <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Envie USDT na Solana sem taxas de gás</div>
+                  flexDirection: 'column', 
+                  gap: '24px' 
+                }}
+              >
+                <header className="karta-header" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <div className="karta-avatar-btn" style={{ background: '#f4b251' }}><User size={20} style={{ color: '#000' }} /></div>
+                  <div className="karta-header-title">SALDO VELOCE (USDT)</div>
+                  <div className="karta-chat-btn"><Bell size={18} /></div>
+                </header>
+                <div className="karta-balance-container" style={{ margin: '10px 0' }}>
+                  <div className="karta-balance-row" style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline' }}>
+                    <span className="karta-balance-symbol" style={{ fontSize: '24px', color: 'rgba(255,255,255,0.4)', marginRight: '4px' }}>$</span>
+                    <span className="karta-balance-integer" style={{ fontSize: '48px', color: 'rgba(255,255,255,0.5)', fontWeight: 800 }}>12,480</span>
+                    <span className="karta-balance-decimals" style={{ fontSize: '22px', color: 'rgba(255,255,255,0.4)' }}>.50</span>
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                  <div style={{ color: 'var(--color-primary)' }}>🔄</div>
-                  <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>Swap Inteligente</div>
-                    <div style={{ fontSize: '11px', color: 'var(--color-text-muted)' }}>Cotações reais via Jupiter e SunSwap</div>
-                  </div>
+                <div className="karta-action-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginTop: '-10px' }}>
+                  <div className="karta-action-btn-capsule" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '42px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '20px', color: 'rgba(255,255,255,0.4)', fontSize: '12px' }}>+ Adicionar</div>
+                  <div className="karta-action-btn-capsule" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '42px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '20px', color: 'rgba(255,255,255,0.4)', fontSize: '12px' }}>↑ Enviar</div>
                 </div>
-              </div>
-
-              {/* Bottom login section */}
-              <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
-                <button 
-                  className="kast-action-btn" 
-                  onClick={login}
-                  style={{ 
-                    width: '100%', 
-                    height: '52px', 
-                    background: 'var(--color-primary)', 
-                    color: '#000', 
-                    borderRadius: '14px', 
-                    fontWeight: 700, 
-                    fontSize: '15px', 
-                    border: 'none', 
-                    cursor: 'pointer', 
-                    transition: 'all 0.2s', 
-                    display: 'flex', 
-                    alignItems: 'center', 
-                    justifyContent: 'center', 
-                    boxShadow: '0 4px 15px rgba(0, 229, 163, 0.2)' 
-                  }}
-                >
-                  Conectar via Privy
-                </button>
                 
-                <button 
-                  onClick={() => setIsSettingsOpen(true)}
-                  style={{ 
-                    width: '100%', 
-                    height: '46px', 
-                    background: 'transparent', 
-                    color: 'var(--color-text-secondary)', 
-                    borderRadius: '14px', 
-                    fontWeight: 500, 
-                    fontSize: '13px', 
-                    border: 'none', 
-                    cursor: 'pointer', 
-                    transition: 'all 0.2s' 
-                  }}
-                >
-                  Configurações de Conexão
-                </button>
-                
+                {/* Veloce Card Glassmorphism Mockup */}
                 <div 
                   style={{ 
-                    fontSize: '11px', 
-                    color: 'var(--color-text-muted)', 
-                    textAlign: 'center', 
-                    background: 'rgba(255, 255, 255, 0.02)', 
-                    border: '1px solid rgba(255,255,255,0.04)',
-                    borderRadius: '10px', 
-                    padding: '8px 10px',
-                    marginTop: '8px'
+                    height: '140px', 
+                    borderRadius: '24px', 
+                    background: 'linear-gradient(135deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.01) 100%)', 
+                    border: '1px solid rgba(255,255,255,0.06)', 
+                    padding: '20px', 
+                    display: 'flex', 
+                    flexDirection: 'column', 
+                    justifyContent: 'space-between',
+                    boxShadow: '0 8px 32px rgba(0,0,0,0.2)'
                   }}
                 >
-                  🔗 {rpcUrl.includes('trongrid') ? '🟢 TRON Mainnet' : '🧪 Nile Testnet'} | {solanaRpc.includes('mainnet') ? '🟢 Solana Mainnet' : '🧪 Solana Devnet'} | {baseRpc.includes('mainnet') ? '🟢 Base Mainnet' : '🧪 Base Sepolia'}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ width: '36px', height: '26px', borderRadius: '6px', background: 'rgba(240, 184, 63, 0.15)', border: '1px solid rgba(240, 184, 63, 0.2)' }} />
+                    <span style={{ fontSize: '10px', color: 'rgba(255,255,255,0.3)', fontWeight: 'bold', letterSpacing: '1.5px' }}>USDT SPL</span>
+                  </div>
+                  <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'rgba(255,255,255,0.3)', letterSpacing: '2px' }}>8SolanaRecipientAddressXyz...</div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                    <div>
+                      <div style={{ fontSize: '8px', color: 'rgba(255,255,255,0.2)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Saldo Solana</div>
+                      <div style={{ fontSize: '16px', fontWeight: 800, color: 'rgba(255,255,255,0.5)', fontFamily: 'var(--font-display)' }}>$ 8,245.00</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="karta-transactions-box" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', minHeight: '120px' }}>
+                  <div style={{ height: '10px', width: '70px', borderRadius: '3px', background: 'rgba(255,255,255,0.06)' }} />
+                  <div style={{ height: '40px', borderRadius: '12px', background: 'rgba(255,255,255,0.015)' }} />
+                  <div style={{ height: '40px', borderRadius: '12px', background: 'rgba(255,255,255,0.015)' }} />
+                </div>
+              </div>
+
+              {/* Glass Gradient Overlay & Action Panel */}
+              <div 
+                style={{ 
+                  position: 'absolute', 
+                  top: 0, 
+                  left: 0, 
+                  right: 0, 
+                  bottom: 0, 
+                  background: 'linear-gradient(to top, rgba(3,4,3,1) 0%, rgba(3,4,3,0.94) 30%, rgba(3,4,3,0.7) 65%, rgba(3,4,3,0.4) 100%)', 
+                  display: 'flex', 
+                  flexDirection: 'column', 
+                  justifyContent: 'space-between', 
+                  padding: '60px 24px', 
+                  zIndex: 10 
+                }}
+              >
+                {/* Spacing or clean upper logo/dynamicisland margin */}
+                <div style={{ height: '40px' }} />
+
+                {/* Animated Wallet container in the center */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '20px', margin: '40px 0' }}>
+                  <div 
+                    style={{ 
+                      width: '80px', 
+                      height: '80px', 
+                      borderRadius: '50%', 
+                      background: 'rgba(0, 229, 163, 0.04)', 
+                      border: '1.5px solid rgba(0, 229, 163, 0.15)', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center', 
+                      color: 'var(--color-primary)',
+                      boxShadow: '0 0 35px rgba(0, 229, 163, 0.08)',
+                      animation: 'float-wallet 3.5s infinite ease-in-out'
+                    }}
+                  >
+                    <Wallet size={34} strokeWidth={1.8} />
+                  </div>
+                </div>
+
+                {/* Bottom interactive section */}
+                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '10px' }}>
+                  
+                  <button 
+                    className="kast-action-btn pulse-login-btn" 
+                    onClick={login}
+                    style={{ 
+                      width: '100%', 
+                      height: '56px', 
+                      background: 'linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%)', 
+                      color: '#000', 
+                      borderRadius: '16px', 
+                      fontWeight: 800, 
+                      fontSize: '15px', 
+                      border: 'none', 
+                      cursor: 'pointer', 
+                      transition: 'all 0.3s', 
+                      display: 'flex', 
+                      alignItems: 'center', 
+                      justifyContent: 'center', 
+                      gap: '12px',
+                      boxShadow: '0 8px 30px rgba(0, 229, 163, 0.35)',
+                      fontFamily: 'var(--font-display)',
+                      letterSpacing: '0.2px'
+                    }}
+                  >
+                    <Fingerprint size={22} className="fingerprint-pulse" />
+                    <span>Login Seguro com Privy</span>
+                  </button>
+
+                  <button 
+                    onClick={() => setIsSettingsOpen(true)}
+                    style={{ 
+                      width: '100%', 
+                      height: '42px', 
+                      background: 'transparent', 
+                      color: 'rgba(255,255,255,0.4)', 
+                      borderRadius: '14px', 
+                      fontWeight: 600, 
+                      fontSize: '12px', 
+                      border: 'none', 
+                      cursor: 'pointer', 
+                      transition: 'all 0.2s',
+                      fontFamily: 'var(--font-mono)',
+                      letterSpacing: '0.5px'
+                    }}
+                  >
+                    Configurações de Conexão
+                  </button>
+
+                  <div 
+                    style={{ 
+                      fontSize: '10px', 
+                      color: 'rgba(255,255,255,0.3)', 
+                      textAlign: 'center', 
+                      background: 'rgba(255, 255, 255, 0.01)', 
+                      border: '1px solid rgba(255,255,255,0.03)',
+                      borderRadius: '10px', 
+                      padding: '8px 10px',
+                      marginTop: '4px',
+                      fontFamily: 'var(--font-mono)'
+                    }}
+                  >
+                    🔗 {rpcUrl.includes('trongrid') ? '🟢 TRON' : '🧪 Nile'} | {solanaRpc.includes('mainnet') ? '🟢 SOL' : '🧪 SOL dev'} | {baseRpc.includes('mainnet') ? '🟢 BASE' : '🧪 BASE sep'}
+                  </div>
                 </div>
               </div>
 

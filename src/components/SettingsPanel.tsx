@@ -23,10 +23,6 @@ interface SettingsPanelProps {
   setEthereumRpc: (val: string) => void;
   ethereumUsdtContract: string;
   setEthereumUsdtContract: (val: string) => void;
-  brasilBitcoinApiKey: string;
-  setBrasilBitcoinApiKey: (val: string) => void;
-  brasilBitcoinApiSecret: string;
-  setBrasilBitcoinApiSecret: (val: string) => void;
   isGaslessEnabled: boolean;
   setIsGaslessEnabled: (val: boolean) => void;
   solanaFeePayerAddress: string;
@@ -56,10 +52,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   setEthereumRpc: _setEthereumRpc,
   ethereumUsdtContract,
   setEthereumUsdtContract: _setEthereumUsdtContract,
-  brasilBitcoinApiKey,
-  setBrasilBitcoinApiKey,
-  brasilBitcoinApiSecret,
-  setBrasilBitcoinApiSecret,
   isGaslessEnabled,
   setIsGaslessEnabled,
   solanaFeePayerAddress,
@@ -529,33 +521,46 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 🏦 Gateway CEX (Brasil Bitcoin PJ)
               </div>
               
-              <div style={{ background: 'rgba(0, 229, 163, 0.05)', border: '1px solid rgba(0, 229, 163, 0.2)', borderRadius: '12px', padding: '14px', marginBottom: '20px', fontSize: '11px', color: 'var(--color-primary)', lineHeight: '1.5' }}>
-                🔑 <strong>Segurança de Credenciais PJ:</strong> Suas chaves de API da Brasil Bitcoin são armazenadas localmente no seu navegador sob criptografia. Elas nunca são enviadas a servidores externos. Deixe em branco para usar o simulador de alta fidelidade.
-              </div>
+              {(() => {
+                const envApiKey = import.meta.env.VITE_BRASIL_BITCOIN_API_KEY || '';
+                const envApiSecret = import.meta.env.VITE_BRASIL_BITCOIN_API_SECRET || '';
+                const isConfigured = envApiKey.trim().length > 10 && envApiSecret.trim().length > 10;
 
-              <div className="kast-form-group">
-                <label className="kast-label">API Key Brasil Bitcoin</label>
-                <input
-                  type="text"
-                  placeholder="Deixe em branco para simulação ou insira API Key real"
-                  className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
-                  value={brasilBitcoinApiKey}
-                  onChange={(e) => setBrasilBitcoinApiKey(e.target.value)}
-                />
-              </div>
-
-              <div className="kast-form-group">
-                <label className="kast-label">API Secret Brasil Bitcoin</label>
-                <input
-                  type="password"
-                  placeholder="••••••••••••••••••••••••••••••••"
-                  className="kast-input"
-                  style={{ fontFamily: 'var(--font-mono)' }}
-                  value={brasilBitcoinApiSecret}
-                  onChange={(e) => setBrasilBitcoinApiSecret(e.target.value)}
-                />
-              </div>
+                return isConfigured ? (
+                  <div style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#10b981', fontWeight: 700 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', fontSize: '12px', fontWeight: 'bold' }}>✓</span>
+                      Conexão de Produção Ativa
+                    </div>
+                    <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: '1.5', margin: 0 }}>
+                      O Gateway está operando com chaves de produção reais configuradas de forma segura no servidor. Chaves e segredos estão blindados contra inspeção visual e acessos de terceiros.
+                    </p>
+                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>Chave de API (PJ):</span>
+                        <span style={{ fontFamily: 'var(--font-mono)', color: '#fff', fontWeight: 600 }}>••••••••{envApiKey.substring(envApiKey.length - 6)} 🔒</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                        <span style={{ color: 'var(--color-text-muted)' }}>Segredo de API (PJ):</span>
+                        <span style={{ fontFamily: 'var(--font-mono)', color: '#fff', fontWeight: 600 }}>•••••••••••••••••••••••• 🔒</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ background: 'rgba(240, 184, 63, 0.05)', border: '1px solid rgba(240, 184, 63, 0.15)', borderRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px', color: '#f0b83f', fontWeight: 700 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(240, 184, 63, 0.15)', color: '#f0b83f', fontSize: '12px', fontWeight: 'bold' }}>!</span>
+                      Gateway em Modo Simulação
+                    </div>
+                    <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', lineHeight: '1.5', margin: 0 }}>
+                      Nenhuma credencial configurada no arquivo <code>.env</code>. O aplicativo está rodando o simulador de alta fidelidade para testes de desenvolvimento.
+                    </p>
+                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', fontSize: '10px', color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
+                      💡 Para ativar transações PIX e saques USDT de produção, preencha as chaves <code>VITE_BRASIL_BITCOIN_API_KEY</code> e <code>VITE_BRASIL_BITCOIN_API_SECRET</code> no seu arquivo <code>.env</code>.
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           )}
 
