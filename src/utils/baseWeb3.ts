@@ -80,8 +80,22 @@ export const fetchBaseBalances = async (
     }
 
     usdtBaseBalance = Number(formatUnits(rawBalance, decimals));
-  } catch (contractErr) {
-    console.warn(`[baseWeb3] Warning: failed to fetch USDT balance from contract ${usdtContractAddress} on RPC ${rpcUrl}:`, contractErr);
+  } catch (contractErr: any) {
+    const errMsg = contractErr?.message || '';
+    const isZeroData = 
+      errMsg.includes('returned no data') || 
+      errMsg.includes('decoding zero data') || 
+      errMsg.includes('not a contract') || 
+      errMsg.includes('AbiDecodingZeroDataError') ||
+      errMsg.includes('ContractFunctionZeroDataError') ||
+      errMsg.includes('0x');
+
+    if (!isZeroData) {
+      console.warn(`[baseWeb3] Warning: failed to fetch USDT balance from contract ${usdtContractAddress} on RPC ${rpcUrl}:`, contractErr);
+    } else {
+      // Quietly default to 0 balance if the contract does not exist on this network (avoiding console clutter)
+      usdtBaseBalance = 0;
+    }
   }
 
   return { ethBalance, usdtBaseBalance };

@@ -178,14 +178,34 @@ export const executeSolanaTransfer = async (
     });
 
     // Modern strategy: wait for confirmation using block height to avoid false negatives and expirations
-    const confirmation = await connection.confirmTransaction({
-      blockhash,
-      lastValidBlockHeight,
-      signature: txHash
-    }, 'confirmed');
+    try {
+      const confirmation = await connection.confirmTransaction({
+        blockhash,
+        lastValidBlockHeight,
+        signature: txHash
+      }, 'confirmed');
 
-    if (confirmation.value.err) {
-      throw new Error(`Transação da Solana falhou: ${JSON.stringify(confirmation.value.err)}`);
+      if (confirmation.value.err) {
+        throw new Error(`Transação da Solana falhou: ${JSON.stringify(confirmation.value.err)}`);
+      }
+    } catch (confirmErr: any) {
+      console.warn('Alerta: connection.confirmTransaction falhou/expirou. Fazendo fallback com getSignatureStatus...', confirmErr);
+      
+      // Fallback strategy: query signature status directly to see if it landed on-chain
+      const statusRes = await connection.getSignatureStatus(txHash, {
+        searchTransactionHistory: true
+      });
+      
+      const status = statusRes.value;
+      if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
+        if (status.err) {
+          throw new Error(`Transação da Solana processada, mas falhou: ${JSON.stringify(status.err)}`);
+        }
+        console.log('Sucesso: Transação confirmada via fallback de assinatura!');
+      } else {
+        // Re-throw the original error if we couldn't confirm it via fallback either
+        throw confirmErr;
+      }
     }
 
     return txHash;
@@ -276,7 +296,23 @@ export const executeSolanaSwap = async (
     });
 
     // Confirm transaction on-chain
-    await connection.confirmTransaction(txHash, 'confirmed');
+    try {
+      await connection.confirmTransaction(txHash, 'confirmed');
+    } catch (confirmErr) {
+      console.warn('Alerta: confirmTransaction de swap falhou. Fazendo fallback com getSignatureStatus...', confirmErr);
+      const statusRes = await connection.getSignatureStatus(txHash, {
+        searchTransactionHistory: true
+      });
+      const status = statusRes.value;
+      if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
+        if (status.err) {
+          throw new Error(`Swap da Solana processado, mas falhou: ${JSON.stringify(status.err)}`);
+        }
+        console.log('Sucesso: Swap confirmado via fallback de assinatura!');
+      } else {
+        throw confirmErr;
+      }
+    }
     return txHash;
   } catch (err: any) {
     console.error("executeSolanaSwap failed:", err);
