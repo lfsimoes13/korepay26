@@ -1170,9 +1170,9 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                   <KeyRound size={28} />
                 </div>
 
-                <h1 className="auth-title" style={{ fontSize: '24px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '12px', color: '#fff' }}>Ativar Conta Digital</h1>
+                <h1 className="auth-title" style={{ fontSize: '24px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '12px', color: '#fff' }}>Desbloquear Acesso</h1>
                 <p className="auth-subtitle" style={{ fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: '1.5', marginBottom: '24px' }}>
-                  Sua conexão foi realizada! Para garantir a segurança dos seus fundos, vamos ativar o seu cofre de acesso seguro exclusivo.
+                  Sua conta está segura! Para continuar operando e validando suas transações, precisamos apenas que você abra o seu cofre de segurança.
                 </p>
 
                 {/* Gorgeous visual step indicator */}
@@ -1183,12 +1183,12 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#fff', fontWeight: 600 }}>
                     <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '20px', height: '20px', borderRadius: '50%', background: 'var(--color-primary)', color: '#000', fontSize: '10px', fontWeight: 'bold' }}>2</span>
-                    Ativação do cofre digital de segurança (Pendente)
+                    Liberação do cofre digital (Pendente)
                   </div>
                 </div>
 
-                <div style={{ background: 'rgba(0, 229, 163, 0.02)', border: '1px solid rgba(0, 229, 163, 0.15)', borderRadius: '14px', padding: '16px', marginBottom: '28px', fontSize: '11px', color: 'var(--color-text-muted)', lineHeight: '1.5', textAlign: 'left' }}>
-                  🔒 <strong>Cofre Autônomo e Seguro</strong>: Seus ativos são protegidos por criptografia militar local. O Veloce Bank nunca possui a custódia das suas chaves ou acesso ao seu saldo. Apenas você controla o seu dinheiro.
+                <div style={{ background: 'rgba(230, 255, 45, 0.03)', border: '1px solid rgba(230, 255, 45, 0.2)', borderRadius: '14px', padding: '16px', marginBottom: '28px', fontSize: '12px', color: '#E6FF2D', lineHeight: '1.5', textAlign: 'left' }}>
+                  🔒 <strong>Por que isso aparece?</strong> Como sua carteira é auto-custodial (só você tem a chave), nós não podemos assinar transações por você. Esse passo garante que é você quem está no comando.
                 </div>
 
                 {isDeriving ? (
@@ -1217,10 +1217,10 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                         display: 'flex', 
                         alignItems: 'center', 
                         justifyContent: 'center', 
-                        boxShadow: '0 4px 15px rgba(0, 229, 163, 0.2)' 
+                        boxShadow: '0 4px 15px rgba(230, 255, 45, 0.2)' 
                       }}
                     >
-                      Ativar Minha Conta Digital
+                      Desbloquear com 1 Clique
                     </button>
                     <button 
                       className="kast-action-btn" 
