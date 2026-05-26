@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, http, custom, formatUnits, parseUnits } from 'viem';
+import { createPublicClient, createWalletClient, http, custom, formatUnits, parseUnits, getAddress } from 'viem';
 import { base, baseSepolia, mainnet } from 'viem/chains';
 
 // Minimalist ERC-20 contract ABI for balance queries and transfers
@@ -43,7 +43,8 @@ export const fetchBaseBalances = async (
   usdtContractAddress: string
 ): Promise<{ ethBalance: number; usdtBaseBalance: number }> => {
   const publicClient = getBasePublicClient(rpcUrl);
-  const sender = address as `0x${string}`;
+  const sender = getAddress(address);
+  const usdtAddress = getAddress(usdtContractAddress);
 
   let ethBalance = 0;
   let usdtBaseBalance = 0;
@@ -59,7 +60,7 @@ export const fetchBaseBalances = async (
   // Get ERC-20 USDT balance safely
   try {
     const rawBalance = await publicClient.readContract({
-      address: usdtContractAddress as `0x${string}`,
+      address: usdtAddress,
       abi: erc20Abi,
       functionName: 'balanceOf',
       args: [sender],
@@ -69,7 +70,7 @@ export const fetchBaseBalances = async (
     let decimals = 6;
     try {
       const contractDecimals = await publicClient.readContract({
-        address: usdtContractAddress as `0x${string}`,
+        address: usdtAddress,
         abi: erc20Abi,
         functionName: 'decimals',
       });
@@ -98,8 +99,9 @@ export const executeBaseTransfer = async (
 ): Promise<string> => {
   try {
     const publicClient = getBasePublicClient(rpcUrl);
-    const sender = senderAddress as `0x${string}`;
-    const recipient = recipientAddress as `0x${string}`;
+    const sender = getAddress(senderAddress);
+    const recipient = getAddress(recipientAddress);
+    const usdtAddress = getAddress(usdtContractAddress);
 
     let chain;
     if (rpcUrl.includes('base.org')) {
@@ -126,7 +128,7 @@ export const executeBaseTransfer = async (
       let decimals = 6;
       try {
         const contractDecimals = await publicClient.readContract({
-          address: usdtContractAddress as `0x${string}`,
+          address: usdtAddress,
           abi: erc20Abi,
           functionName: 'decimals',
         });
@@ -140,7 +142,7 @@ export const executeBaseTransfer = async (
       // Simulate first to ensure gas limits and execution are valid prior to broadcast
       const { request } = await publicClient.simulateContract({
         account: sender,
-        address: usdtContractAddress as `0x${string}`,
+        address: usdtAddress,
         abi: erc20Abi,
         functionName: 'transfer',
         args: [recipient, rawAmount],

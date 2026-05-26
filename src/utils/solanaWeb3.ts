@@ -1,4 +1,4 @@
-import { Connection, PublicKey, Keypair, Transaction, SystemProgram, sendAndConfirmTransaction, VersionedTransaction } from '@solana/web3.js';
+import { Connection, PublicKey, Keypair, Transaction, SystemProgram, VersionedTransaction } from '@solana/web3.js';
 import { getAssociatedTokenAddress, createAssociatedTokenAccountInstruction, createTransferInstruction } from '@solana/spl-token';
 
 // Helper to convert hex to Uint8Array safely in the browser without Node Buffer dependency
@@ -67,38 +67,20 @@ export const executeSolanaTransfer = async (
     const keypair = getSolanaKeypair(privateKeyHex);
     const recipientPubKey = new PublicKey(recipientAddress);
 
+    const transaction = new Transaction();
+
     if (token === 'SOL') {
-      const transaction = new Transaction().add(
+      transaction.add(
         SystemProgram.transfer({
           fromPubkey: keypair.publicKey,
           toPubkey: recipientPubKey,
           lamports: Math.round(amount * 1_000_000_000),
         })
       );
-
-      if (feePayerPrivateKeyHex) {
-        const feePayerKeypair = getSolanaKeypair(feePayerPrivateKeyHex);
-        transaction.feePayer = feePayerKeypair.publicKey;
-
-        const { blockhash } = await connection.getLatestBlockhash('confirmed');
-        transaction.recentBlockhash = blockhash;
-
-        // User signs to authorize transfer, Fee Payer signs to pay gas
-        transaction.sign(keypair, feePayerKeypair);
-
-        const txHash = await connection.sendRawTransaction(transaction.serialize());
-        await connection.confirmTransaction(txHash, 'confirmed');
-        return txHash;
-      } else {
-        const txHash = await sendAndConfirmTransaction(connection, transaction, [keypair]);
-        return txHash;
-      }
     } else {
       const mintPubKey = new PublicKey(usdtMintAddress);
       const sourceATA = await getAssociatedTokenAddress(mintPubKey, keypair.publicKey, true);
       const destinationATA = await getAssociatedTokenAddress(mintPubKey, recipientPubKey, true);
-
-      const transaction = new Transaction();
 
       // Check if recipient ATA exists, if not, append creation instruction to transaction
       let needsATA = false;
@@ -173,25 +155,40 @@ export const executeSolanaTransfer = async (
           )
         );
       }
-
-      if (feePayerPrivateKeyHex) {
-        const feePayerKeypair = getSolanaKeypair(feePayerPrivateKeyHex);
-        transaction.feePayer = feePayerKeypair.publicKey;
-
-        const { blockhash } = await connection.getLatestBlockhash('confirmed');
-        transaction.recentBlockhash = blockhash;
-
-        // Co-sign
-        transaction.sign(keypair, feePayerKeypair);
-
-        const txHash = await connection.sendRawTransaction(transaction.serialize());
-        await connection.confirmTransaction(txHash, 'confirmed');
-        return txHash;
-      } else {
-        const txHash = await sendAndConfirmTransaction(connection, transaction, [keypair]);
-        return txHash;
-      }
     }
+
+    // Fetch latest blockhash and lastValidBlockHeight
+    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+    transaction.recentBlockhash = blockhash;
+
+    if (feePayerPrivateKeyHex) {
+      const feePayerKeypair = getSolanaKeypair(feePayerPrivateKeyHex);
+      transaction.feePayer = feePayerKeypair.publicKey;
+      transaction.sign(keypair, feePayerKeypair);
+    } else {
+      transaction.feePayer = keypair.publicKey;
+      transaction.sign(keypair);
+    }
+
+    // Serialize and broadcast
+    const rawTx = transaction.serialize();
+    const txHash = await connection.sendRawTransaction(rawTx, {
+      skipPreflight: true,
+      preflightCommitment: 'confirmed'
+    });
+
+    // Modern strategy: wait for confirmation using block height to avoid false negatives and expirations
+    const confirmation = await connection.confirmTransaction({
+      blockhash,
+      lastValidBlockHeight,
+      signature: txHash
+    }, 'confirmed');
+
+    if (confirmation.value.err) {
+      throw new Error(`Transação da Solana falhou: ${JSON.stringify(confirmation.value.err)}`);
+    }
+
+    return txHash;
   } catch (err: any) {
     console.error('Solana transfer transaction failed:', err);
     throw err;
