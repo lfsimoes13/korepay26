@@ -76,6 +76,11 @@ export const SendModal: React.FC<SendModalProps> = ({
 
   const currentBalance = getActiveBalance();
 
+  const numAmount = parseFloat(amount || '0');
+  const recipientAmount = isNaN(numAmount) || numAmount <= 0 ? 0 : numAmount;
+  const appFee = token === 'USDT' ? 0.50 : 0;
+  const totalDebited = recipientAmount + appFee;
+
   const handleRecipientChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setRecipient(val);
@@ -375,11 +380,23 @@ export const SendModal: React.FC<SendModalProps> = ({
               <span style={{ color: 'var(--color-text-muted)', display: 'block', fontWeight: 700, fontSize: '9px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Destino</span>
               <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text-gray)', wordBreak: 'break-all', fontSize: '10px' }}>{recipient}</span>
             </div>
-            <div style={{ fontSize: '12px' }}>
-              <span style={{ color: 'var(--color-text-muted)', display: 'block', fontWeight: 700, fontSize: '9px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Valor</span>
-              <span style={{ fontSize: '20px', fontWeight: 800, color: 'var(--color-mint)', fontFamily: 'var(--font-display)' }}>
-                {amount} {token}
-              </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', borderTop: '1px dashed var(--border-fine)', paddingTop: '10px', marginTop: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Destinatário Recebe:</span>
+                <span style={{ color: 'white', fontWeight: 'bold' }}>{recipientAmount.toFixed(2)} {token}</span>
+              </div>
+              {token === 'USDT' && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                  <span style={{ color: 'var(--color-text-muted)' }}>Taxa do Aplicativo:</span>
+                  <span style={{ color: '#f0b83f', fontWeight: 'bold' }}>0.50 USDT</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', borderTop: '1px dashed var(--border-fine)', paddingTop: '8px', marginTop: '2px' }}>
+                <span style={{ color: 'white', fontWeight: 'bold' }}>Total a Debitar:</span>
+                <span style={{ fontSize: '16px', fontWeight: 800, color: 'var(--color-mint)', fontFamily: 'var(--font-display)' }}>
+                  {totalDebited.toFixed(2)} {token}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -658,12 +675,33 @@ export const SendModal: React.FC<SendModalProps> = ({
             gap: '8px'
           }}
         >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>Destinatário Recebe:</span>
+            <span style={{ color: 'white', fontWeight: 700 }}>
+              {recipientAmount.toFixed(chain === 'BASE' && token === 'ETH' ? 5 : 2)} {token}
+            </span>
+          </div>
+
           {token === 'USDT' && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px dashed var(--border-fine)', paddingBottom: '8px', marginBottom: '4px' }}>
-              <span style={{ color: 'var(--color-text-gray)', fontWeight: 700 }}>Taxa do Aplicativo:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#f0b83f' }}>0.50 USDT (Fixa ✨)</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 700 }}>Taxa do Aplicativo:</span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#f0b83f' }}>
+                0.50 USDT (Fixa ✨)
+              </span>
             </div>
           )}
+
+          <div style={{ height: '1px', background: 'var(--border-fine)', margin: '2px 0' }} />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+            <span style={{ color: 'white', fontWeight: 'bold' }}>Total a Debitar:</span>
+            <span style={{ fontWeight: 900, color: 'var(--color-mint)' }}>
+              {totalDebited.toFixed(chain === 'BASE' && token === 'ETH' ? 5 : 2)} {token}
+            </span>
+          </div>
+
+          <div style={{ height: '1px', background: 'var(--border-fine)', margin: '2px 0' }} />
+
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span>Taxa de Gás Estimada:</span>
             <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'white' }}>{getFeeEstimate()}</span>
