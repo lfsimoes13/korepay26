@@ -1,0 +1,1376 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
+
+/* Veloce Bank - Kast.xyz Style System */
+
+:root {
+  --bg-dark-absolute: #030303;
+  --bg-dark-app: #050605;
+  --bg-dark-card: rgba(255, 255, 255, 0.03);
+  --bg-dark-input: rgba(255, 255, 255, 0.02);
+  
+  --color-mint: #00e5a3;
+  --color-mint-glow: rgba(0, 229, 163, 0.15);
+  --color-gold: #f0b83f;
+  --color-gold-glow: rgba(240, 184, 63, 0.1);
+  --color-red: #ff3344;
+  --color-blue: #0052ff;
+  
+  --color-primary: var(--color-mint);
+  --color-primary-hover: #00ffb8;
+  --color-text-white: #ffffff;
+  --color-text-gray: #8c8e8d;
+  --color-text-secondary: var(--color-text-gray);
+  --color-text-muted: #535554;
+  
+  --border-fine: rgba(255, 255, 255, 0.05);
+  --border-fine-active: rgba(255, 255, 255, 0.15);
+  --border-glass: rgba(255, 255, 255, 0.08);
+  
+  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  
+  --transition-smooth: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--bg-dark-absolute);
+  color: var(--color-text-white);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+/* Immersive Forest Green Glow Backdrop */
+.kast-backdrop {
+  min-height: 100vh;
+  width: 100%;
+  background: var(--bg-dark-absolute);
+  background-image: radial-gradient(circle at top, rgba(9, 44, 28, 0.35) 0%, rgba(3, 4, 3, 1) 70%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  overflow: hidden;
+}
+
+/* Glass Device Phone Frame */
+.kast-phone-frame {
+  width: 410px;
+  height: 840px;
+  background: var(--bg-dark-app);
+  border-radius: 48px;
+  border: 8px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.95), 
+              inset 0 0 20px rgba(255, 255, 255, 0.02);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* iPhone Dynamic Island Mock */
+.kast-dynamic-island {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 110px;
+  height: 28px;
+  background: #000000;
+  border-radius: 14px;
+  z-index: 1000;
+  pointer-events: none;
+  box-shadow: inset 0 0 4px rgba(255, 255, 255, 0.1);
+}
+
+/* Inner Screen Container */
+.kast-screen {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 48px 20px 84px 20px;
+  position: relative;
+  scrollbar-width: none;
+}
+.kast-screen::-webkit-scrollbar {
+  display: none;
+}
+
+/* App Header Section */
+.kast-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 52px;
+  margin-bottom: 24px;
+}
+
+.kast-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-fine);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 13px;
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+.kast-avatar:hover {
+  border-color: var(--color-mint);
+  box-shadow: 0 0 8px var(--color-mint-glow);
+}
+
+/* Golden Rewards Pill Button */
+.kast-rewards-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #f3c258 0%, #c48e20 100%);
+  color: #000000;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  border: none;
+  transition: var(--transition-fast);
+}
+.kast-rewards-badge:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px var(--color-gold-glow);
+}
+
+.kast-bell-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border-fine);
+  background: transparent;
+  color: var(--color-text-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+.kast-bell-btn:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* Total Balance Section */
+.kast-balance-section {
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.kast-balance-title {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-text-gray);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  font-family: var(--font-sans);
+}
+
+.kast-balance-amount {
+  font-size: 42px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  color: var(--color-text-white);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.kast-balance-fiat {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-top: 6px;
+  font-weight: 500;
+}
+
+/* Carousel dots */
+.kast-carousel-dots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin: 12px 0;
+}
+.kast-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-text-muted);
+  transition: var(--transition-fast);
+  cursor: pointer;
+}
+.kast-dot.active {
+  background: var(--color-text-white);
+  width: 15px;
+  border-radius: 3px;
+}
+
+/* Rounded Action Buttons Grid */
+.kast-action-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.kast-action-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.kast-action-btn {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 20px;
+  background: var(--bg-dark-card);
+  border: 1px solid var(--border-fine);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-white);
+  transition: var(--transition-smooth);
+}
+.kast-action-card:hover .kast-action-btn {
+  border-color: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateY(-2px);
+}
+.kast-action-text {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-gray);
+  font-family: var(--font-sans);
+}
+
+/* Feature Campaign Cards */
+.kast-campaign-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kast-campaign-card {
+  border-radius: 24px;
+  background: var(--bg-dark-card);
+  border: 1px solid var(--border-fine);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: var(--transition-smooth);
+}
+.kast-campaign-card:hover {
+  border-color: var(--border-fine-active);
+}
+
+/* Progress bar inside cards */
+.kast-progress-container {
+  width: 100%;
+  height: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.02);
+}
+.kast-progress-fill {
+  height: 100%;
+  background: var(--color-mint);
+  box-shadow: 0 0 8px var(--color-mint-glow);
+  border-radius: 6px;
+  transition: width 0.5s ease-out;
+}
+
+.kast-card-tag {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  margin-bottom: 12px;
+  text-transform: uppercase;
+}
+.kast-card-tag.mint {
+  background: rgba(0, 229, 163, 0.08);
+  color: var(--color-mint);
+  border: 1px solid rgba(0, 229, 163, 0.2);
+}
+.kast-card-tag.gold {
+  background: var(--color-gold-glow);
+  color: var(--color-gold);
+  border: 1px solid rgba(240, 184, 63, 0.2);
+}
+
+.kast-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  color: var(--color-text-white);
+  margin-bottom: 4px;
+}
+.kast-card-subtitle {
+  font-size: 11px;
+  color: var(--color-text-gray);
+  line-height: 1.4;
+}
+
+/* Navigation Row */
+.kast-row-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 20px;
+  background: var(--bg-dark-card);
+  border: 1px solid var(--border-fine);
+  padding: 18px 20px;
+  margin-top: 14px;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+.kast-row-item:hover {
+  border-color: var(--border-fine-active);
+  background: rgba(255, 255, 255, 0.04);
+}
+.kast-row-title {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  color: var(--color-text-white);
+}
+
+/* Bottom Tab Bar Navigation */
+.kast-bottom-nav {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 76px;
+  background: rgba(5, 6, 5, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--border-fine);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 0 10px 10px 10px;
+  z-index: 900;
+}
+
+.kast-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 8px 12px;
+  transition: var(--transition-fast);
+  flex: 1;
+}
+.kast-nav-item:hover {
+  color: var(--color-text-gray);
+}
+.kast-nav-item.active {
+  color: var(--color-mint);
+}
+.kast-nav-text {
+  font-size: 9px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+}
+.kast-nav-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--color-mint);
+  box-shadow: 0 0 6px var(--color-mint);
+  margin-top: 2px;
+}
+
+/* Premium Form Inputs (iOS / clean high-fidelity style) */
+.kast-form-group {
+  margin-bottom: 20px;
+}
+
+.kast-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-text-gray);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+  display: block;
+}
+
+.kast-input-container {
+  position: relative;
+  width: 100%;
+}
+
+.kast-input {
+  width: 100%;
+  background: var(--bg-dark-input);
+  border: 1px solid var(--border-fine);
+  border-radius: 16px;
+  padding: 16px;
+  font-size: 14px;
+  color: var(--color-text-white);
+  outline: none;
+  font-family: var(--font-sans);
+  transition: var(--transition-smooth);
+}
+.kast-input:focus {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.kast-input-suffix {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-gray);
+  pointer-events: none;
+}
+
+/* Huge Numeric Input for Swap/Send */
+.kast-huge-input-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px;
+  background: var(--bg-dark-card);
+  border: 1px solid var(--border-fine);
+  border-radius: 24px;
+  position: relative;
+  transition: var(--transition-smooth);
+}
+.kast-huge-input-box:focus-within {
+  border-color: var(--border-fine-active);
+}
+
+.kast-huge-input-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.kast-huge-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 32px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  color: var(--color-text-white);
+  width: 60%;
+  padding: 0;
+}
+.kast-huge-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* Pill Selectors for Networks */
+.kast-pill-container {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.kast-pill-btn {
+  flex: 1;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg-dark-card);
+  border: 1px solid var(--border-fine);
+  color: var(--color-text-gray);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition: var(--transition-fast);
+  text-align: center;
+}
+.kast-pill-btn:hover {
+  color: var(--color-text-white);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.kast-pill-btn.active {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+  color: var(--color-text-white);
+}
+
+/* Primary Action Buttons */
+.kast-btn-primary {
+  width: 100%;
+  background: var(--color-mint);
+  color: #000000;
+  border: none;
+  border-radius: 18px;
+  padding: 16px;
+  font-size: 14px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition: var(--transition-smooth);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.kast-btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(0, 229, 163, 0.25);
+}
+.kast-btn-primary:disabled {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.kast-btn-secondary {
+  width: 100%;
+  background: var(--bg-dark-card);
+  color: var(--color-text-white);
+  border: 1px solid var(--border-fine);
+  border-radius: 18px;
+  padding: 16px;
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-display);
+  cursor: pointer;
+  transition: var(--transition-fast);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.kast-btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border-fine-active);
+}
+
+/* Stack of Cards (Accounts View) */
+.kast-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.kast-stack-card {
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.01);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+/* Diagonal glint shimmer reflection */
+.kast-stack-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -150%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.04) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: skewX(-25deg);
+  transition: 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.kast-stack-card:hover::before {
+  left: 150%;
+}
+
+.kast-stack-card:hover {
+  transform: translateY(-4px) scale(1.015);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.kast-stack-card.active {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* High-end Obsidian glow colorizations */
+.kast-stack-card.tron {
+  background: linear-gradient(135deg, rgba(255, 51, 68, 0.12) 0%, rgba(5, 6, 5, 0.75) 100%);
+  box-shadow: 0 12px 36px -4px rgba(255, 51, 68, 0.08), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.15);
+}
+.kast-stack-card.tron:hover {
+  box-shadow: 0 20px 48px -4px rgba(255, 51, 68, 0.18), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+.kast-stack-card.solana {
+  background: linear-gradient(135deg, rgba(20, 241, 149, 0.12) 0%, rgba(153, 69, 255, 0.08) 50%, rgba(5, 6, 5, 0.75) 100%);
+  box-shadow: 0 12px 36px -4px rgba(20, 241, 149, 0.08), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.15);
+}
+.kast-stack-card.solana:hover {
+  box-shadow: 0 20px 48px -4px rgba(20, 241, 149, 0.18), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+.kast-stack-card.base {
+  background: linear-gradient(135deg, rgba(0, 82, 255, 0.12) 0%, rgba(5, 6, 5, 0.75) 100%);
+  box-shadow: 0 12px 36px -4px rgba(0, 82, 255, 0.08), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.15);
+}
+.kast-stack-card.base:hover {
+  box-shadow: 0 20px 48px -4px rgba(0, 82, 255, 0.18), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+.kast-stack-card.ethereum {
+  background: linear-gradient(135deg, rgba(98, 126, 234, 0.12) 0%, rgba(5, 6, 5, 0.75) 100%);
+  box-shadow: 0 12px 36px -4px rgba(98, 126, 234, 0.08), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.15);
+}
+.kast-stack-card.ethereum:hover {
+  box-shadow: 0 20px 48px -4px rgba(98, 126, 234, 0.18), 
+              inset 0 1px 1px rgba(255, 255, 255, 0.25);
+}
+
+/* Card Microchip Component */
+.kast-card-chip {
+  width: 36px;
+  height: 26px;
+  background: linear-gradient(135deg, #e5c158 0%, #b8860b 50%, #996c00 100%);
+  border-radius: 6px;
+  position: relative;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 5px rgba(0, 0, 0, 0.4);
+  opacity: 0.85;
+}
+.kast-card-chip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-image: 
+    linear-gradient(90deg, transparent 48%, rgba(0, 0, 0, 0.25) 48%, rgba(0, 0, 0, 0.25) 52%, transparent 52%),
+    linear-gradient(0deg, transparent 48%, rgba(0, 0, 0, 0.25) 48%, rgba(0, 0, 0, 0.25) 52%, transparent 52%);
+  border-radius: 6px;
+}
+
+/* Card Number / Address Pill */
+.kast-card-number {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: var(--color-text-white);
+  margin-top: 18px;
+  margin-bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  transition: all 0.2s ease;
+}
+.kast-stack-card:hover .kast-card-number {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Custom Network Badges */
+.kast-card-network-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 20px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-family: var(--font-display);
+  letter-spacing: 0.5px;
+}
+.kast-card-network-badge.tron {
+  background: rgba(255, 51, 68, 0.15);
+  color: #ff5266;
+  border-color: rgba(255, 51, 68, 0.25);
+  box-shadow: 0 0 10px rgba(255, 51, 68, 0.1);
+}
+.kast-card-network-badge.solana {
+  background: rgba(20, 241, 149, 0.15);
+  color: #14f195;
+  border-color: rgba(20, 241, 149, 0.25);
+  box-shadow: 0 0 10px rgba(20, 241, 149, 0.1);
+}
+.kast-card-network-badge.base {
+  background: rgba(0, 82, 255, 0.15);
+  color: #528cff;
+  border-color: rgba(0, 82, 255, 0.25);
+  box-shadow: 0 0 10px rgba(0, 82, 255, 0.1);
+}
+.kast-card-network-badge.ethereum {
+  background: rgba(98, 126, 234, 0.15);
+  color: #8fa4ff;
+  border-color: rgba(98, 126, 234, 0.25);
+  box-shadow: 0 0 10px rgba(98, 126, 234, 0.1);
+}
+
+/* Card Balance Styles */
+.kast-card-balance-label {
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--color-text-gray);
+  margin-bottom: 2px;
+  font-family: var(--font-sans);
+}
+
+.kast-card-balance-value {
+  font-size: 26px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  background: linear-gradient(180deg, #ffffff 0%, #c4c4c4 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+}
+
+.kast-card-gas-label {
+  font-size: 8px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--color-text-gray);
+  margin-bottom: 2px;
+  font-family: var(--font-sans);
+}
+
+.kast-card-gas-value {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  color: #ffffff;
+}
+
+/* Frosted Action Buttons for Card Keys */
+.kast-card-reveal-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  border-radius: 12px;
+  padding: 6px 12px;
+  font-size: 10px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.25s ease;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.kast-card-reveal-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+.kast-card-reveal-btn:active {
+  transform: translateY(0);
+}
+
+.kast-card-key-display {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--color-mint);
+  background: rgba(0, 229, 163, 0.04);
+  border: 1px solid rgba(0, 229, 163, 0.12);
+  padding: 6px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kast-card-key-display:hover {
+  background: rgba(0, 229, 163, 0.08);
+  border-color: rgba(0, 229, 163, 0.25);
+  transform: translateY(-1px);
+}
+
+/* Bottom Sheet / Slide-up Drawer */
+.kast-drawer-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  z-index: 1000;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+}
+
+.kast-drawer {
+  width: 100%;
+  max-height: 80%;
+  background: #090a09;
+  border-top-left-radius: 32px;
+  border-top-right-radius: 32px;
+  border-top: 1px solid var(--border-fine-active);
+  padding: 24px 20px 40px 20px;
+  overflow-y: auto;
+  animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.kast-drawer-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.kast-drawer-title {
+  font-size: 18px;
+  font-weight: 700;
+  font-family: var(--font-display);
+}
+
+.kast-drawer-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: none;
+  color: var(--color-text-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+.kast-drawer-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Retro Technical Logs Console Drawer */
+.kast-logs-drawer {
+  background: #000000;
+  border-top: 1px solid #1a2c1a;
+}
+.kast-logs-title {
+  font-family: var(--font-mono);
+  color: var(--color-mint);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kast-logs-content {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  background: #020202;
+  border: 1px solid #0d1a0d;
+  border-radius: 12px;
+  padding: 14px;
+  max-height: 280px;
+  overflow-y: auto;
+  color: #a3bfa3;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kast-log-line {
+  word-break: break-all;
+}
+.kast-log-line.info { color: #8e9ca8; }
+.kast-log-line.success { color: var(--color-mint); }
+.kast-log-line.error { color: var(--color-red); }
+.kast-log-line.web3 { color: var(--color-gold); }
+
+/* Switch Coin Button Animation */
+.kast-switch-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #050605;
+  border: 1px solid var(--border-fine-active);
+  color: var(--color-mint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin: -14px auto;
+  z-index: 10;
+  position: relative;
+  transition: var(--transition-smooth);
+}
+.kast-switch-btn:hover {
+  transform: rotate(180deg) scale(1.05);
+  border-color: var(--color-mint);
+  box-shadow: 0 0 10px var(--color-mint-glow);
+}
+
+/* Welcome Auth Landing Screen */
+.kast-auth-landing {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 24px;
+}
+
+.kast-auth-logo {
+  width: 72px;
+  height: 72px;
+  border-radius: 24px;
+  background: linear-gradient(135deg, rgba(0, 229, 163, 0.2) 0%, rgba(0, 0, 0, 0) 100%);
+  border: 2px solid var(--color-mint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--color-mint);
+  font-family: var(--font-display);
+  margin-bottom: 24px;
+  box-shadow: 0 12px 30px var(--color-mint-glow);
+}
+
+.kast-auth-title {
+  font-size: 28px;
+  font-weight: 800;
+  font-family: var(--font-display);
+  margin-bottom: 8px;
+  color: var(--color-text-white);
+}
+.kast-auth-subtitle {
+  font-size: 13px;
+  color: var(--color-text-gray);
+  margin-bottom: 32px;
+  max-width: 240px;
+}
+
+/* Animations */
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.spin-animation {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.25s ease-out forwards;
+}
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Custom styles for transaction badges */
+.kast-tx-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-right: 8px;
+}
+.kast-tx-badge.tron { background: rgba(255, 0, 24, 0.08); color: #ff3344; }
+.kast-tx-badge.solana { background: rgba(20, 241, 149, 0.08); color: #14F195; }
+.kast-tx-badge.base { background: rgba(0, 82, 255, 0.08); color: #0052FF; }
+
+/* Responsive adjustments */
+@media (max-width: 1024px) {
+  .kast-backdrop {
+    padding: 0 !important;
+    background-image: radial-gradient(circle at top, rgba(9, 44, 28, 0.35) 0%, rgba(3, 4, 3, 1) 90%) !important;
+    height: 100vh !important;
+    width: 100% !important;
+    display: block !important;
+    overflow: hidden !important;
+  }
+  .kast-phone-frame {
+    width: 100% !important;
+    height: 100vh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    max-width: 100vw !important;
+    max-height: 100vh !important;
+  }
+  .kast-dynamic-island {
+    display: none !important;
+  }
+  .kast-screen {
+    padding: 20px 16px 84px 16px !important;
+  }
+  .desktop-sidebar {
+    display: none !important;
+  }
+}
+
+/* Widescreen Desktop Styles (> 1024px) */
+.desktop-sidebar {
+  display: none;
+}
+
+@media (min-width: 1025px) {
+  .kast-backdrop {
+    padding: 0 !important;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  .kast-widescreen-frame {
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: 100vw !important;
+    max-height: 100vh !important;
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    display: flex !important;
+    flex-direction: row !important;
+  }
+
+  .kast-widescreen-frame .kast-dynamic-island {
+    display: none !important;
+  }
+
+  .kast-widescreen-frame .kast-bottom-nav {
+    display: none !important;
+  }
+
+  .kast-widescreen-frame .kast-header {
+    display: none !important;
+  }
+
+  .kast-widescreen-frame .kast-screen {
+    flex: 1 !important;
+    height: 100vh !important;
+    padding: 40px 64px !important;
+    background: #050605;
+  }
+
+  /* Centered sub-container to avoid stretching */
+  .kast-widescreen-frame .kast-screen > div {
+    max-width: 760px;
+    margin: 0 auto;
+    width: 100%;
+    padding-bottom: 40px;
+  }
+
+  /* Desktop Sidebar Styling */
+  .desktop-sidebar {
+    display: flex;
+    flex-direction: column;
+    width: 280px;
+    height: 100%;
+    background: #030303;
+    border-right: 1px solid var(--border-fine);
+    padding: 40px 24px;
+    flex-shrink: 0;
+  }
+
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 36px;
+    padding-left: 8px;
+  }
+
+  .sidebar-brand-logo {
+    color: var(--color-mint);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    filter: drop-shadow(0 0 6px var(--color-mint-glow));
+  }
+
+  .sidebar-brand-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.1em;
+    color: var(--color-text-white);
+  }
+
+  .sidebar-profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-fine);
+    border-radius: 20px;
+    padding: 12px 16px;
+    margin-bottom: 36px;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+  }
+
+  .sidebar-profile:hover {
+    border-color: var(--border-fine-active);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .sidebar-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(0, 229, 163, 0.05);
+    border: 1px solid rgba(0, 229, 163, 0.15);
+    color: var(--color-mint);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+    transition: var(--transition-fast);
+  }
+
+  .sidebar-profile:hover .sidebar-avatar {
+    border-color: var(--color-mint);
+    box-shadow: 0 0 10px var(--color-mint-glow);
+    background: rgba(0, 229, 163, 0.1);
+  }
+
+  .sidebar-profile-info {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .profile-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-text-white);
+    font-family: var(--font-display);
+  }
+
+  .profile-email {
+    font-size: 10px;
+    color: var(--color-text-gray);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 2px;
+    font-family: var(--font-mono);
+  }
+
+  .sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+  }
+
+  .sidebar-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--color-text-gray);
+    padding: 12px 16px;
+    border-radius: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+    text-align: left;
+    transition: var(--transition-fast);
+  }
+
+  .sidebar-nav-item:hover {
+    color: var(--color-text-white);
+    background: rgba(255, 255, 255, 0.02);
+    border-color: var(--border-fine);
+  }
+
+  .sidebar-nav-item.active {
+    color: var(--color-text-white);
+    background: rgba(255, 255, 255, 0.04);
+    border-color: var(--border-fine-active);
+    box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.02);
+  }
+
+  .sidebar-nav-item svg {
+    transition: var(--transition-fast);
+    color: var(--color-text-muted);
+  }
+
+  .sidebar-nav-item:hover svg {
+    color: var(--color-text-gray);
+  }
+
+  .sidebar-nav-item.active svg {
+    color: var(--color-mint);
+    filter: drop-shadow(0 0 4px var(--color-mint-glow));
+  }
+
+  .sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+    border-top: 1px solid var(--border-fine);
+    padding-top: 20px;
+  }
+
+  .sidebar-footer-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition-fast);
+    border: 1px solid transparent;
+    font-family: var(--font-sans);
+  }
+
+  .sidebar-footer-btn.logs-btn {
+    background: rgba(0, 229, 163, 0.02);
+    color: var(--color-mint);
+    border-color: rgba(0, 229, 163, 0.06);
+  }
+
+  .sidebar-footer-btn.logs-btn:hover {
+    background: rgba(0, 229, 163, 0.05);
+    border-color: rgba(0, 229, 163, 0.15);
+  }
+
+  .sidebar-footer-btn.logout-btn {
+    background: rgba(255, 51, 68, 0.03);
+    color: var(--color-red);
+    border-color: rgba(255, 51, 68, 0.06);
+  }
+
+  .sidebar-footer-btn.logout-btn:hover {
+    background: rgba(255, 51, 68, 0.08);
+    border-color: rgba(255, 51, 68, 0.15);
+  }
+}
+
+/* Privy WaaS Web3 Signature Overlays & Spinners inside Phone Frame */
+.sig-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(5, 6, 5, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  animation: fadeIn 0.2s ease-out forwards;
+}
+
+.sig-spin {
+  width: 48px;
+  height: 48px;
+  border: 3px solid rgba(0, 229, 163, 0.1);
+  border-top-color: var(--color-mint);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-bottom: 20px;
+}
+
+.sig-success-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgba(0, 229, 163, 0.08);
+  border: 2px solid var(--color-mint);
+  color: var(--color-mint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+  box-shadow: 0 0 16px var(--color-mint-glow);
+}
+
