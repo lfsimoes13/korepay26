@@ -43,6 +43,7 @@ export const SendModal: React.FC<SendModalProps> = ({
   const [signingStatus, setSigningStatus] = useState<SigningStatus>('IDLE');
   const [txHashResult, setTxHashResult] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
+  const [step, setStep] = useState(1);
 
   // Auto-switch token when active chain changes to avoid out-of-bounds selection
   useEffect(() => {
@@ -254,6 +255,7 @@ export const SendModal: React.FC<SendModalProps> = ({
     setAmountError('');
     setTxHashResult('');
     setErrorMessage('');
+    setStep(1);
   };
 
   const handleModalClose = () => {
@@ -490,238 +492,408 @@ export const SendModal: React.FC<SendModalProps> = ({
         </div>
       )}
 
-      {/* Chain Selector Tab Controls */}
-      <div className="kast-pill-container" style={{ marginBottom: '20px' }}>
-        {(['TRON', 'SOLANA', 'BASE', 'ETHEREUM'] as const).map((ch) => (
-          <button
-            key={ch}
-            type="button"
-            className={`kast-pill-btn ${chain === ch ? 'active' : ''}`}
-            onClick={() => setChain(ch)}
-            style={{ textTransform: 'none', display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center' }}
-          >
-            {ch === 'TRON' && <TronIcon size={12} />}
-            {ch === 'SOLANA' && <SolanaIcon size={12} />}
-            {ch === 'BASE' && <BaseIcon size={12} />}
-            {ch === 'ETHEREUM' && <EthereumIcon size={12} />}
-            <span>{ch === 'BASE' ? 'BASE (EVM)' : ch === 'ETHEREUM' ? 'ETH (L1)' : ch}</span>
-          </button>
-        ))}
-      </div>
+      {/* 3-STEP ANIMATED FLOW FORM */}
+      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ minHeight: '340px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        
+        {step === 1 && (
+          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s' }}>
+            
+            {/* 1. SELECIONAR REDE */}
+            <div>
+              <label className="kast-label" style={{ marginBottom: '10px', display: 'block' }}>Selecione a Rede de Envio</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                {[
+                  { id: 'SOLANA' as const, name: 'Solana', icon: <SolanaIcon size={16} />, color: 'rgba(230, 255, 45, 0.12)', borderColor: 'rgba(230, 255, 45, 0.3)' },
+                  { id: 'TRON' as const, name: 'TRON', icon: <TronIcon size={16} />, color: 'rgba(255, 51, 68, 0.12)', borderColor: 'rgba(255, 51, 68, 0.3)' },
+                  { id: 'BASE' as const, name: 'Base L2', icon: <BaseIcon size={16} />, color: 'rgba(0, 82, 255, 0.12)', borderColor: 'rgba(0, 82, 255, 0.3)' },
+                  { id: 'ETHEREUM' as const, name: 'Ethereum', icon: <EthereumIcon size={16} />, color: 'rgba(98, 126, 234, 0.12)', borderColor: 'rgba(98, 126, 234, 0.3)' }
+                ].map((item) => {
+                  const isSelected = chain === item.id;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => setChain(item.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '12px 10px',
+                        borderRadius: '16px',
+                        background: isSelected ? item.color : 'rgba(255, 255, 255, 0.02)',
+                        border: isSelected ? `1px solid ${item.borderColor}` : '1px solid rgba(255, 255, 255, 0.05)',
+                        cursor: 'pointer',
+                        transition: 'all 0.25s ease',
+                        color: isSelected ? 'white' : '#888',
+                        boxShadow: isSelected ? `0 0 15px ${item.borderColor}` : 'none'
+                      }}
+                    >
+                      {item.icon}
+                      <span style={{ fontSize: '12px', fontWeight: 700 }}>{item.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-      <form onSubmit={handleSubmit} className="kast-campaign-container">
-        {/* Token Selection */}
-        <div className="kast-form-group">
-          <label className="kast-label">Selecionar Moeda</label>
-          <div style={{ display: 'flex', gap: '8px' }}>
+            {/* 2. SELECIONAR ATIVO */}
+            <div>
+              <label className="kast-label" style={{ marginBottom: '10px', display: 'block' }}>Selecione a Moeda</label>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                {(chain === 'SOLANA' ? ['USDT', 'SOL'] : chain === 'TRON' ? ['USDT', 'TRX'] : ['USDT', 'ETH']).map((t) => {
+                  const isSelected = token === t;
+                  return (
+                    <button
+                      type="button"
+                      key={t}
+                      onClick={() => setToken(t as any)}
+                      style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        padding: '10px',
+                        borderRadius: '14px',
+                        background: isSelected ? 'rgba(0, 229, 163, 0.12)' : 'rgba(255, 255, 255, 0.02)',
+                        border: isSelected ? '1px solid rgba(0, 229, 163, 0.35)' : '1px solid rgba(255, 255, 255, 0.05)',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s ease',
+                        color: isSelected ? 'white' : '#888',
+                        fontWeight: 700,
+                        fontSize: '12px'
+                      }}
+                    >
+                      {t === 'USDT' ? <UsdtIcon size={14} /> : chain === 'SOLANA' ? <SolanaIcon size={14} /> : chain === 'TRON' ? <TronIcon size={14} /> : <EthereumIcon size={14} />}
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. INPUT DE QUANTIA ULTRA GIGANTE */}
+            <div style={{ textAlign: 'center', margin: '15px 0' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '6px' }}>
+                <span style={{ fontSize: '18px', fontWeight: 700, color: 'var(--color-text-muted)' }}>$</span>
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="0.00"
+                  value={amount}
+                  onChange={handleAmountChange}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    outline: 'none',
+                    textAlign: 'center',
+                    fontSize: '44px',
+                    fontWeight: 800,
+                    color: 'white',
+                    fontFamily: 'var(--font-display)',
+                    width: '200px',
+                    caretColor: 'var(--color-mint)'
+                  }}
+                />
+                <span style={{ fontSize: '18px', fontWeight: 800, color: 'var(--color-mint)' }}>{token}</span>
+              </div>
+
+              <div style={{ marginTop: '8px' }}>
+                <span 
+                  style={{ 
+                    fontSize: '11px', 
+                    color: '#8cb1ff', 
+                    cursor: 'pointer', 
+                    fontWeight: 700, 
+                    background: 'rgba(0, 82, 255, 0.08)',
+                    padding: '6px 12px',
+                    borderRadius: '20px',
+                    border: '1px solid rgba(0, 82, 255, 0.15)',
+                    display: 'inline-block'
+                  }}
+                  onClick={() => {
+                    const maxAmount = token === 'USDT' 
+                      ? Math.max(0, currentBalance - 0.50) 
+                      : Math.max(0, currentBalance - (chain === 'TRON' ? 0.1 : chain === 'SOLANA' ? 0.0001 : 0.0002));
+                    setAmount(maxAmount.toString());
+                    setAmountError('');
+                  }}
+                >
+                  Disponível: {currentBalance.toFixed(chain === 'BASE' && token === 'ETH' ? 5 : 2)} {token} (Usar Máximo)
+                </span>
+              </div>
+
+              {amountError && (
+                <span style={{ fontSize: '10.5px', color: 'var(--color-red)', marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontWeight: 500 }}>
+                  <AlertTriangle size={12} /> {amountError}
+                </span>
+              )}
+            </div>
+
+            {/* CONTINUAR BOTÃO */}
             <button
               type="button"
-              className={`kast-pill-btn ${token === 'USDT' ? 'active' : ''}`}
-              style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-              onClick={() => {
-                setToken('USDT');
-                setAmountError('');
-              }}
+              className="kast-btn-primary"
+              style={{ width: '100%', padding: '16px', cursor: 'pointer', marginTop: '10px' }}
+              disabled={!amount || parseFloat(amount) <= 0 || !!amountError}
+              onClick={() => setStep(2)}
             >
-              <UsdtIcon size={14} />
-              <span>USDT (Stable)</span>
+              <span>Inserir Destinatário</span>
+              <ChevronRight size={16} />
             </button>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s' }}>
             
-            {chain === 'TRON' && (
-              <button
-                type="button"
-                className={`kast-pill-btn ${token === 'TRX' ? 'active' : ''}`}
-                style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                onClick={() => {
-                  setToken('TRX');
-                  setAmountError('');
-                }}
-              >
-                <TronIcon size={14} />
-                <span>TRX (Nativo)</span>
-              </button>
-            )}
-
-            {chain === 'SOLANA' && (
-              <button
-                type="button"
-                className={`kast-pill-btn ${token === 'SOL' ? 'active' : ''}`}
-                style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                onClick={() => {
-                  setToken('SOL');
-                  setAmountError('');
-                }}
-              >
-                <SolanaIcon size={14} />
-                <span>SOL (Nativo)</span>
-              </button>
-            )}
-
-            {chain === 'BASE' && (
-              <button
-                type="button"
-                className={`kast-pill-btn ${token === 'ETH' ? 'active' : ''}`}
-                style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                onClick={() => {
-                  setToken('ETH');
-                  setAmountError('');
-                }}
-              >
-                <BaseIcon size={14} />
-                <span>ETH (Nativo)</span>
-              </button>
-            )}
-
-            {chain === 'ETHEREUM' && (
-              <button
-                type="button"
-                className={`kast-pill-btn ${token === 'ETH' ? 'active' : ''}`}
-                style={{ padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '6px' }}
-                onClick={() => {
-                  setToken('ETH');
-                  setAmountError('');
-                }}
-              >
-                <EthereumIcon size={14} />
-                <span>ETH (Nativo)</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Recipient Input */}
-        <div className="kast-form-group">
-          <label className="kast-label" htmlFor="recipient">
-            Destinatário ({chain})
-          </label>
-          <div className="kast-input-container">
-            <input
-              type="text"
-              id="recipient"
-              placeholder={
-                chain === 'TRON' ? "Endereço Nile (ex: TYsN...)" :
-                chain === 'SOLANA' ? "Endereço Solana (ex: 8Sol...)" :
-                "Endereço EVM (ex: 0x3c4...)"
-              }
-              className="kast-input"
-              style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', borderColor: recipientError ? 'var(--color-red)' : '' }}
-              value={recipient}
-              onChange={handleRecipientChange}
-            />
-          </div>
-          {recipientError && (
-            <span style={{ fontSize: '10px', color: 'var(--color-red)', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
-              <AlertTriangle size={10} /> {recipientError}
-            </span>
-          )}
-          <span style={{ fontSize: '10px', color: 'var(--color-text-muted)', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
-            <Info size={10} /> Suporta endereços reais das testnets conectadas.
-          </span>
-        </div>
-
-        {/* Amount Input (Clean Elegant Huge Numeric Input) */}
-        <div className="kast-form-group">
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <label className="kast-label" htmlFor="amount" style={{ margin: 0 }}>Quantia a Enviar</label>
-            <span 
-              style={{ fontSize: '11px', color: 'var(--color-mint)', cursor: 'pointer', fontWeight: 700 }}
-              onClick={() => {
-                const maxAmount = token === 'USDT' 
-                  ? Math.max(0, currentBalance - 0.50) 
-                  : Math.max(0, currentBalance - (chain === 'TRON' ? 0.1 : chain === 'SOLANA' ? 0.0001 : 0.0002));
-                setAmount(maxAmount.toString());
-                setAmountError('');
+            {/* BACK BUTTON */}
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--color-text-muted)',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: 0,
+                width: 'fit-content'
               }}
             >
-              Disponível: {currentBalance.toFixed(chain === 'BASE' && token === 'ETH' ? 5 : 2)} {token}
-            </span>
-          </div>
-          
-          <div className="kast-huge-input-box" style={{ borderColor: amountError ? 'var(--color-red)' : '' }}>
-            <div className="kast-huge-input-row">
-              <input
-                type="number"
-                step="any"
-                id="amount"
-                placeholder="0.00"
-                className="kast-huge-input"
-                value={amount}
-                onChange={handleAmountChange}
-              />
-              <span style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-display)', color: 'white' }}>
-                {token}
-              </span>
+              <span>← Voltar para Quantia</span>
+            </button>
+
+            {/* RECIPIENT INPUT */}
+            <div className="kast-form-group">
+              <label className="kast-label" htmlFor="recipient">Endereço do Destinatário</label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type="text"
+                  id="recipient"
+                  placeholder={
+                    chain === 'TRON' ? "Endereço Nile (ex: TYsN...)" :
+                    chain === 'SOLANA' ? "Endereço Solana (ex: 8Sol...)" :
+                    "Endereço EVM (ex: 0x3c4...)"
+                  }
+                  className="kast-input"
+                  style={{ 
+                    fontFamily: 'var(--font-mono)', 
+                    fontSize: '12px', 
+                    borderColor: recipientError ? 'var(--color-red)' : 'rgba(255, 255, 255, 0.1)',
+                    background: 'rgba(255,255,255,0.01)',
+                    paddingRight: '60px'
+                  }}
+                  value={recipient}
+                  onChange={handleRecipientChange}
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const text = await navigator.clipboard.readText();
+                      if (text) {
+                        setRecipient(text);
+                        const mockEvent = { target: { value: text } } as React.ChangeEvent<HTMLInputElement>;
+                        handleRecipientChange(mockEvent);
+                      }
+                    } catch (err) {
+                      console.error('Falha ao colar:', err);
+                    }
+                  }}
+                  style={{
+                    position: 'absolute',
+                    right: '10px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'rgba(0, 229, 163, 0.1)',
+                    border: '1px solid rgba(0, 229, 163, 0.3)',
+                    color: 'var(--color-mint)',
+                    borderRadius: '8px',
+                    padding: '4px 8px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Colar
+                </button>
+              </div>
+              
+              {recipientError ? (
+                <span style={{ fontSize: '10.5px', color: 'var(--color-red)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+                  <AlertTriangle size={11} /> {recipientError}
+                </span>
+              ) : (
+                <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+                  <Info size={11} /> Suporta endereços oficiais da rede {chain}.
+                </span>
+              )}
             </div>
-          </div>
-          {amountError && (
-            <span style={{ fontSize: '10px', color: 'var(--color-red)', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
-              <AlertTriangle size={10} /> {amountError}
-            </span>
-          )}
-        </div>
 
-        {/* Fee & Network Information */}
-        <div 
-          style={{ 
-            background: 'var(--bg-dark-card)', 
-            borderRadius: '24px', 
-            padding: '16px', 
-            fontSize: '11px', 
-            color: 'var(--color-text-gray)', 
-            marginBottom: '20px',
-            border: '1px solid var(--border-fine)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px'
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Destinatário Recebe:</span>
-            <span style={{ color: 'white', fontWeight: 700 }}>
-              {recipientAmount.toFixed(chain === 'BASE' && token === 'ETH' ? 5 : 2)} {token}
-            </span>
-          </div>
-
-          {token === 'USDT' && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontWeight: 700 }}>Taxa do Aplicativo:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#f0b83f' }}>
-                0.50 USDT (Fixa ✨)
-              </span>
+            {/* DYNAMIC NETWORK CARD */}
+            <div
+              style={{
+                background: 'rgba(255, 255, 255, 0.02)',
+                border: '1px solid rgba(255, 255, 255, 0.05)',
+                borderRadius: '24px',
+                padding: '16px',
+                display: 'flex',
+                gap: '12px',
+                alignItems: 'center'
+              }}
+            >
+              <div style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '50%',
+                background: 'rgba(255,255,255,0.03)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: '1px solid rgba(255,255,255,0.05)'
+              }}>
+                {chain === 'SOLANA' ? <SolanaIcon size={16} /> : chain === 'TRON' ? <TronIcon size={16} /> : chain === 'BASE' ? <BaseIcon size={16} /> : <EthereumIcon size={16} />}
+              </div>
+              <div>
+                <span style={{ fontSize: '12px', fontWeight: 700, color: 'white', display: 'block' }}>Rede de Envio: {chain}</span>
+                <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)' }}>As taxas de rede e tempo de processamento serão calculados com base nesta blockchain.</span>
+              </div>
             </div>
-          )}
 
-          <div style={{ height: '1px', background: 'var(--border-fine)', margin: '2px 0' }} />
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-            <span style={{ color: 'white', fontWeight: 'bold' }}>Total a Debitar:</span>
-            <span style={{ fontWeight: 900, color: 'var(--color-mint)' }}>
-              {totalDebited.toFixed(chain === 'BASE' && token === 'ETH' ? 5 : 2)} {token}
-            </span>
+            {/* CONTINUAR BOTÃO */}
+            <button
+              type="button"
+              className="kast-btn-primary"
+              style={{ width: '100%', padding: '16px', cursor: 'pointer', marginTop: '10px' }}
+              disabled={!recipient || !!recipientError}
+              onClick={() => setStep(3)}
+            >
+              <span>Revisar Envio</span>
+              <ChevronRight size={16} />
+            </button>
           </div>
+        )}
 
-          <div style={{ height: '1px', background: 'var(--border-fine)', margin: '2px 0' }} />
+        {step === 3 && (
+          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s' }}>
+            
+            {/* BACK BUTTON */}
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--color-text-muted)',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: 0,
+                width: 'fit-content'
+              }}
+            >
+              <span>← Voltar para Destinatário</span>
+            </button>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Taxa de Gás Estimada:</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'white' }}>{getFeeEstimate()}</span>
+            {/* GORGEOUS DIGITAL RECEIPT */}
+            <div 
+              style={{ 
+                background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%)', 
+                borderRadius: '28px', 
+                padding: '22px', 
+                border: '1px solid rgba(255, 255, 255, 0.06)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+                position: 'relative',
+                boxShadow: '0 12px 30px rgba(0,0,0,0.4)',
+                overflow: 'hidden'
+              }}
+            >
+              {/* Glow behind */}
+              <div style={{
+                position: 'absolute',
+                top: '-30px',
+                right: '-30px',
+                width: '80px',
+                height: '80px',
+                borderRadius: '50%',
+                background: 'var(--color-mint)',
+                filter: 'blur(45px)',
+                opacity: 0.15
+              }} />
+
+              <div style={{ borderBottom: '1px dashed rgba(255, 255, 255, 0.08)', paddingBottom: '12px', textAlign: 'center' }}>
+                <span style={{ fontSize: '10px', color: 'var(--color-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '6px' }}>Valor do Envio</span>
+                <span style={{ fontSize: '32px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-display)' }}>
+                  {recipientAmount.toFixed(chain === 'BASE' && token === 'ETH' ? 4 : 2)} <span style={{ color: 'var(--color-mint)' }}>{token}</span>
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                  <span style={{ color: 'var(--color-text-muted)' }}>Destinatário:</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: 'white', fontWeight: 600 }}>
+                    {recipient.substring(0, 10)}...{recipient.substring(recipient.length - 10)}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', alignItems: 'center' }}>
+                  <span style={{ color: 'var(--color-text-muted)' }}>Rede Selecionada:</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'rgba(255,255,255,0.04)', padding: '4px 8px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                    {chain === 'SOLANA' ? <SolanaIcon size={12} /> : chain === 'TRON' ? <TronIcon size={12} /> : chain === 'BASE' ? <BaseIcon size={12} /> : <EthereumIcon size={12} />}
+                    <span style={{ color: 'white', fontWeight: 700, fontSize: '10px' }}>{chain}</span>
+                  </div>
+                </div>
+
+                {token === 'USDT' && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                    <span style={{ color: 'var(--color-text-muted)', fontWeight: 700 }}>Taxa do Veloce Bank:</span>
+                    <span style={{ color: '#f0b83f', fontWeight: 800 }}>0.50 USDT (Fixa ✨)</span>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                  <span style={{ color: 'var(--color-text-muted)' }}>Taxa de Rede (Gás):</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: 'white', fontWeight: 600 }}>{getFeeEstimate()}</span>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                  <span style={{ color: 'var(--color-text-muted)' }}>Liquidação Estimada:</span>
+                  <span style={{ color: 'var(--color-mint)', fontWeight: 700 }}>{getLiquidationTime()}</span>
+                </div>
+
+                <div style={{ borderTop: '1px dashed rgba(255, 255, 255, 0.08)', paddingTop: '12px', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <span style={{ color: 'white', fontWeight: 'bold', fontSize: '12.5px' }}>Total a Debitar:</span>
+                  <span style={{ fontSize: '20px', fontWeight: 900, color: 'var(--color-mint)', fontFamily: 'var(--font-display)' }}>
+                    {totalDebited.toFixed(chain === 'BASE' && token === 'ETH' ? 4 : 2)} {token}
+                  </span>
+                </div>
+
+              </div>
+            </div>
+
+            {/* CONFIRM AND SUBMIT */}
+            <button
+              type="submit"
+              className="kast-btn-primary"
+              style={{ width: '100%', padding: '16px', cursor: 'pointer', marginTop: '10px', boxShadow: '0 8px 25px var(--color-mint-glow)' }}
+            >
+              <span>Assinar com Privy e Enviar</span>
+              <ChevronRight size={16} />
+            </button>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Tempo de Liquidação:</span>
-            <span style={{ color: 'var(--color-mint)', fontWeight: 700 }}>{getLiquidationTime()}</span>
-          </div>
-        </div>
+        )}
 
-        {/* Submit Action */}
-        <button
-          type="submit"
-          className="kast-btn-primary"
-          style={{ width: '100%', padding: '16px', cursor: 'pointer' }}
-          disabled={!!recipientError || !!amountError || !recipient || !amount}
-        >
-          <span>Assinar Transação com Privy</span>
-          <ChevronRight size={16} />
-        </button>
       </form>
     </>
   );
