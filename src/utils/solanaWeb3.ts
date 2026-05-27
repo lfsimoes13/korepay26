@@ -191,16 +191,35 @@ export const executeSolanaTransfer = async (
     } catch (confirmErr: any) {
       console.warn('Alerta: connection.confirmTransaction falhou/expirou. Fazendo fallback com getSignatureStatus...', confirmErr);
       
-      // Fallback strategy: query signature status directly to see if it landed on-chain
-      const statusRes = await connection.getSignatureStatus(txHash, {
-        searchTransactionHistory: true
-      });
-      
-      const status = statusRes.value;
-      if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
-        if (status.err) {
-          throw new Error(`Transação da Solana processada, mas falhou: ${JSON.stringify(status.err)}`);
+      // Fallback strategy: query signature status directly to see if it landed on-chain, polling up to 5 times (10s total)
+      let confirmed = false;
+      let statusError: any = null;
+
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          const statusRes = await connection.getSignatureStatus(txHash, {
+            searchTransactionHistory: true
+          });
+          const status = statusRes.value;
+          if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
+            if (status.err) {
+              statusError = new Error(`Transação da Solana processada, mas falhou: ${JSON.stringify(status.err)}`);
+            }
+            confirmed = true;
+            break;
+          }
+        } catch (e) {
+          console.warn(`Tentativa ${attempt} de getSignatureStatus falhou:`, e);
         }
+        // Wait 2 seconds before retrying
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+
+      if (statusError) {
+        throw statusError;
+      }
+
+      if (confirmed) {
         console.log('Sucesso: Transação confirmada via fallback de assinatura!');
       } else {
         // Re-throw the original error if we couldn't confirm it via fallback either
@@ -298,16 +317,37 @@ export const executeSolanaSwap = async (
     // Confirm transaction on-chain
     try {
       await connection.confirmTransaction(txHash, 'confirmed');
-    } catch (confirmErr) {
+    } catch (confirmErr: any) {
       console.warn('Alerta: confirmTransaction de swap falhou. Fazendo fallback com getSignatureStatus...', confirmErr);
-      const statusRes = await connection.getSignatureStatus(txHash, {
-        searchTransactionHistory: true
-      });
-      const status = statusRes.value;
-      if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
-        if (status.err) {
-          throw new Error(`Swap da Solana processado, mas falhou: ${JSON.stringify(status.err)}`);
+      
+      let confirmed = false;
+      let statusError: any = null;
+
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        try {
+          const statusRes = await connection.getSignatureStatus(txHash, {
+            searchTransactionHistory: true
+          });
+          const status = statusRes.value;
+          if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
+            if (status.err) {
+              statusError = new Error(`Swap da Solana processado, mas falhou: ${JSON.stringify(status.err)}`);
+            }
+            confirmed = true;
+            break;
+          }
+        } catch (e) {
+          console.warn(`Tentativa ${attempt} de getSignatureStatus de swap falhou:`, e);
         }
+        // Wait 2 seconds before retrying
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+
+      if (statusError) {
+        throw statusError;
+      }
+
+      if (confirmed) {
         console.log('Sucesso: Swap confirmado via fallback de assinatura!');
       } else {
         throw confirmErr;
