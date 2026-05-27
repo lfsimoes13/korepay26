@@ -75,7 +75,7 @@ export const App: React.FC = () => {
   // Gasless / Sponsored Transactions States
   const [isGaslessEnabled, setIsGaslessEnabled] = useState<boolean>(() => {
     const saved = localStorage.getItem('veloce_config_gasless_enabled');
-    return saved !== null ? saved === 'true' : false;
+    return saved !== null ? saved === 'true' : true;
   });
 
   const [solanaFeePayerPrivateKey, setSolanaFeePayerPrivateKey] = useState<string>(() => {
