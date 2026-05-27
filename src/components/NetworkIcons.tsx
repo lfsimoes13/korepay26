@@ -22,21 +22,14 @@ export const UsdtIcon: React.FC<IconProps> = ({ size = 20, className = '', style
 );
 
 export const TronIcon: React.FC<IconProps> = ({ size = 20, className = '', style = {} }) => (
-  <svg 
+  <img 
+    src="/tron_icon.png"
+    alt="TRON"
     width={size} 
-    height={size} 
-    viewBox="0 0 40 40" 
-    fill="none" 
-    xmlns="http://www.w3.org/2000/svg"
+    height={size}
     className={className}
-    style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0, ...style }}
-  >
-    <path d="M20 5L32 15L20 35L8 15L20 5Z" fill="#EC0623"/>
-    <path d="M20 5L32 15L20 18.5V5Z" fill="#F36474"/>
-    <path d="M20 18.5L32 15L20 35V18.5Z" fill="#C10319"/>
-    <path d="M8 15L20 5V18.5L8 15Z" fill="#FA8694"/>
-    <path d="M8 15L20 18.5V35L8 15Z" fill="#91000F"/>
-  </svg>
+    style={{ display: 'inline-block', verticalAlign: 'middle', borderRadius: '50%', flexShrink: 0, ...style }}
+  />
 );
 
 export const SolanaIcon: React.FC<IconProps> = ({ size = 20, className = '', style = {} }) => {
