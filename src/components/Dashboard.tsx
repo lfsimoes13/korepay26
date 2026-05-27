@@ -12,7 +12,6 @@ import {
   Wallet,
   Settings as SettingsIcon,
   Eye,
-  EyeOff,
   X,
   Lock,
   User
@@ -393,285 +392,285 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <div className="fade-in">
               <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px' }}>Minhas Contas</h2>
               
-              <div className="kast-card-stack">
-                {/* TRON Account Card */}
-                <div className="kast-stack-card active tron" onClick={() => handleCopy(userWallet.address, 'TRON')}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, color: 'var(--color-text-white)' }}>
-                      <TronIcon size={18} />
-                      <span style={{ letterSpacing: '0.5px' }}>TRON Wallet</span>
-                    </span>
-                    <span className="kast-card-network-badge tron">TRC-20</span>
-                  </div>
-
-                  {/* Card Chip & Contactless signal */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '20px' }}>
-                    <div className="kast-card-chip" />
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: 'rotate(90deg)', opacity: 0.75 }}>
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10" />
-                      <path d="M8.5 5a15.3 15.3 0 0 1 2.5 7 15.3 15.3 0 0 1-2.5 7" />
-                      <path d="M5 8a15.3 15.3 0 0 1 1 4 15.3 15.3 0 0 1-1 4" />
-                    </svg>
-                  </div>
-
-                  <div className="kast-card-number">
-                    <span>{truncateAddress(userWallet.address)}</span>
-                    {copiedAddress === 'TRON' ? <Check size={13} style={{ color: 'var(--color-mint)' }} /> : <Copy size={13} style={{ opacity: 0.6 }} />}
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '20px' }}>
-                    <div>
-                      <div className="kast-card-balance-label">Saldo USDT</div>
-                      <div className="kast-card-balance-value">${userWallet.usdtBalance.toFixed(2)}</div>
+              <div className="asset-hub-container">
+                {/* TRON Asset Row */}
+                <div className="asset-row tron">
+                  <div className="asset-info">
+                    <div className="asset-logo-container tron">
+                      <TronIcon size={20} />
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div className="kast-card-gas-label">Gás (TRX)</div>
-                      <div className="kast-card-gas-value">{userWallet.trxBalance.toFixed(2)} TRX</div>
+                    <div className="asset-meta">
+                      <span className="asset-name">TRON Wallet</span>
+                      <span className="asset-badge tron">TRC-20</span>
                     </div>
                   </div>
                   
-                  {/* Private key copy section */}
-                  <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (revealedPrivateKeyChain === 'TRON') {
-                          setRevealedPrivateKeyChain(null);
-                        } else {
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em TRON Nile/Mainnet. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('TRON');
-                        }
-                      }}
-                      className="kast-card-reveal-btn"
+                  <div>
+                    <div 
+                      className="asset-address-box" 
+                      onClick={() => handleCopy(userWallet.address, 'TRON')}
+                      title="Clique para copiar o endereço"
                     >
-                      {revealedPrivateKeyChain === 'TRON' ? <EyeOff size={11} /> : <Eye size={11} />}
-                      {revealedPrivateKeyChain === 'TRON' ? 'Ocultar' : 'Revelar Chave'}
-                    </button>
-                    {revealedPrivateKeyChain === 'TRON' && (
-                      <span 
+                      <span>{truncateAddress(userWallet.address)}</span>
+                      {copiedAddress === 'TRON' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
+                    </div>
+                  </div>
+                  
+                  <div className="asset-financials">
+                    <div className="asset-usdt-balance">${userWallet.usdtBalance.toFixed(2)}</div>
+                    <div className="asset-gas-info">
+                      <span className={`asset-gas-dot ${userWallet.trxBalance < 15 ? 'low' : ''}`} />
+                      <span>{userWallet.trxBalance.toFixed(2)} TRX (Gás)</span>
+                    </div>
+                  </div>
+                  
+                  <div className="asset-actions">
+                    {revealedPrivateKeyChain === 'TRON' ? (
+                      <div 
+                        className="asset-key-container"
+                        onClick={() => {
+                          navigator.clipboard.writeText(userWallet.privateKey);
+                          logAction('success', 'Chave privada TRON copiada.');
+                        }}
+                        title="Passe o mouse para revelar a chave. Clique para copiar."
+                      >
+                        <span className="asset-key-blur">{userWallet.privateKey.substring(0, 12)}...</span>
+                        <Copy size={10} />
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRevealedPrivateKeyChain(null);
+                          }}
+                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
+                        >
+                          Fechar
+                        </button>
+                      </div>
+                    ) : (
+                      <button 
                         onClick={(e) => {
                           e.stopPropagation();
-                          navigator.clipboard.writeText(userWallet.privateKey);
-                          logAction('success', 'Chave privada TRON copiada com sucesso.');
+                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em TRON. Deseja revelar a chave?");
+                          if (confirmReveal) setRevealedPrivateKeyChain('TRON');
                         }}
-                        className="kast-card-key-display"
+                        className="asset-reveal-btn"
                       >
-                        <span>{userWallet.privateKey.substring(0, 10)}...</span>
-                        <Copy size={10} />
-                      </span>
+                        <Eye size={12} />
+                        <span>Revelar Chave</span>
+                      </button>
                     )}
                   </div>
                 </div>
 
-                {/* Solana Account Card */}
-                <div className="kast-stack-card active solana" onClick={() => handleCopy(userWallet.solAddress || '', 'Solana')}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, color: 'var(--color-text-white)' }}>
-                      <SolanaIcon size={18} />
-                      <span style={{ letterSpacing: '0.5px' }}>Solana Wallet</span>
-                    </span>
-                    <span className="kast-card-network-badge solana">SPL</span>
-                  </div>
-
-                  {/* Card Chip & Contactless signal */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '20px' }}>
-                    <div className="kast-card-chip" />
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: 'rotate(90deg)', opacity: 0.75 }}>
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10" />
-                      <path d="M8.5 5a15.3 15.3 0 0 1 2.5 7 15.3 15.3 0 0 1-2.5 7" />
-                      <path d="M5 8a15.3 15.3 0 0 1 1 4 15.3 15.3 0 0 1-1 4" />
-                    </svg>
-                  </div>
-
-                  <div className="kast-card-number">
-                    <span>{truncateAddress(userWallet.solAddress || '')}</span>
-                    {copiedAddress === 'Solana' ? <Check size={13} style={{ color: 'var(--color-mint)' }} /> : <Copy size={13} style={{ opacity: 0.6 }} />}
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '20px' }}>
-                    <div>
-                      <div className="kast-card-balance-label">Saldo USDT</div>
-                      <div className="kast-card-balance-value">${(userWallet.usdtSolBalance || 0).toFixed(2)}</div>
+                {/* Solana Asset Row */}
+                <div className="asset-row solana">
+                  <div className="asset-info">
+                    <div className="asset-logo-container solana">
+                      <SolanaIcon size={20} />
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div className="kast-card-gas-label">Gás (SOL)</div>
-                      <div className="kast-card-gas-value">{(userWallet.solBalance || 0).toFixed(4)} SOL</div>
+                    <div className="asset-meta">
+                      <span className="asset-name">Solana Wallet</span>
+                      <span className="asset-badge solana">SPL</span>
                     </div>
                   </div>
-
-                  {/* Private key copy section */}
-                  <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (revealedPrivateKeyChain === 'SOLANA') {
-                          setRevealedPrivateKeyChain(null);
-                        } else {
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Solana Devnet/Mainnet. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('SOLANA');
-                        }
-                      }}
-                      className="kast-card-reveal-btn"
+                  
+                  <div>
+                    <div 
+                      className="asset-address-box" 
+                      onClick={() => handleCopy(userWallet.solAddress || '', 'Solana')}
+                      title="Clique para copiar o endereço"
                     >
-                      {revealedPrivateKeyChain === 'SOLANA' ? <EyeOff size={11} /> : <Eye size={11} />}
-                      {revealedPrivateKeyChain === 'SOLANA' ? 'Ocultar' : 'Revelar Chave'}
-                    </button>
-                    {revealedPrivateKeyChain === 'SOLANA' && (
-                      <span 
-                        onClick={(e) => {
-                          e.stopPropagation();
+                      <span>{truncateAddress(userWallet.solAddress || '')}</span>
+                      {copiedAddress === 'Solana' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
+                    </div>
+                  </div>
+                  
+                  <div className="asset-financials">
+                    <div className="asset-usdt-balance">${(userWallet.usdtSolBalance || 0).toFixed(2)}</div>
+                    <div className="asset-gas-info">
+                      <span className={`asset-gas-dot ${userWallet.solBalance < 0.005 ? 'low' : ''}`} />
+                      <span>{(userWallet.solBalance || 0).toFixed(4)} SOL (Gás)</span>
+                    </div>
+                  </div>
+                  
+                  <div className="asset-actions">
+                    {revealedPrivateKeyChain === 'SOLANA' ? (
+                      <div 
+                        className="asset-key-container"
+                        onClick={() => {
                           if (userWallet.solPrivateKey) {
                             navigator.clipboard.writeText(userWallet.solPrivateKey);
                             logAction('success', 'Chave privada Solana copiada.');
                           }
                         }}
-                        className="kast-card-key-display"
+                        title="Passe o mouse para revelar a chave. Clique para copiar."
                       >
-                        <span>{userWallet.solPrivateKey ? `${userWallet.solPrivateKey.substring(0, 10)}...` : 'N/A'}</span>
+                        <span className="asset-key-blur">{userWallet.solPrivateKey ? `${userWallet.solPrivateKey.substring(0, 12)}...` : 'N/A'}</span>
                         <Copy size={10} />
-                      </span>
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRevealedPrivateKeyChain(null);
+                          }}
+                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
+                        >
+                          Fechar
+                        </button>
+                      </div>
+                    ) : (
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Solana. Deseja revelar a chave?");
+                          if (confirmReveal) setRevealedPrivateKeyChain('SOLANA');
+                        }}
+                        className="asset-reveal-btn"
+                      >
+                        <Eye size={12} />
+                        <span>Revelar Chave</span>
+                      </button>
                     )}
                   </div>
                 </div>
 
-                {/* Base Account Card */}
-                <div className="kast-stack-card active base" onClick={() => handleCopy(userWallet.baseAddress || '', 'Base')}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, color: 'var(--color-text-white)' }}>
-                      <BaseIcon size={18} />
-                      <span style={{ letterSpacing: '0.5px' }}>Base EVM Wallet</span>
-                    </span>
-                    <span className="kast-card-network-badge base">ERC-20</span>
-                  </div>
-
-                  {/* Card Chip & Contactless signal */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '20px' }}>
-                    <div className="kast-card-chip" />
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: 'rotate(90deg)', opacity: 0.75 }}>
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10" />
-                      <path d="M8.5 5a15.3 15.3 0 0 1 2.5 7 15.3 15.3 0 0 1-2.5 7" />
-                      <path d="M5 8a15.3 15.3 0 0 1 1 4 15.3 15.3 0 0 1-1 4" />
-                    </svg>
-                  </div>
-
-                  <div className="kast-card-number">
-                    <span>{truncateAddress(userWallet.baseAddress || '')}</span>
-                    {copiedAddress === 'Base' ? <Check size={13} style={{ color: 'var(--color-mint)' }} /> : <Copy size={13} style={{ opacity: 0.6 }} />}
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '20px' }}>
-                    <div>
-                      <div className="kast-card-balance-label">Saldo USDT</div>
-                      <div className="kast-card-balance-value">${(userWallet.usdtBaseBalance || 0).toFixed(2)}</div>
+                {/* Base Asset Row */}
+                <div className="asset-row base">
+                  <div className="asset-info">
+                    <div className="asset-logo-container base">
+                      <BaseIcon size={20} />
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div className="kast-card-gas-label">Gás (ETH)</div>
-                      <div className="kast-card-gas-value">{(userWallet.ethBalance || 0).toFixed(4)} ETH</div>
+                    <div className="asset-meta">
+                      <span className="asset-name">Base EVM Wallet</span>
+                      <span className="asset-badge base">ERC-20</span>
                     </div>
                   </div>
-
-                  {/* Private key copy section */}
-                  <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (revealedPrivateKeyChain === 'BASE') {
-                          setRevealedPrivateKeyChain(null);
-                        } else {
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Base Sepolia/Mainnet. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('BASE');
-                        }
-                      }}
-                      className="kast-card-reveal-btn"
+                  
+                  <div>
+                    <div 
+                      className="asset-address-box" 
+                      onClick={() => handleCopy(userWallet.baseAddress || '', 'Base')}
+                      title="Clique para copiar o endereço"
                     >
-                      {revealedPrivateKeyChain === 'BASE' ? <EyeOff size={11} /> : <Eye size={11} />}
-                      {revealedPrivateKeyChain === 'BASE' ? 'Ocultar' : 'Revelar Chave'}
-                    </button>
-                    {revealedPrivateKeyChain === 'BASE' && (
-                      <span 
-                        onClick={(e) => {
-                          e.stopPropagation();
+                      <span>{truncateAddress(userWallet.baseAddress || '')}</span>
+                      {copiedAddress === 'Base' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
+                    </div>
+                  </div>
+                  
+                  <div className="asset-financials">
+                    <div className="asset-usdt-balance">${(userWallet.usdtBaseBalance || 0).toFixed(2)}</div>
+                    <div className="asset-gas-info">
+                      <span className={`asset-gas-dot ${userWallet.ethBalance < 0.0005 ? 'low' : ''}`} />
+                      <span>{(userWallet.ethBalance || 0).toFixed(4)} ETH (Gás)</span>
+                    </div>
+                  </div>
+                  
+                  <div className="asset-actions">
+                    {revealedPrivateKeyChain === 'BASE' ? (
+                      <div 
+                        className="asset-key-container"
+                        onClick={() => {
                           if (userWallet.basePrivateKey) {
                             navigator.clipboard.writeText(userWallet.basePrivateKey);
                             logAction('success', 'Chave privada Base copiada.');
                           }
                         }}
-                        className="kast-card-key-display"
+                        title="Passe o mouse para revelar a chave. Clique para copiar."
                       >
-                        <span>{userWallet.basePrivateKey ? `${userWallet.basePrivateKey.substring(0, 10)}...` : 'N/A'}</span>
+                        <span className="asset-key-blur">{userWallet.basePrivateKey ? `${userWallet.basePrivateKey.substring(0, 12)}...` : 'N/A'}</span>
                         <Copy size={10} />
-                      </span>
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRevealedPrivateKeyChain(null);
+                          }}
+                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
+                        >
+                          Fechar
+                        </button>
+                      </div>
+                    ) : (
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Base. Deseja revelar a chave?");
+                          if (confirmReveal) setRevealedPrivateKeyChain('BASE');
+                        }}
+                        className="asset-reveal-btn"
+                      >
+                        <Eye size={12} />
+                        <span>Revelar Chave</span>
+                      </button>
                     )}
                   </div>
                 </div>
 
-                {/* Ethereum Account Card */}
-                <div className="kast-stack-card active ethereum" onClick={() => handleCopy(userWallet.baseAddress || '', 'Ethereum')}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, color: 'var(--color-text-white)' }}>
-                      <EthereumIcon size={18} />
-                      <span style={{ letterSpacing: '0.5px' }}>Ethereum Wallet</span>
-                    </span>
-                    <span className="kast-card-network-badge ethereum">ERC-20</span>
-                  </div>
-
-                  {/* Card Chip & Contactless signal */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '20px' }}>
-                    <div className="kast-card-chip" />
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: 'rotate(90deg)', opacity: 0.75 }}>
-                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10" />
-                      <path d="M8.5 5a15.3 15.3 0 0 1 2.5 7 15.3 15.3 0 0 1-2.5 7" />
-                      <path d="M5 8a15.3 15.3 0 0 1 1 4 15.3 15.3 0 0 1-1 4" />
-                    </svg>
-                  </div>
-
-                  <div className="kast-card-number">
-                    <span>{truncateAddress(userWallet.baseAddress || '')}</span>
-                    {copiedAddress === 'Ethereum' ? <Check size={13} style={{ color: 'var(--color-mint)' }} /> : <Copy size={13} style={{ opacity: 0.6 }} />}
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '20px' }}>
-                    <div>
-                      <div className="kast-card-balance-label">Saldo USDT</div>
-                      <div className="kast-card-balance-value">${(userWallet.usdtEthBalance || 0).toFixed(2)}</div>
+                {/* Ethereum Asset Row */}
+                <div className="asset-row ethereum">
+                  <div className="asset-info">
+                    <div className="asset-logo-container base">
+                      <EthereumIcon size={20} />
                     </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div className="kast-card-gas-label">Gás (ETH)</div>
-                      <div className="kast-card-gas-value">{(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH</div>
+                    <div className="asset-meta">
+                      <span className="asset-name">Ethereum Wallet</span>
+                      <span className="asset-badge base">ERC-20</span>
                     </div>
                   </div>
-
-                  {/* Private key copy section */}
-                  <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (revealedPrivateKeyChain === 'ETHEREUM') {
-                          setRevealedPrivateKeyChain(null);
-                        } else {
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Ethereum. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('ETHEREUM');
-                        }
-                      }}
-                      className="kast-card-reveal-btn"
+                  
+                  <div>
+                    <div 
+                      className="asset-address-box" 
+                      onClick={() => handleCopy(userWallet.baseAddress || '', 'Ethereum')}
+                      title="Clique para copiar o endereço"
                     >
-                      {revealedPrivateKeyChain === 'ETHEREUM' ? <EyeOff size={11} /> : <Eye size={11} />}
-                      {revealedPrivateKeyChain === 'ETHEREUM' ? 'Ocultar' : 'Revelar Chave'}
-                    </button>
-                    {revealedPrivateKeyChain === 'ETHEREUM' && (
-                      <span 
-                        onClick={(e) => {
-                          e.stopPropagation();
+                      <span>{truncateAddress(userWallet.baseAddress || '')}</span>
+                      {copiedAddress === 'Ethereum' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
+                    </div>
+                  </div>
+                  
+                  <div className="asset-financials">
+                    <div className="asset-usdt-balance">${(userWallet.usdtEthBalance || 0).toFixed(2)}</div>
+                    <div className="asset-gas-info">
+                      <span className={`asset-gas-dot ${userWallet.ethMainnetBalance < 0.003 ? 'low' : ''}`} />
+                      <span>{(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH (Gás)</span>
+                    </div>
+                  </div>
+                  
+                  <div className="asset-actions">
+                    {revealedPrivateKeyChain === 'ETHEREUM' ? (
+                      <div 
+                        className="asset-key-container"
+                        onClick={() => {
                           if (userWallet.basePrivateKey) {
                             navigator.clipboard.writeText(userWallet.basePrivateKey);
                             logAction('success', 'Chave privada Ethereum copiada.');
                           }
                         }}
-                        className="kast-card-key-display"
+                        title="Passe o mouse para revelar a chave. Clique para copiar."
                       >
-                        <span>{userWallet.basePrivateKey ? `${userWallet.basePrivateKey.substring(0, 10)}...` : 'N/A'}</span>
+                        <span className="asset-key-blur">{userWallet.basePrivateKey ? `${userWallet.basePrivateKey.substring(0, 12)}...` : 'N/A'}</span>
                         <Copy size={10} />
-                      </span>
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRevealedPrivateKeyChain(null);
+                          }}
+                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
+                        >
+                          Fechar
+                        </button>
+                      </div>
+                    ) : (
+                      <button 
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Ethereum. Deseja revelar a chave?");
+                          if (confirmReveal) setRevealedPrivateKeyChain('ETHEREUM');
+                        }}
+                        className="asset-reveal-btn"
+                      >
+                        <Eye size={12} />
+                        <span>Revelar Chave</span>
+                      </button>
                     )}
                   </div>
                 </div>
