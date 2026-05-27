@@ -121,6 +121,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [revealedPrivateKeyChain, setRevealedPrivateKeyChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | null>(null);
   const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
   const [showRainCardDrawer, setShowRainCardDrawer] = useState(false);
+  // Lifted Pay tab state so the selected chain/token persists across tab switches
+  const [payChain, setPayChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | undefined>(undefined);
+  const [payToken, setPayToken] = useState<'USDT' | 'TRX' | 'SOL' | 'ETH' | undefined>(undefined);
 
   // Total balance summation
   const totalUsdt = 
@@ -738,6 +741,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 isGaslessEnabled={isGaslessEnabled}
                 solanaFeePayerAddress={solanaFeePayerAddress}
                 solanaFeePayerBalance={solanaFeePayerBalance}
+                initialChain={payChain}
+                initialToken={payToken}
+                onChainChange={(c, t) => { setPayChain(c); setPayToken(t); }}
               />
             </div>
           )}

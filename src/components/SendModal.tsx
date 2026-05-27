@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, Send, AlertTriangle, ShieldCheck, CheckCircle, Info, ChevronRight, ArrowLeft } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { isValidTronAddress, isValidSolanaAddress, isValidBaseAddress } from '../utils/tronSim';
@@ -21,6 +21,10 @@ interface SendModalProps {
   baseUsdtContract?: string;
   solanaFeePayerAddress?: string;
   solanaFeePayerBalance?: number;
+  // Lifted state for inline mode – prevents reset on tab switch
+  initialChain?: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM';
+  initialToken?: 'USDT' | 'TRX' | 'SOL' | 'ETH';
+  onChainChange?: (chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM', token: 'USDT' | 'TRX' | 'SOL' | 'ETH') => void;
 }
 
 type SigningStatus = 'IDLE' | 'AWAITING_PRIVY_SIGNATURE' | 'BROADCASTING' | 'SUCCESS' | 'ERROR';
@@ -33,9 +37,12 @@ export const SendModal: React.FC<SendModalProps> = ({
   logAction,
   isGaslessEnabled = false,
   inline = false,
+  initialChain,
+  initialToken,
+  onChainChange,
 }) => {
-  const [chain, setChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM'>('SOLANA');
-  const [token, setToken] = useState<'USDT' | 'TRX' | 'SOL' | 'ETH'>('USDT');
+  const [chain, setChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM'>(initialChain || 'SOLANA');
+  const [token, setToken] = useState<'USDT' | 'TRX' | 'SOL' | 'ETH'>(initialToken || 'USDT');
   const [recipient, setRecipient] = useState('');
   const [amount, setAmount] = useState('');
   const [recipientError, setRecipientError] = useState('');
@@ -45,10 +52,14 @@ export const SendModal: React.FC<SendModalProps> = ({
   const [errorMessage, setErrorMessage] = useState('');
   const [step, setStep] = useState(1);
   const [showNetworkSelector, setShowNetworkSelector] = useState(false);
+  const [payGasWithUsdt, setPayGasWithUsdt] = useState(false);
 
-  // Auto-select network with the highest USDT balance on mount
+  // Track if user has manually changed the chain so auto-select doesn't override it
+  const hasManuallySelected = useRef(!!initialChain);
+
+  // Auto-select network with the highest USDT balance on mount, only if user hasn't manually selected one
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !hasManuallySelected.current) {
       const solBal = userWallet.usdtSolBalance || 0;
       const baseBal = userWallet.usdtBaseBalance || 0;
       const tronBal = userWallet.usdtBalance || 0;
@@ -72,8 +83,11 @@ export const SendModal: React.FC<SendModalProps> = ({
 
       setChain(highestChain);
       setToken('USDT');
+      hasManuallySelected.current = true; // Mark as done so balance polling never overrides
+      onChainChange?.(highestChain, 'USDT');
     }
-  }, [isOpen, userWallet]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   // Responsive font size for numeral crypto inputs
   const amountFontSize = amount.length > 8 ? '36px' : amount.length > 6 ? '48px' : amount.length > 4 ? '58px' : '72px';
@@ -115,7 +129,7 @@ export const SendModal: React.FC<SendModalProps> = ({
     };
   };
 
-  const { hasEnoughGas, gasTokenName, gasBalance, gasFeeRequired } = getGasCheckResult();
+  const { hasEnoughGas, gasTokenName, gasBalance, gasFeeRequired, isGasless } = getGasCheckResult();
 
   const handleChainAndTokenChange = (newChain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM', newToken: 'USDT' | 'TRX' | 'SOL' | 'ETH') => {
     const chainChanged = newChain !== chain;
@@ -125,6 +139,11 @@ export const SendModal: React.FC<SendModalProps> = ({
       setRecipient('');
       setRecipientError('');
     }
+
+    // Mark as manually selected so auto-select never overrides the user's choice
+    hasManuallySelected.current = true;
+    // Notify parent (Dashboard) so the selection persists on tab switch
+    onChainChange?.(newChain, newToken);
     
     // Validate amount with new chain/token balance
     const currentBal = 
@@ -186,7 +205,27 @@ export const SendModal: React.FC<SendModalProps> = ({
   const numAmount = parseFloat(amount || '0');
   const recipientAmount = isNaN(numAmount) || numAmount <= 0 ? 0 : numAmount;
   const appFee = token === 'USDT' ? 0.50 : 0;
-  const totalDebited = recipientAmount + appFee;
+
+  const paymasterFeeUsdt = 
+    chain === 'TRON' ? 0.60 :
+    chain === 'BASE' ? 0.50 :
+    chain === 'ETHEREUM' ? 1.50 :
+    0;
+
+  const gasFeeDebited = payGasWithUsdt ? paymasterFeeUsdt : 0;
+  const totalDebited = recipientAmount + appFee + gasFeeDebited;
+
+  // Auto-enable Paymaster if native gas is insufficient and active token is USDT
+  useEffect(() => {
+    if (!hasEnoughGas && token === 'USDT' && !isGasless) {
+      setPayGasWithUsdt(true);
+    } else {
+      setPayGasWithUsdt(false);
+    }
+  }, [hasEnoughGas, token, isGasless]);
+
+  // Final gas check is satisfied if user has native gas OR paymaster is active and they have enough USDT to cover the total debited amount
+  const hasEnoughGasFinal = hasEnoughGas || (payGasWithUsdt && currentBalance >= totalDebited);
 
   const handleRecipientChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -363,6 +402,7 @@ export const SendModal: React.FC<SendModalProps> = ({
     setErrorMessage('');
     setStep(1);
     setShowNetworkSelector(false);
+    setPayGasWithUsdt(false);
   };
 
   const handleModalClose = () => {
@@ -745,7 +785,7 @@ export const SendModal: React.FC<SendModalProps> = ({
                 ) : (
                   !hasEnoughGas && (
                     <span style={{ fontSize: '11.5px', color: '#ffb938', marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}>
-                      <AlertTriangle size={14} /> Gás insuficiente. Você precisa de {gasTokenName} para pagar taxas na rede {chain}.
+                      <AlertTriangle size={14} /> {token === 'USDT' ? `Gás insuficiente. Taxas de rede serão pagas em USDT via Paymaster ⚡` : `Gás insuficiente. Você precisa de ${gasTokenName} para pagar taxas na rede ${chain}.`}
                     </span>
                   )
                 )}
@@ -1213,6 +1253,63 @@ export const SendModal: React.FC<SendModalProps> = ({
                 <div style={{ width: '40px' }} /> {/* Visual spacer */}
               </div>
 
+              {/* PAYMASTER USDT OPTION CARD */}
+              {token === 'USDT' && !isGasless && (
+                <div 
+                  onClick={() => setPayGasWithUsdt(!payGasWithUsdt)}
+                  style={{
+                    background: payGasWithUsdt ? 'rgba(230, 255, 45, 0.08)' : 'rgba(255, 255, 255, 0.01)',
+                    border: payGasWithUsdt ? '1.5px solid var(--color-mint)' : '1px solid rgba(255, 255, 255, 0.06)',
+                    borderRadius: '20px',
+                    padding: '16px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    marginBottom: '16px',
+                    textAlign: 'left',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px'
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '13.5px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-display)' }}>
+                        Pagar Gás com USDT ⚡
+                      </span>
+                      <span style={{ fontSize: '9px', background: 'rgba(230, 255, 45, 0.15)', color: 'var(--color-mint)', padding: '2px 6px', borderRadius: '6px', fontWeight: 800 }}>
+                        Paymaster Ativo
+                      </span>
+                    </div>
+                    <p style={{ fontSize: '11px', color: 'var(--color-text-gray)', margin: 0, lineHeight: '1.4' }}>
+                      Use seu saldo de USDT para cobrir as taxas de gás. Você não precisa ter {gasTokenName}!
+                    </p>
+                  </div>
+                  
+                  {/* Custom Toggle Switch */}
+                  <div style={{
+                    width: '40px',
+                    height: '24px',
+                    borderRadius: '12px',
+                    background: payGasWithUsdt ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.1)',
+                    position: 'relative',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}>
+                    <div style={{
+                      width: '18px',
+                      height: '18px',
+                      borderRadius: '50%',
+                      background: payGasWithUsdt ? '#06060c' : '#888',
+                      position: 'absolute',
+                      top: '3px',
+                      left: payGasWithUsdt ? '19px' : '3px',
+                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                    }} />
+                  </div>
+                </div>
+              )}
+
               {/* SECURE SHIELD LOCK */}
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
                 <div style={{
@@ -1291,8 +1388,17 @@ export const SendModal: React.FC<SendModalProps> = ({
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
                     <span style={{ color: 'var(--color-text-muted)' }}>Taxa de Gás Blockchain:</span>
-                    <span style={{ fontFamily: 'var(--font-mono)', color: 'white', fontWeight: 700 }}>{getFeeEstimate()}</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', color: payGasWithUsdt ? 'var(--color-mint)' : 'white', fontWeight: 700 }}>
+                      {payGasWithUsdt ? 'Grátis (Via Paymaster) ⚡' : getFeeEstimate()}
+                    </span>
                   </div>
+
+                  {payGasWithUsdt && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
+                      <span style={{ color: 'var(--color-text-muted)', fontWeight: 800 }}>Taxa de Gás em USDT:</span>
+                      <span style={{ color: '#f0b83f', fontWeight: 900 }}>{paymasterFeeUsdt.toFixed(2)} USDT</span>
+                    </div>
+                  )}
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
                     <span style={{ color: 'var(--color-text-muted)' }}>Tempo de Liquidação:</span>
@@ -1310,7 +1416,7 @@ export const SendModal: React.FC<SendModalProps> = ({
             </div>
 
             {/* INSUFFICIENT GAS WARNING CARD */}
-            {!hasEnoughGas && (
+            {!hasEnoughGasFinal && (
               <div style={{
                 background: 'rgba(255, 51, 68, 0.08)',
                 border: '1px solid rgba(255, 51, 68, 0.25)',
@@ -1332,6 +1438,29 @@ export const SendModal: React.FC<SendModalProps> = ({
               </div>
             )}
 
+            {/* PAYMASTER CONFIRMATION CARD */}
+            {!hasEnoughGas && payGasWithUsdt && hasEnoughGasFinal && (
+              <div style={{
+                background: 'rgba(230, 255, 45, 0.05)',
+                border: '1px solid rgba(230, 255, 45, 0.2)',
+                borderRadius: '20px',
+                padding: '16px',
+                textAlign: 'left',
+                margin: '12px 0 0 0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-mint)' }}>
+                  <ShieldCheck size={18} />
+                  <span style={{ fontWeight: 800, fontSize: '13.5px', fontFamily: 'var(--font-display)' }}>Taxa de Gás via Paymaster Ativa</span>
+                </div>
+                <p style={{ fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.75)', lineHeight: '1.4', margin: 0, fontWeight: 500 }}>
+                  Como sua carteira possui 0 {gasTokenName}, a transação será enviada sem taxas nativas. A taxa de rede de <strong>{paymasterFeeUsdt.toFixed(2)} USDT</strong> será debitada diretamente do seu saldo de USDT.
+                </p>
+              </div>
+            )}
+
             {/* CONFIRM AND SUBMIT */}
             <button
               type="submit"
@@ -1339,18 +1468,18 @@ export const SendModal: React.FC<SendModalProps> = ({
               style={{ 
                 width: '100%', 
                 padding: '18px', 
-                cursor: hasEnoughGas ? 'pointer' : 'not-allowed', 
+                cursor: hasEnoughGasFinal ? 'pointer' : 'not-allowed', 
                 marginTop: 'auto', 
                 fontSize: '15px', 
                 fontWeight: 'bold', 
-                boxShadow: hasEnoughGas ? '0 8px 25px var(--color-mint-glow)' : 'none',
-                background: hasEnoughGas ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.05)',
-                color: hasEnoughGas ? '#06060c' : 'rgba(255, 255, 255, 0.3)',
-                border: hasEnoughGas ? 'none' : '1px solid rgba(255, 255, 255, 0.08)'
+                boxShadow: hasEnoughGasFinal ? '0 8px 25px var(--color-mint-glow)' : 'none',
+                background: hasEnoughGasFinal ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.05)',
+                color: hasEnoughGasFinal ? '#06060c' : 'rgba(255, 255, 255, 0.3)',
+                border: hasEnoughGasFinal ? 'none' : '1px solid rgba(255, 255, 255, 0.08)'
               }}
-              disabled={!hasEnoughGas}
+              disabled={!hasEnoughGasFinal}
             >
-              <span>{hasEnoughGas ? 'Assinar com Privy e Enviar' : `Gás Insuficiente (${gasTokenName})`}</span>
+              <span>{hasEnoughGasFinal ? 'Assinar com Privy e Enviar' : `Gás Insuficiente (${gasTokenName})`}</span>
               <ChevronRight size={18} />
             </button>
           </div>
