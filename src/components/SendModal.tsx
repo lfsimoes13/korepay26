@@ -98,6 +98,17 @@ export const SendModal: React.FC<SendModalProps> = ({
 
   const currentBalance = getActiveBalance();
 
+  const getFiatEquivalent = () => {
+    const num = parseFloat(amount || '0');
+    if (isNaN(num)) return '0.00';
+    const price = 
+      token === 'USDT' ? 1.0 :
+      token === 'SOL' ? 152.4 :
+      token === 'TRX' ? 0.124 :
+      3120.5; // ETH
+    return (num * price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+
   const numAmount = parseFloat(amount || '0');
   const recipientAmount = isNaN(numAmount) || numAmount <= 0 ? 0 : numAmount;
   const appFee = token === 'USDT' ? 0.50 : 0;
@@ -568,6 +579,10 @@ export const SendModal: React.FC<SendModalProps> = ({
                   <span style={{ fontSize: '24px', fontWeight: 900, color: 'var(--color-mint)' }}>{token}</span>
                 </div>
 
+                <div style={{ fontSize: '15px', color: 'var(--color-text-gray)', marginTop: '8px', fontWeight: 600 }}>
+                  ≈ $ {getFiatEquivalent()} USD
+                </div>
+
                 <div style={{ marginTop: '14px' }}>
                   <span 
                     style={{ 
@@ -690,6 +705,9 @@ export const SendModal: React.FC<SendModalProps> = ({
                         icon: <SolanaIcon size={20} />, 
                         color: 'rgba(230, 255, 45, 0.10)', 
                         borderColor: 'rgba(230, 255, 45, 0.3)',
+                        feeInfo: 'Grátis (Gasless) ✨',
+                        speedInfo: '~2s',
+                        recommendation: 'Recomendado',
                         tokens: [
                           { name: 'USDT', balance: userWallet.usdtSolBalance || 0 },
                           { name: 'SOL', balance: userWallet.solBalance }
@@ -701,6 +719,9 @@ export const SendModal: React.FC<SendModalProps> = ({
                         icon: <TronIcon size={20} />, 
                         color: 'rgba(255, 51, 68, 0.10)', 
                         borderColor: 'rgba(255, 51, 68, 0.3)',
+                        feeInfo: 'Taxa: ~$0.60',
+                        speedInfo: '~3s',
+                        recommendation: 'Veloz',
                         tokens: [
                           { name: 'USDT', balance: userWallet.usdtBalance },
                           { name: 'TRX', balance: userWallet.trxBalance }
@@ -712,6 +733,9 @@ export const SendModal: React.FC<SendModalProps> = ({
                         icon: <BaseIcon size={20} />, 
                         color: 'rgba(0, 82, 255, 0.10)', 
                         borderColor: 'rgba(0, 82, 255, 0.3)',
+                        feeInfo: 'Taxa: ~$0.50',
+                        speedInfo: '~5s',
+                        recommendation: 'Barato L2',
                         tokens: [
                           { name: 'USDT', balance: userWallet.usdtBaseBalance || 0 },
                           { name: 'ETH', balance: userWallet.ethBalance }
@@ -723,6 +747,9 @@ export const SendModal: React.FC<SendModalProps> = ({
                         icon: <EthereumIcon size={20} />, 
                         color: 'rgba(98, 126, 234, 0.10)', 
                         borderColor: 'rgba(98, 126, 234, 0.3)',
+                        feeInfo: 'Taxa: ~$1.50',
+                        speedInfo: '~12s',
+                        recommendation: 'Caro L1',
                         tokens: [
                           { name: 'USDT', balance: userWallet.usdtEthBalance || 0 },
                           { name: 'ETH', balance: userWallet.ethMainnetBalance || 0 }
@@ -742,9 +769,19 @@ export const SendModal: React.FC<SendModalProps> = ({
                             transition: 'all 0.2s ease',
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                            {item.icon}
-                            <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'white' }}>{item.name}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              {item.icon}
+                              <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'white' }}>{item.name}</span>
+                            </div>
+                            <span style={{ fontSize: '8px', color: item.id === 'SOLANA' ? 'var(--color-mint)' : 'rgba(255,255,255,0.4)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', background: 'rgba(255,255,255,0.03)', padding: '2px 6px', borderRadius: '6px' }}>
+                              {item.recommendation}
+                            </span>
+                          </div>
+
+                          <div style={{ fontSize: '9px', color: 'var(--color-text-gray)', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
+                            <span>{item.feeInfo}</span>
+                            <span>{item.speedInfo}</span>
                           </div>
 
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -883,8 +920,8 @@ export const SendModal: React.FC<SendModalProps> = ({
                       right: '12px',
                       top: '50%',
                       transform: 'translateY(-50%)',
-                      background: 'rgba(0, 229, 163, 0.1)',
-                      border: '1px solid rgba(0, 229, 163, 0.3)',
+                      background: 'rgba(230, 255, 45, 0.1)',
+                      border: '1px solid rgba(230, 255, 45, 0.3)',
                       color: 'var(--color-mint)',
                       borderRadius: '10px',
                       padding: '6px 12px',
@@ -902,9 +939,29 @@ export const SendModal: React.FC<SendModalProps> = ({
                     <AlertTriangle size={13} /> {recipientError}
                   </span>
                 ) : (
-                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '10px', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
-                    <Info size={13} /> Certifique-se de usar um endereço compatível com a rede {chain}.
-                  </span>
+                  <>
+                    <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '10px', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                      <Info size={13} /> Certifique-se de usar um endereço compatível com a rede {chain}.
+                    </span>
+
+                    {/* REDUNDANCIA VISUAL PARA AÇÕES IRREVERSÍVEIS */}
+                    <div style={{
+                      background: 'rgba(255, 51, 68, 0.04)',
+                      border: '1px solid rgba(255, 51, 68, 0.18)',
+                      borderRadius: '16px',
+                      padding: '12px 16px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      marginTop: '16px',
+                      textAlign: 'left'
+                    }}>
+                      <AlertTriangle size={16} style={{ color: 'var(--color-red)', flexShrink: 0 }} />
+                      <span style={{ fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.85)', fontWeight: 600 }}>
+                        Atenção: Envio irretratável. Certifique-se de que o destinatário pertence à rede **{chain}**.
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -965,14 +1022,14 @@ export const SendModal: React.FC<SendModalProps> = ({
                     width: '52px',
                     height: '52px',
                     borderRadius: '50%',
-                    background: recipient && !recipientError ? 'rgba(0, 229, 163, 0.08)' : 'rgba(255, 255, 255, 0.01)',
-                    border: recipient && !recipientError ? '1px solid rgba(0, 229, 163, 0.3)' : '1px solid rgba(255, 255, 255, 0.03)',
+                    background: recipient && !recipientError ? 'rgba(230, 255, 45, 0.08)' : 'rgba(255, 255, 255, 0.01)',
+                    border: recipient && !recipientError ? '1px solid rgba(230, 255, 45, 0.3)' : '1px solid rgba(255, 255, 255, 0.03)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     color: recipient && !recipientError ? 'var(--color-mint)' : 'rgba(255,255,255,0.2)',
                     transition: 'all 0.3s ease',
-                    boxShadow: recipient && !recipientError ? '0 4px 15px rgba(0, 229, 163, 0.2)' : 'none'
+                    boxShadow: recipient && !recipientError ? '0 4px 15px var(--color-mint-glow)' : 'none'
                   }}>
                     <Send size={20} />
                   </div>

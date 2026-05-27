@@ -32,6 +32,11 @@
   
   --transition-smooth: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  
+  /* Grid border radius mathematically coherent for ultra-premium UX */
+  --radius-control: 14px;
+  --radius-card: 20px;
+  --radius-drawer: 28px;
 }
 
 * {
@@ -440,7 +445,7 @@ body {
   width: 100%;
   background: var(--bg-dark-input);
   border: 1px solid var(--border-fine);
-  border-radius: 16px;
+  border-radius: var(--radius-control);
   padding: 16px;
   font-size: 14px;
   color: var(--color-text-white);
@@ -2104,8 +2109,8 @@ body {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #00e5a3;
-  box-shadow: 0 0 10px rgba(0, 229, 163, 0.8);
+  background: var(--color-mint);
+  box-shadow: 0 0 10px rgba(230, 255, 45, 0.8);
 }
 
 .asset-gas-dot.low {
@@ -2146,23 +2151,23 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(0, 229, 163, 0.04);
-  border: 1px dashed rgba(0, 229, 163, 0.25);
+  background: rgba(230, 255, 45, 0.04);
+  border: 1px dashed rgba(230, 255, 45, 0.25);
   padding: 8px 14px;
   border-radius: 12px;
   font-size: 11px;
   font-family: var(--font-mono);
-  color: #00e5a3;
+  color: var(--color-mint);
   cursor: pointer;
   position: relative;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 4px 12px rgba(0, 229, 163, 0.05);
+  box-shadow: 0 4px 12px rgba(230, 255, 45, 0.05);
 }
 
 .asset-key-container:hover {
-  background: rgba(0, 229, 163, 0.06);
-  border-color: rgba(0, 229, 163, 0.4);
-  box-shadow: 0 6px 16px rgba(0, 229, 163, 0.1);
+  background: rgba(230, 255, 45, 0.06);
+  border-color: rgba(230, 255, 45, 0.4);
+  box-shadow: 0 6px 16px rgba(230, 255, 45, 0.1);
 }
 
 .asset-key-blur {
@@ -2401,3 +2406,30 @@ body {
   }
 }
 
+/* Financial UX Typography Rules */
+.text-financial-amount {
+  font-family: var(--font-display) !important;
+  font-size: 38px !important;
+  font-weight: 800 !important;
+  color: var(--color-text-white) !important;
+  letter-spacing: -0.03em !important;
+  line-height: 1.1 !important;
+  text-align: center;
+}
+
+.text-financial-fiat {
+  font-family: var(--font-sans) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: var(--color-text-gray) !important;
+  margin-top: 4px !important;
+  text-align: center;
+}
+
+.text-caption-safe {
+  font-family: var(--font-sans) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.4 !important;
+  color: var(--color-text-gray) !important;
+}

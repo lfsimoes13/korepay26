@@ -54,6 +54,18 @@ export const SwapPanel: React.FC<SwapPanelProps> = ({
   const [priceLoading, setPriceLoading] = useState(false);
   const [amountError, setAmountError] = useState('');
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [step, setStep] = useState(1);
+
+  const getFiatEquivalent = (amtVal: string, tokSymbol: string) => {
+    const num = parseFloat(amtVal || '0');
+    if (isNaN(num)) return '0.00';
+    const price = 
+      tokSymbol === 'USDT' ? 1.0 :
+      tokSymbol === 'SOL' ? 152.4 :
+      tokSymbol === 'TRX' ? 0.124 :
+      3120.5; // ETH
+    return (num * price).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
 
   // Fallback constant rates (1 unit of Asset to USDT)
   const FALLBACK_PRICES = {
@@ -302,6 +314,11 @@ export const SwapPanel: React.FC<SwapPanelProps> = ({
       return;
     }
 
+    // Set step to 2 for preview receipt
+    setStep(2);
+  };
+
+  const handleExecuteSwapFinal = () => {
     setStatus('AWAITING_PRIVY_SIGNATURE');
     logAction('info', `[SWAP] Iniciando swap de ${fromAmount} ${fromToken} para ${toAmount} ${toToken} no ${chain}...`);
   };
@@ -325,7 +342,7 @@ export const SwapPanel: React.FC<SwapPanelProps> = ({
           particleCount: 100,
           spread: 70,
           origin: { y: 0.6 },
-          colors: ['#ffffff', '#00e5a3', '#14f195', '#f0b83f']
+          colors: ['#ffffff', '#E6FF2D', '#d7fa07', '#f0b83f']
         });
       } else {
         throw new Error(result.error || 'Falha desconhecida no roteamento do swap.');
@@ -346,6 +363,7 @@ export const SwapPanel: React.FC<SwapPanelProps> = ({
     setTxHashResult('');
     setErrorMessage('');
     setQuoteResponse(null);
+    setStep(1);
   };
 
   const handleModalClose = () => {
@@ -453,252 +471,404 @@ export const SwapPanel: React.FC<SwapPanelProps> = ({
         </div>
       )}
 
-      {/* Chain Selector Tab Controls */}
-      <div className="kast-pill-container" style={{ marginBottom: '20px' }}>
-        {(['TRON', 'SOLANA', 'BASE'] as const).map((ch) => (
-          <button
-            key={ch}
-            type="button"
-            className={`kast-pill-btn ${chain === ch ? 'active' : ''}`}
-            onClick={() => {
-              if (status === 'FETCHING_QUOTE') return;
-              setChain(ch);
-            }}
-            style={{ textTransform: 'none', display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center' }}
-          >
-            {ch === 'TRON' && <TronIcon size={12} />}
-            {ch === 'SOLANA' && <SolanaIcon size={12} />}
-            {ch === 'BASE' && <BaseIcon size={12} />}
-            <span>{ch === 'BASE' ? 'BASE (EVM)' : ch}</span>
-          </button>
-        ))}
-      </div>
-
-      {chain === 'BASE' && (
-        <div style={{ display: 'flex', gap: '10px', background: 'rgba(240, 184, 63, 0.05)', border: '1px solid rgba(240, 184, 63, 0.15)', borderRadius: '24px', padding: '16px', marginBottom: '20px', fontSize: '11px', color: 'var(--color-gold)', lineHeight: '1.4' }}>
-          <AlertTriangle size={24} style={{ flexShrink: 0, color: 'var(--color-gold)' }} />
-          <span>
-            <strong>Em Desenvolvimento:</strong> Swaps na rede BASE (EVM) estão em fase de homologação de liquidez e serão ativados em breve nesta interface.
-          </span>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmitSwap} className="kast-campaign-container">
-        {/* FROM TOKEN (VENDER DE) */}
-        <div className="kast-form-group">
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <label className="kast-label" style={{ margin: 0 }}>Vender (De)</label>
-            <span 
-              style={{ fontSize: '11px', color: 'var(--color-mint)', cursor: 'pointer', fontWeight: 700 }}
-              onClick={() => {
-                setFromAmount(currentBalance.toString());
-                setAmountError('');
-              }}
-            >
-              Disponível: {currentBalance.toFixed(chain === 'BASE' && fromToken === 'ETH' ? 5 : 2)} {fromToken}
-            </span>
+      {step === 1 && (
+        <form onSubmit={handleSubmitSwap} className="kast-campaign-container fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Chain Selector Tab Controls */}
+          <div className="kast-pill-container" style={{ marginBottom: '10px' }}>
+            {(['TRON', 'SOLANA', 'BASE'] as const).map((ch) => (
+              <button
+                key={ch}
+                type="button"
+                className={`kast-pill-btn ${chain === ch ? 'active' : ''}`}
+                onClick={() => {
+                  if (status === 'FETCHING_QUOTE') return;
+                  setChain(ch);
+                }}
+                style={{ textTransform: 'none', display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center' }}
+              >
+                {ch === 'TRON' && <TronIcon size={12} />}
+                {ch === 'SOLANA' && <SolanaIcon size={12} />}
+                {ch === 'BASE' && <BaseIcon size={12} />}
+                <span>{ch === 'BASE' ? 'BASE (EVM)' : ch}</span>
+              </button>
+            ))}
           </div>
 
-          <div className="kast-huge-input-box" style={{ borderColor: amountError ? 'var(--color-red)' : '' }}>
-            <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input
-                type="number"
-                step="any"
-                placeholder="0.00"
-                className="kast-huge-input"
-                value={fromAmount}
-                onChange={handleFromAmountChange}
-                disabled={status === 'FETCHING_QUOTE'}
-                style={{ flex: 1 }}
-              />
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.02)', padding: '6px 12px', borderRadius: '14px', border: '1px solid var(--border-fine)' }}>
-                {fromToken === 'USDT' && <UsdtIcon size={14} />}
-                {fromToken === 'TRX' && <TronIcon size={14} />}
-                {fromToken === 'SOL' && <SolanaIcon size={14} />}
-                {fromToken === 'ETH' && <BaseIcon size={14} />}
-                <select
-                  style={{ background: 'transparent', border: 'none', color: '#fff', fontWeight: 700, fontSize: '11px', cursor: 'pointer', outline: 'none', padding: 0 }}
-                  value={fromToken}
-                  onChange={(e) => {
-                    const val = e.target.value as any;
-                    setFromToken(val);
-                    setToToken(val === 'USDT' ? (chain === 'TRON' ? 'TRX' : chain === 'SOLANA' ? 'SOL' : 'ETH') : 'USDT');
-                    setFromAmount('');
-                    setToAmount('');
-                    setAmountError('');
-                  }}
-                  disabled={status === 'FETCHING_QUOTE'}
-                >
-                  <option value={fromToken} style={{ background: '#050605' }}>{fromToken}</option>
-                </select>
-              </div>
+          {chain === 'BASE' && (
+            <div style={{ display: 'flex', gap: '10px', background: 'rgba(240, 184, 63, 0.05)', border: '1px solid rgba(240, 184, 63, 0.15)', borderRadius: '24px', padding: '16px', fontSize: '11px', color: 'var(--color-gold)', lineHeight: '1.4' }}>
+              <AlertTriangle size={24} style={{ flexShrink: 0, color: 'var(--color-gold)' }} />
+              <span>
+                <strong>Em Desenvolvimento:</strong> Swaps na rede BASE (EVM) estão em fase de homologação de liquidez e serão ativados em breve nesta interface.
+              </span>
             </div>
-          </div>
-        </div>
-
-        {/* INTERCHANGE SWITCH COIN BUTTON */}
-        <div style={{ margin: '-14px 0 -14px 0', zIndex: 10, position: 'relative' }}>
-          <button
-            type="button"
-            className="kast-switch-btn"
-            onClick={handleSwitchTokens}
-            title="Inverter Moedas"
-          >
-            <ArrowDown size={16} />
-          </button>
-        </div>
-
-        {/* TO TOKEN (COMPRAR PARA) */}
-        <div className="kast-form-group" style={{ marginTop: '10px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <label className="kast-label" style={{ margin: 0 }}>Comprar (Para)</label>
-          </div>
-
-          <div className="kast-huge-input-box">
-            <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input
-                type="text"
-                placeholder="0.00"
-                className="kast-huge-input"
-                style={{ flex: 1, color: priceLoading || status === 'FETCHING_QUOTE' ? 'var(--color-text-muted)' : 'var(--color-mint)' }}
-                value={status === 'FETCHING_QUOTE' ? 'Buscando...' : toAmount}
-                readOnly
-              />
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.02)', padding: '6px 12px', borderRadius: '14px', border: '1px solid var(--border-fine)' }}>
-                {toToken === 'USDT' && <UsdtIcon size={14} />}
-                {toToken === 'TRX' && <TronIcon size={14} />}
-                {toToken === 'SOL' && <SolanaIcon size={14} />}
-                {toToken === 'ETH' && <BaseIcon size={14} />}
-                <select
-                  style={{ background: 'transparent', border: 'none', color: '#fff', fontWeight: 700, fontSize: '11px', cursor: 'pointer', outline: 'none', padding: 0 }}
-                  value={toToken}
-                  onChange={(e) => {
-                    const val = e.target.value as any;
-                    setToToken(val);
-                    setFromToken(val === 'USDT' ? (chain === 'TRON' ? 'TRX' : chain === 'SOLANA' ? 'SOL' : 'ETH') : 'USDT');
-                    setFromAmount('');
-                    setToAmount('');
-                    setAmountError('');
-                  }}
-                  disabled={status === 'FETCHING_QUOTE'}
-                >
-                  <option value={toToken} style={{ background: '#050605' }}>{toToken}</option>
-                </select>
-              </div>
-            </div>
-          </div>
-          {amountError && (
-            <span style={{ fontSize: '10px', color: 'var(--color-red)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
-              <AlertTriangle size={10} /> {amountError}
-            </span>
           )}
-        </div>
 
-        {quoteError && (
-          <div 
-            style={{ 
-              background: 'rgba(255, 51, 68, 0.05)', 
-              border: '1px solid rgba(255, 51, 68, 0.25)', 
-              borderRadius: '20px', 
-              padding: '14px 16px', 
-              marginBottom: '16px', 
-              fontSize: '11px', 
-              color: '#ff8894', 
-              lineHeight: '1.4'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '4px', color: '#ff4d5a' }}>
-              <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-              <span>Falha na API de Liquidez On-chain</span>
+          {/* FROM TOKEN (VENDER DE) */}
+          <div className="kast-form-group">
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <label className="kast-label" style={{ margin: 0 }}>Vender (De)</label>
+              <span 
+                style={{ fontSize: '11px', color: 'var(--color-mint)', cursor: 'pointer', fontWeight: 700 }}
+                onClick={() => {
+                  setFromAmount(currentBalance.toString());
+                  setAmountError('');
+                }}
+              >
+                Disponível: {currentBalance.toFixed(chain === 'BASE' && fromToken === 'ETH' ? 5 : 2)} {fromToken}
+              </span>
             </div>
-            <div>
-              {quoteError}
-            </div>
-            {quoteError.toLowerCase().includes('failed to fetch') && (
-              <div style={{ marginTop: '8px', borderTop: '1px solid rgba(255, 51, 68, 0.1)', paddingTop: '6px', fontSize: '10px', color: 'var(--color-text-gray)' }}>
-                💡 <strong>Dica de Conectividade:</strong> Seus provedores locais, extensões de Ad-blocker ou bloqueios CORS no navegador podem estar limitando conexões públicas de API RPC/Jupiter. A plataforma ativou a <strong>Taxa Estimada Offline</strong> para permitir a estruturação da transação.
+
+            <div className="kast-huge-input-box" style={{ borderColor: amountError ? 'var(--color-red)' : '' }}>
+              <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="number"
+                  step="any"
+                  placeholder="0.00"
+                  className="kast-huge-input"
+                  value={fromAmount}
+                  onChange={handleFromAmountChange}
+                  disabled={status === 'FETCHING_QUOTE'}
+                  style={{ flex: 1 }}
+                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.02)', padding: '6px 12px', borderRadius: '14px', border: '1px solid var(--border-fine)' }}>
+                  {fromToken === 'USDT' && <UsdtIcon size={14} />}
+                  {fromToken === 'TRX' && <TronIcon size={14} />}
+                  {fromToken === 'SOL' && <SolanaIcon size={14} />}
+                  {fromToken === 'ETH' && <BaseIcon size={14} />}
+                  <select
+                    style={{ background: 'transparent', border: 'none', color: '#fff', fontWeight: 700, fontSize: '11px', cursor: 'pointer', outline: 'none', padding: 0 }}
+                    value={fromToken}
+                    onChange={(e) => {
+                      const val = e.target.value as any;
+                      setFromToken(val);
+                      setToToken(val === 'USDT' ? (chain === 'TRON' ? 'TRX' : chain === 'SOLANA' ? 'SOL' : 'ETH') : 'USDT');
+                      setFromAmount('');
+                      setToAmount('');
+                      setAmountError('');
+                    }}
+                    disabled={status === 'FETCHING_QUOTE'}
+                  >
+                    <option value={fromToken} style={{ background: '#050605' }}>{fromToken}</option>
+                  </select>
+                </div>
               </div>
+              <div style={{ fontSize: '11px', color: 'var(--color-text-gray)', marginTop: '4px', textAlign: 'left', fontWeight: 600 }}>
+                ≈ $ {getFiatEquivalent(fromAmount, fromToken)} USD
+              </div>
+            </div>
+          </div>
+
+          {/* INTERCHANGE SWITCH COIN BUTTON */}
+          <div style={{ margin: '-14px 0 -14px 0', zIndex: 10, position: 'relative', alignSelf: 'center' }}>
+            <button
+              type="button"
+              className="kast-switch-btn"
+              onClick={handleSwitchTokens}
+              title="Inverter Moedas"
+            >
+              <ArrowDown size={16} />
+            </button>
+          </div>
+
+          {/* TO TOKEN (COMPRAR PARA) */}
+          <div className="kast-form-group" style={{ marginTop: '4px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <label className="kast-label" style={{ margin: 0 }}>Comprar (Para)</label>
+            </div>
+
+            <div className="kast-huge-input-box">
+              <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="text"
+                  placeholder="0.00"
+                  className="kast-huge-input"
+                  style={{ flex: 1, color: priceLoading || status === 'FETCHING_QUOTE' ? 'var(--color-text-muted)' : 'var(--color-mint)' }}
+                  value={status === 'FETCHING_QUOTE' ? 'Buscando...' : toAmount}
+                  readOnly
+                />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.02)', padding: '6px 12px', borderRadius: '14px', border: '1px solid var(--border-fine)' }}>
+                  {toToken === 'USDT' && <UsdtIcon size={14} />}
+                  {toToken === 'TRX' && <TronIcon size={14} />}
+                  {toToken === 'SOL' && <SolanaIcon size={14} />}
+                  {toToken === 'ETH' && <BaseIcon size={14} />}
+                  <select
+                    style={{ background: 'transparent', border: 'none', color: '#fff', fontWeight: 700, fontSize: '11px', cursor: 'pointer', outline: 'none', padding: 0 }}
+                    value={toToken}
+                    onChange={(e) => {
+                      const val = e.target.value as any;
+                      setToToken(val);
+                      setFromToken(val === 'USDT' ? (chain === 'TRON' ? 'TRX' : chain === 'SOLANA' ? 'SOL' : 'ETH') : 'USDT');
+                      setFromAmount('');
+                      setToAmount('');
+                      setAmountError('');
+                    }}
+                    disabled={status === 'FETCHING_QUOTE'}
+                  >
+                    <option value={toToken} style={{ background: '#050605' }}>{toToken}</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--color-text-gray)', marginTop: '4px', textAlign: 'left', fontWeight: 600 }}>
+                ≈ $ {getFiatEquivalent(toAmount, toToken)} USD
+              </div>
+            </div>
+            {amountError && (
+              <span style={{ fontSize: '10px', color: 'var(--color-red)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+                <AlertTriangle size={10} /> {amountError}
+              </span>
             )}
           </div>
-        )}
 
-        {/* EXCHANGE RATE & SLIPPAGE TOLERANCE */}
-        <div 
-          style={{ 
-            background: 'var(--bg-dark-card)', 
-            borderRadius: '24px', 
-            padding: '16px', 
-            fontSize: '11px', 
-            color: 'var(--color-text-gray)', 
-            marginBottom: '20px', 
-            border: '1px solid var(--border-fine)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px'
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Taxa de Câmbio:</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'white' }}>
-              {priceLoading ? 'Cotando...' : `1 ${fromToken} ≈ ${rate.toFixed(5)} ${toToken}`}
-            </span>
-          </div>
-          
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Slippage Admissível:</span>
-            <div style={{ display: 'flex', gap: '4px' }}>
-              {([10, 50, 100] as const).map((slip) => (
-                <button
-                  key={slip}
-                  type="button"
-                  onClick={() => setSlippage(slip)}
-                  style={{
-                    border: 'none',
-                    background: slippage === slip ? 'rgba(255,255,255,0.06)' : 'transparent',
-                    color: slippage === slip ? 'var(--color-mint)' : 'var(--color-text-muted)',
-                    padding: '4px 8px',
-                    borderRadius: '8px',
-                    fontSize: '10px',
-                    cursor: 'pointer',
-                    fontWeight: slippage === slip ? 700 : 500,
-                    borderWidth: '1px',
-                    borderStyle: 'solid',
-                    borderColor: slippage === slip ? 'rgba(255,255,255,0.1)' : 'transparent'
-                  }}
-                >
-                  {slip === 10 ? '0.1%' : slip === 50 ? '0.5%' : '1.0%'}
-                </button>
-              ))}
+          {quoteError && (
+            <div 
+              style={{ 
+                background: 'rgba(255, 51, 68, 0.05)', 
+                border: '1px solid rgba(255, 51, 68, 0.25)', 
+                borderRadius: '20px', 
+                padding: '14px 16px', 
+                fontSize: '11px', 
+                color: '#ff8894', 
+                lineHeight: '1.4'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '4px', color: '#ff4d5a' }}>
+                <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                <span>Falha na API de Liquidez On-chain</span>
+              </div>
+              <div>{quoteError}</div>
+              {quoteError.toLowerCase().includes('failed to fetch') && (
+                <div style={{ marginTop: '8px', borderTop: '1px solid rgba(255, 51, 68, 0.1)', paddingTop: '6px', fontSize: '10px', color: 'var(--color-text-gray)' }}>
+                  💡 <strong>Dica de Conectividade:</strong> RPCs públicas limitadas. Cotação offline estimada ativada.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* EXCHANGE RATE & SLIPPAGE TOLERANCE */}
+          <div 
+            style={{ 
+              background: 'var(--bg-dark-card)', 
+              borderRadius: '24px', 
+              padding: '16px', 
+              fontSize: '11px', 
+              color: 'var(--color-text-gray)', 
+              border: '1px solid var(--border-fine)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Taxa de Câmbio:</span>
+              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'white' }}>
+                {priceLoading ? 'Cotando...' : `1 ${fromToken} ≈ ${rate.toFixed(5)} ${toToken}`}
+              </span>
+            </div>
+            
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>Slippage Admissível:</span>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                {([10, 50, 100] as const).map((slip) => (
+                  <button
+                    key={slip}
+                    type="button"
+                    onClick={() => setSlippage(slip)}
+                    style={{
+                      border: 'none',
+                      background: slippage === slip ? 'rgba(255,255,255,0.06)' : 'transparent',
+                      color: slippage === slip ? 'var(--color-mint)' : 'var(--color-text-muted)',
+                      padding: '4px 8px',
+                      borderRadius: '8px',
+                      fontSize: '10px',
+                      cursor: 'pointer',
+                      fontWeight: slippage === slip ? 700 : 500,
+                      borderWidth: '1px',
+                      borderStyle: 'solid',
+                      borderColor: slippage === slip ? 'rgba(255,255,255,0.1)' : 'transparent'
+                    }}
+                  >
+                    {slip === 10 ? '0.1%' : slip === 50 ? '0.5%' : '1.0%'}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Swap Trigger Button */}
-        <button
-          type="submit"
-          className="kast-btn-primary"
-          style={{ width: '100%', padding: '16px', cursor: 'pointer' }}
-          disabled={
-            !!amountError || 
-            !fromAmount || 
-            parseFloat(fromAmount) <= 0 || 
-            status === 'FETCHING_QUOTE'
-          }
-        >
-          {status === 'FETCHING_QUOTE' ? (
-            <>
-              <RefreshCw size={16} className="spin-animation" />
-              <span>Cotando Rota Jupiter...</span>
-            </>
-          ) : (
-            <>
-              <RefreshCw size={16} />
-              <span>Efetuar Swap</span>
-              <ChevronRight size={16} />
-            </>
-          )}
-        </button>
-      </form>
+          {/* Swap Trigger Button */}
+          <button
+            type="submit"
+            className="kast-btn-primary"
+            style={{ width: '100%', padding: '16px', cursor: 'pointer' }}
+            disabled={
+              !!amountError || 
+              !fromAmount || 
+              parseFloat(fromAmount) <= 0 || 
+              status === 'FETCHING_QUOTE'
+            }
+          >
+            {status === 'FETCHING_QUOTE' ? (
+              <>
+                <RefreshCw size={16} className="spin-animation" />
+                <span>Cotando Rota Jupiter...</span>
+              </>
+            ) : (
+              <>
+                <RefreshCw size={16} />
+                <span>Revisar Troca</span>
+                <ChevronRight size={16} />
+              </>
+            )}
+          </button>
+        </form>
+      )}
+
+      {step === 2 && (
+        <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s' }}>
+          {/* BACK BUTTON */}
+          <button
+            type="button"
+            onClick={() => setStep(1)}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--color-text-muted)',
+              fontSize: '13px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: 0,
+              width: 'fit-content'
+            }}
+          >
+            <span>← Voltar para Ajustes</span>
+          </button>
+
+          {/* Shield check header */}
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '4px' }}>
+            <div style={{
+              background: 'rgba(230, 255, 45, 0.05)',
+              border: '1px solid rgba(230, 255, 45, 0.15)',
+              borderRadius: '50%',
+              width: '56px',
+              height: '56px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--color-mint)',
+              boxShadow: '0 0 20px var(--color-mint-glow)'
+            }}>
+              <ShieldCheck size={28} />
+            </div>
+          </div>
+
+          <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0, textAlign: 'center' }}>Revisar Operação de Swap</h3>
+
+          {/* GORGEOUS IMMUTABLE RECEIPT */}
+          <div 
+            style={{ 
+              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%)', 
+              borderRadius: '24px', 
+              padding: '20px 24px', 
+              border: '1px solid rgba(255, 255, 255, 0.06)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              boxShadow: '0 12px 30px rgba(0,0,0,0.4)',
+              textAlign: 'left'
+            }}
+          >
+            <div style={{ borderBottom: '1px dashed rgba(255, 255, 255, 0.08)', paddingBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', fontWeight: 800 }}>VOCÊ VENDE</span>
+                <span style={{ fontSize: '18px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-mono)' }}>
+                  {parseFloat(fromAmount).toFixed(2)} <span style={{ color: 'var(--color-red)', fontSize: '14px' }}>{fromToken}</span>
+                </span>
+                <span style={{ fontSize: '11px', color: 'var(--color-text-gray)', display: 'block', marginTop: '2px' }}>
+                  ≈ $ {getFiatEquivalent(fromAmount, fromToken)} USD
+                </span>
+              </div>
+              <ArrowDown size={18} style={{ color: 'var(--color-text-muted)', transform: 'rotate(-90deg)' }} />
+              <div style={{ textAlign: 'right' }}>
+                <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', fontWeight: 800 }}>VOCÊ RECEBE (EST.)</span>
+                <span style={{ fontSize: '18px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-mono)' }}>
+                  {parseFloat(toAmount).toFixed(4)} <span style={{ color: 'var(--color-mint)', fontSize: '14px' }}>{toToken}</span>
+                </span>
+                <span style={{ fontSize: '11px', color: 'var(--color-text-gray)', display: 'block', marginTop: '2px' }}>
+                  ≈ $ {getFiatEquivalent(toAmount, toToken)} USD
+                </span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '12.5px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Rede Blockchain:</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: 'rgba(255,255,255,0.03)', padding: '2px 8px', borderRadius: '8px' }}>
+                  {chain === 'SOLANA' ? <SolanaIcon size={12} /> : chain === 'TRON' ? <TronIcon size={12} /> : <BaseIcon size={12} />}
+                  <span style={{ color: 'white', fontWeight: 800, fontSize: '10px' }}>{chain} Network</span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Roteador DEX:</span>
+                <span style={{ color: 'white', fontWeight: 700 }}>
+                  {chain === 'SOLANA' ? 'Jupiter Aggregator v6' : chain === 'TRON' ? 'SunSwap V2 API' : 'Uniswap Engine'}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Slippage Admissível:</span>
+                <span style={{ color: 'white', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                  {slippage === 10 ? '0.1%' : slippage === 50 ? '0.5%' : '1.0%'}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Taxa de Câmbio:</span>
+                <span style={{ color: 'white', fontFamily: 'var(--font-mono)' }}>
+                  1 {fromToken} ≈ {rate.toFixed(5)} {toToken}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Taxa de Gás Blockchain:</span>
+                <span style={{ color: 'var(--color-mint)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                  {chain === 'TRON' ? '10.0 TRX (~$1.20)' : chain === 'SOLANA' ? '0.00005 SOL (<$0.01)' : '0.00015 ETH (~$0.50)'}
+                </span>
+              </div>
+            </div>
+
+            {/* CAUTION REDUNDANCY */}
+            <div style={{
+              background: 'rgba(255, 51, 68, 0.04)',
+              border: '1px solid rgba(255, 51, 68, 0.18)',
+              borderRadius: '16px',
+              padding: '12px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              marginTop: '6px'
+            }}>
+              <AlertTriangle size={16} style={{ color: 'var(--color-red)', flexShrink: 0 }} />
+              <span style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.8)', fontWeight: 600 }}>
+                A cotação de câmbio varia dinamicamente on-chain. Operações de swap são irreversíveis após assinar.
+              </span>
+            </div>
+          </div>
+
+          {/* CTAs */}
+          <button
+            type="button"
+            className="kast-btn-primary"
+            onClick={handleExecuteSwapFinal}
+            style={{ width: '100%', padding: '18px', fontWeight: 'bold', fontSize: '15px', boxShadow: '0 8px 25px var(--color-mint-glow)' }}
+          >
+            <span>Assinar e Trocar</span>
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      )}
     </>
   );
 

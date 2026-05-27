@@ -263,7 +263,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     return (
       <div className="fade-in" style={{ width: '100%' }}>
         <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '24px', padding: '24px', textAlign: 'center', marginBottom: '24px' }}>
-          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(0, 229, 163, 0.06)', border: '1px solid rgba(0, 229, 163, 0.15)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.06)', border: '1px solid rgba(230, 255, 45, 0.15)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
             <ShieldCheck size={28} />
           </div>
           <h4 style={{ fontSize: '17px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Cartão Corporativo Visa Veloce</h4>
@@ -275,7 +275,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         {/* Dynamic status pipeline */}
         <h5 style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '16px', paddingLeft: '4px' }}>Pipeline de Ativação Visa</h5>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '24px' }}>
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(0, 229, 163, 0.03)', border: '1px solid rgba(0, 229, 163, 0.1)', borderRadius: '16px' }}>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(230, 255, 45, 0.03)', border: '1px solid rgba(230, 255, 45, 0.1)', borderRadius: '16px' }}>
             <CheckCircle2 size={16} style={{ color: 'var(--color-mint)', marginTop: '2px', flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'white' }}>1. Verificação Corporativa PJ</div>
@@ -317,7 +317,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     return (
       <form onSubmit={handleOnboardSubmit} className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <div style={{ textAlign: 'center', marginBottom: '8px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '16px', background: 'rgba(0, 229, 163, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px auto', color: 'var(--color-mint)' }}>
+          <div style={{ width: '48px', height: '48px', borderRadius: '16px', background: 'rgba(230, 255, 45, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px auto', color: 'var(--color-mint)' }}>
             <CreditCard size={22} />
           </div>
           <h4 style={{ fontSize: '16px', fontWeight: 800, color: '#fff', margin: 0, fontFamily: 'var(--font-display)' }}>Solicitar Cartão Visa Virtual</h4>
@@ -456,7 +456,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       {/* 1. Premium Glassmorphic Virtual Card Display */}
       <div 
         style={{ 
-          background: 'linear-gradient(135deg, rgba(230, 255, 45, 0.05) 0%, rgba(0, 229, 163, 0.03) 100%)', 
+          background: 'linear-gradient(135deg, rgba(230, 255, 45, 0.05) 0%, rgba(230, 255, 45, 0.01) 100%)', 
           border: '1px solid rgba(255,255,255,0.06)', 
           borderRadius: '24px', 
           padding: '24px', 
@@ -467,13 +467,13 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         }}
       >
         {/* Glow effect */}
-        <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '140px', height: '140px', borderRadius: '50%', background: 'rgba(0, 229, 163, 0.15)', filter: 'blur(30px)', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '140px', height: '140px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.15)', filter: 'blur(30px)', pointerEvents: 'none' }} />
         
         {/* Top bar: Chip & Status */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '28px' }}>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <div style={{ width: '36px', height: '26px', borderRadius: '6px', background: 'rgba(255, 255, 255, 0.08)', border: '1px solid rgba(255,255,255,0.12)', position: 'relative' }}>
-              <div style={{ position: 'absolute', width: '14px', height: '10px', background: 'rgba(0, 229, 163, 0.2)', top: '8px', left: '11px', borderRadius: '2px' }} />
+              <div style={{ position: 'absolute', width: '14px', height: '10px', background: 'rgba(230, 255, 45, 0.2)', top: '8px', left: '11px', borderRadius: '2px' }} />
             </div>
             <span style={{ fontSize: '11px', fontWeight: 800, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>VELOCE VISA</span>
           </div>
@@ -482,8 +482,8 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
               fontSize: '10px', 
               fontWeight: 800, 
               color: card.status === 'ACTIVE' ? 'var(--color-mint)' : 'var(--color-red)', 
-              background: card.status === 'ACTIVE' ? 'rgba(0, 229, 163, 0.08)' : 'rgba(255, 51, 68, 0.08)', 
-              border: card.status === 'ACTIVE' ? '1px solid rgba(0, 229, 163, 0.15)' : '1px solid rgba(255, 51, 68, 0.15)', 
+              background: card.status === 'ACTIVE' ? 'rgba(230, 255, 45, 0.08)' : 'rgba(255, 51, 68, 0.08)', 
+              border: card.status === 'ACTIVE' ? '1px solid rgba(230, 255, 45, 0.15)' : '1px solid rgba(255, 51, 68, 0.15)', 
               borderRadius: '8px', 
               padding: '4px 10px',
               textTransform: 'uppercase'
@@ -541,7 +541,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       {/* 2. Lock Card Switch Controller */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '16px', padding: '16px' }}>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: card.status === 'ACTIVE' ? 'rgba(0, 229, 163, 0.05)' : 'rgba(255, 51, 68, 0.05)', border: '1px solid rgba(255,255,255,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: card.status === 'ACTIVE' ? 'var(--color-mint)' : 'var(--color-red)' }}>
+          <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: card.status === 'ACTIVE' ? 'rgba(230, 255, 45, 0.05)' : 'rgba(255, 51, 68, 0.05)', border: '1px solid rgba(255,255,255,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: card.status === 'ACTIVE' ? 'var(--color-mint)' : 'var(--color-red)' }}>
             {card.status === 'ACTIVE' ? <Unlock size={16} /> : <Lock size={16} />}
           </div>
           <div>
@@ -610,7 +610,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
       {/* 4. On-Chain Stablecoin Recarga Box */}
       {card.depositAddress && (
-        <div style={{ background: 'linear-gradient(135deg, rgba(0, 229, 163, 0.02) 0%, rgba(255,255,255,0.01) 100%)', border: '1px dashed rgba(0, 229, 163, 0.15)', borderRadius: '18px', padding: '16px' }}>
+        <div style={{ background: 'linear-gradient(135deg, rgba(230, 255, 45, 0.02) 0%, rgba(255,255,255,0.01) 100%)', border: '1px dashed rgba(230, 255, 45, 0.15)', borderRadius: '18px', padding: '16px' }}>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
             <QrCode size={16} style={{ color: 'var(--color-mint)' }} />
             <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga Instantânea USDT</span>

@@ -369,10 +369,10 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
           onMouseLeave={() => setIsHoveredCopy(false)}
           style={{
             flex: 1,
-            background: copied ? 'rgba(0, 229, 163, 0.08)' : isHoveredCopy ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.01)',
-            border: copied ? '1px solid rgba(0, 229, 163, 0.3)' : '1px solid var(--border-glass)',
-            color: copied ? '#00e5a3' : 'white',
-            borderRadius: '20px',
+            background: copied ? 'rgba(230, 255, 45, 0.08)' : isHoveredCopy ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.01)',
+            border: copied ? '1px solid rgba(230, 255, 45, 0.3)' : '1px solid var(--border-glass)',
+            color: copied ? 'var(--color-mint)' : 'white',
+            borderRadius: '14px',
             padding: '14px',
             fontWeight: 700,
             fontSize: '13px',
@@ -399,7 +399,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
             background: isHoveredShare ? 'var(--color-primary-hover)' : 'var(--color-primary)',
             border: 'none',
             color: 'black',
-            borderRadius: '20px',
+            borderRadius: '14px',
             padding: '14px',
             fontWeight: 700,
             fontSize: '13px',

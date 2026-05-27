@@ -80,6 +80,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
 
   // Hover states for premium custom buttons
   const [isHoveredAction, setIsHoveredAction] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
 
   const isBase = sourceChain === 'BASE';
   const fromChainId = isBase ? '8453' : '1';
@@ -279,7 +280,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
         particleCount: 120,
         spread: 80,
         origin: { y: 0.6 },
-        colors: ['#ffffff', '#E6FF2D', '#00e5a3', '#0052FF']
+        colors: ['#ffffff', '#E6FF2D', 'rgba(230, 255, 45, 0.8)', '#0052FF']
       });
     } catch (err: any) {
       console.error(err);
@@ -302,6 +303,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
     setTxHashResult('');
     setErrorMessage('');
     setQuoteResponse(null);
+    setStep(1);
   };
 
   const handleModalClose = () => {
@@ -363,201 +365,156 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
         </div>
       )}
 
-      {/* Description card */}
-      <div 
-        style={{ 
-          background: 'rgba(0, 82, 255, 0.04)', 
-          border: '1px solid rgba(0, 82, 255, 0.15)', 
-          borderRadius: '24px', 
-          padding: '16px', 
-          marginBottom: '20px', 
-          fontSize: '11.5px', 
-          color: '#8cb1ff', 
-          lineHeight: '1.4',
-          display: 'flex',
-          gap: '12px',
-          alignItems: 'flex-start'
-        }}
-      >
-        <ArrowLeftRight size={24} style={{ color: '#0052FF', flexShrink: 0, marginTop: '2px' }} />
-        <span>
-          <strong>Transferência de Rede (Ponte Cross-Chain)</strong>:
-          Mova seus dólares de forma segura de redes EVM (<strong>Base L2</strong> ou <strong>Ethereum Mainnet</strong>) para a rede <strong>Solana</strong> usando o roteamento otimizado inteligente da <strong>Li.Fi</strong>.
-        </span>
-      </div>
-
-      <div className="kast-campaign-container">
-        
-        {/* GAS ALERT WARNING */}
-        {currentNativeBalance <= 0.0001 && (
+      {step === 1 ? (
+        <>
+          {/* Description card */}
           <div 
             style={{ 
-              background: 'rgba(255, 102, 0, 0.04)', 
-              border: '1px solid rgba(255, 102, 0, 0.2)', 
+              background: 'rgba(0, 82, 255, 0.04)', 
+              border: '1px solid rgba(0, 82, 255, 0.15)', 
               borderRadius: '24px', 
               padding: '16px', 
               marginBottom: '20px', 
               fontSize: '11.5px', 
-              color: '#ffb380', 
-              lineHeight: '1.5'
+              color: '#8cb1ff', 
+              lineHeight: '1.4',
+              display: 'flex',
+              gap: '12px',
+              alignItems: 'flex-start'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '8px', color: '#ff8833' }}>
-              <AlertTriangle size={16} />
-              <span>Sem Gás para Transações (Saldo de ETH Zero)</span>
-            </div>
-            <p style={{ margin: '0 0 12px 0', color: 'rgba(255, 255, 255, 0.7)' }}>
-              Você possui **{currentNativeBalance.toFixed(6)} ETH** na rede **{isBase ? 'Base L2' : 'Ethereum Mainnet'}**. 
-              Para processar a ponte e autorizar seu USDT, a blockchain exige que você pague uma pequena taxa de gás em **ETH**.
-            </p>
-            <div style={{ background: 'rgba(0,0,0,0.3)', padding: '10px 12px', borderRadius: '16px', border: '1px solid rgba(255, 102, 0, 0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <span style={{ fontSize: '9px', color: '#aaa', fontWeight: 600 }}>Endereço para Depósito de ETH:</span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10.5px', color: 'white' }}>
-                  {userWallet.baseAddress.substring(0, 8)}...{userWallet.baseAddress.substring(userWallet.baseAddress.length - 8)}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(userWallet.baseAddress);
-                  logAction('success', 'Endereço EVM copiado para a área de transferência!');
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                }}
-                style={{
-                  background: 'rgba(255,102,0,0.1)',
-                  border: '1px solid rgba(255,102,0,0.3)',
-                  color: '#ff8833',
-                  borderRadius: '10px',
-                  padding: '6px 10px',
-                  fontSize: '10px',
-                  cursor: 'pointer',
-                  fontWeight: 700,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  transition: 'all 0.2s ease'
-                }}
-              >
-                {copied ? <Check size={10} /> : <Copy size={10} />}
-                {copied ? 'Copiado!' : 'Copiar'}
-              </button>
-            </div>
-            <p style={{ margin: '8px 0 0 0', fontSize: '10.5px', color: '#ffb380', fontStyle: 'italic' }}>
-              💡 *Dica: Deposite apenas de $2 a $5 dólares em ETH nesta rede para liberar todas as suas pontes de USDT.*
-            </p>
-          </div>
-        )}
-
-        {/* NETWORK SELECTOR (Base vs Ethereum) */}
-        <div className="kast-form-group" style={{ marginBottom: '20px' }}>
-          <label className="kast-label" style={{ marginBottom: '8px', display: 'block' }}>Rede de Origem</label>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            {/* Base Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setSourceChain('BASE');
-                setFromAmount('');
-                setAmountError('');
-                setQuoteError(null);
-                setQuoteResponse(null);
-                setToAmount('');
-              }}
-              style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                padding: '12px',
-                borderRadius: '16px',
-                background: sourceChain === 'BASE' ? 'rgba(0, 82, 255, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                border: sourceChain === 'BASE' ? '1px solid rgba(0, 82, 255, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                color: sourceChain === 'BASE' ? 'white' : '#888'
-              }}
-            >
-              <BaseIcon size={16} />
-              <span style={{ fontSize: '12px', fontWeight: 700 }}>Base L2</span>
-            </button>
-
-            {/* Ethereum Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setSourceChain('ETHEREUM');
-                setFromAmount('');
-                setAmountError('');
-                setQuoteError(null);
-                setQuoteResponse(null);
-                setToAmount('');
-              }}
-              style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                padding: '12px',
-                borderRadius: '16px',
-                background: sourceChain === 'ETHEREUM' ? 'rgba(98, 126, 234, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                border: sourceChain === 'ETHEREUM' ? '1px solid rgba(98, 126, 234, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                color: sourceChain === 'ETHEREUM' ? 'white' : '#888'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', color: '#627eea' }}>
-                <svg width="14" height="14" viewBox="0 0 784 1277" fill="currentColor">
-                  <path d="M392 0L383 31v836l9 9 392-232z" fill="#627EEA"/>
-                  <path d="M392 0L0 643l392 232V0z" fill="#39519F"/>
-                  <path d="M392 906l-5 6v354l5 11 392-550z" fill="#627EEA"/>
-                  <path d="M392 1277V906L0 727z" fill="#39519F"/>
-                  <path d="M392 836l392-232-392-181z" fill="#C0CBF6"/>
-                  <path d="M0 604l392 232V423z" fill="#8C9FDB"/>
-                </svg>
-              </div>
-              <span style={{ fontSize: '12px', fontWeight: 700 }}>Ethereum</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ORIGIN BALANCE */}
-        <div className="kast-form-group">
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <label className="kast-label" style={{ margin: 0 }}>De (Origem)</label>
-            <span 
-              style={{ fontSize: '11px', color: '#0052FF', cursor: 'pointer', fontWeight: 700 }}
-              onClick={() => {
-                setFromAmount(currentBalance.toString());
-                setAmountError('');
-              }}
-            >
-              Saldo {isBase ? 'Base' : 'Ethereum'}: {currentBalance.toFixed(2)} USDT
+            <ArrowLeftRight size={24} style={{ color: '#0052FF', flexShrink: 0, marginTop: '2px' }} />
+            <span>
+              <strong>Transferência de Rede (Ponte Cross-Chain)</strong>:
+              Mova seus dólares de forma segura de redes EVM (<strong>Base L2</strong> ou <strong>Ethereum Mainnet</strong>) para a rede <strong>Solana</strong> usando o roteamento otimizado inteligente da <strong>Li.Fi</strong>.
             </span>
           </div>
 
-          <div className="kast-huge-input-box" style={{ borderColor: amountError ? 'var(--color-red)' : 'rgba(0, 82, 255, 0.15)' }}>
-            <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input
-                type="number"
-                step="any"
-                placeholder="0.00"
-                className="kast-huge-input"
-                value={fromAmount}
-                onChange={handleAmountChange}
-                disabled={status === 'FETCHING_QUOTE'}
-                style={{ flex: 1 }}
-              />
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: isBase ? 'rgba(0, 82, 255, 0.08)' : 'rgba(98, 126, 234, 0.08)', padding: '6px 12px', borderRadius: '14px', border: isBase ? '1px solid rgba(0, 82, 255, 0.15)' : '1px solid rgba(98, 126, 234, 0.15)' }}>
-                {isBase ? (
-                  <BaseIcon size={14} />
-                ) : (
+          <div className="kast-campaign-container">
+            {/* GAS ALERT WARNING */}
+            {currentNativeBalance <= 0.0001 && (
+              <div 
+                style={{ 
+                  background: 'rgba(255, 102, 0, 0.04)', 
+                  border: '1px solid rgba(255, 102, 0, 0.2)', 
+                  borderRadius: '24px', 
+                  padding: '16px', 
+                  marginBottom: '20px', 
+                  fontSize: '11.5px', 
+                  color: '#ffb380', 
+                  lineHeight: '1.5'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '8px', color: '#ff8833' }}>
+                  <AlertTriangle size={16} />
+                  <span>Sem Gás para Transações (Saldo de ETH Zero)</span>
+                </div>
+                <p style={{ margin: '0 0 12px 0', color: 'rgba(255, 255, 255, 0.7)' }}>
+                  Você possui **{currentNativeBalance.toFixed(6)} ETH** na rede **{isBase ? 'Base L2' : 'Ethereum Mainnet'}**. 
+                  Para processar a ponte e autorizar seu USDT, a blockchain exige que você pague uma pequena taxa de gás em **ETH**.
+                </p>
+                <div style={{ background: 'rgba(0,0,0,0.3)', padding: '10px 12px', borderRadius: '16px', border: '1px solid rgba(255, 102, 0, 0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span style={{ fontSize: '9px', color: '#aaa', fontWeight: 600 }}>Endereço para Depósito de ETH:</span>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10.5px', color: 'white' }}>
+                      {userWallet.baseAddress.substring(0, 8)}...{userWallet.baseAddress.substring(userWallet.baseAddress.length - 8)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(userWallet.baseAddress);
+                      logAction('success', 'Endereço EVM copiado para a área de transferência!');
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    }}
+                    style={{
+                      background: 'rgba(255,102,0,0.1)',
+                      border: '1px solid rgba(255,102,0,0.3)',
+                      color: '#ff8833',
+                      borderRadius: '10px',
+                      padding: '6px 10px',
+                      fontSize: '10px',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    {copied ? <Check size={10} /> : <Copy size={10} />}
+                    {copied ? 'Copiado!' : 'Copiar'}
+                  </button>
+                </div>
+                <p style={{ margin: '8px 0 0 0', fontSize: '10.5px', color: '#ffb380', fontStyle: 'italic' }}>
+                  💡 *Dica: Deposite apenas de $2 a $5 dólares em ETH nesta rede para liberar todas as suas pontes de USDT.*
+                </p>
+              </div>
+            )}
+
+            {/* NETWORK SELECTOR (Base vs Ethereum) */}
+            <div className="kast-form-group" style={{ marginBottom: '20px' }}>
+              <label className="kast-label" style={{ marginBottom: '8px', display: 'block' }}>Rede de Origem</label>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                {/* Base Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSourceChain('BASE');
+                    setFromAmount('');
+                    setAmountError('');
+                    setQuoteError(null);
+                    setQuoteResponse(null);
+                    setToAmount('');
+                  }}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    padding: '12px',
+                    borderRadius: '16px',
+                    background: sourceChain === 'BASE' ? 'rgba(0, 82, 255, 0.15)' : 'rgba(255, 255, 255, 0.02)',
+                    border: sourceChain === 'BASE' ? '1px solid rgba(0, 82, 255, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    color: sourceChain === 'BASE' ? 'white' : '#888'
+                  }}
+                >
+                  <BaseIcon size={16} />
+                  <span style={{ fontSize: '12px', fontWeight: 700 }}>Base L2</span>
+                </button>
+
+                {/* Ethereum Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSourceChain('ETHEREUM');
+                    setFromAmount('');
+                    setAmountError('');
+                    setQuoteError(null);
+                    setQuoteResponse(null);
+                    setToAmount('');
+                  }}
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    padding: '12px',
+                    borderRadius: '16px',
+                    background: sourceChain === 'ETHEREUM' ? 'rgba(98, 126, 234, 0.15)' : 'rgba(255, 255, 255, 0.02)',
+                    border: sourceChain === 'ETHEREUM' ? '1px solid rgba(98, 126, 234, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    color: sourceChain === 'ETHEREUM' ? 'white' : '#888'
+                  }}
+                >
                   <div style={{ display: 'flex', alignItems: 'center', color: '#627eea' }}>
-                    <svg width="12" height="12" viewBox="0 0 784 1277" fill="currentColor">
+                    <svg width="14" height="14" viewBox="0 0 784 1277" fill="currentColor">
                       <path d="M392 0L383 31v836l9 9 392-232z" fill="#627EEA"/>
                       <path d="M392 0L0 643l392 232V0z" fill="#39519F"/>
                       <path d="M392 906l-5 6v354l5 11 392-550z" fill="#627EEA"/>
@@ -566,177 +523,353 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
                       <path d="M0 604l392 232V423z" fill="#8C9FDB"/>
                     </svg>
                   </div>
-                )}
-                <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT {isBase ? 'Base' : 'Ethereum'}</span>
+                  <span style={{ fontSize: '12px', fontWeight: 700 }}>Ethereum</span>
+                </button>
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* BRIDGING PATH ARROW */}
-        <div style={{ margin: '-14px 0 -14px 0', zIndex: 10, position: 'relative', display: 'flex', justifyContent: 'center' }}>
-          <div style={{
-            background: '#090a09',
-            border: '1px solid var(--border-glass)',
-            color: 'var(--color-mint)',
-            width: '32px',
-            height: '32px',
-            borderRadius: '50%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.5)'
-          }}>
-            <ArrowRight size={16} />
-          </div>
-        </div>
+            {/* ORIGIN BALANCE */}
+            <div className="kast-form-group">
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <label className="kast-label" style={{ margin: 0 }}>De (Origem)</label>
+                <span 
+                  style={{ fontSize: '11px', color: 'var(--color-mint)', cursor: 'pointer', fontWeight: 700 }}
+                  onClick={() => {
+                    setFromAmount(currentBalance.toString());
+                    setAmountError('');
+                  }}
+                >
+                  Saldo {isBase ? 'Base' : 'Ethereum'}: {currentBalance.toFixed(2)} USDT
+                </span>
+              </div>
 
-        {/* DESTINATION BALANCE (USDT SOLANA) */}
-        <div className="kast-form-group" style={{ marginTop: '10px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <label className="kast-label" style={{ margin: 0 }}>Para (Destino)</label>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-gray)' }}>
-              Saldo Solana: {(userWallet.usdtSolBalance || 0).toFixed(2)} USDT
-            </span>
-          </div>
+              <div className="kast-huge-input-box" style={{ borderColor: amountError ? 'var(--color-red)' : 'rgba(0, 82, 255, 0.15)' }}>
+                <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="number"
+                    step="any"
+                    placeholder="0.00"
+                    className="kast-huge-input"
+                    value={fromAmount}
+                    onChange={handleAmountChange}
+                    disabled={status === 'FETCHING_QUOTE'}
+                    style={{ flex: 1 }}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: isBase ? 'rgba(0, 82, 255, 0.08)' : 'rgba(98, 126, 234, 0.08)', padding: '6px 12px', borderRadius: '14px', border: isBase ? '1px solid rgba(0, 82, 255, 0.15)' : '1px solid rgba(98, 126, 234, 0.15)' }}>
+                    {isBase ? (
+                      <BaseIcon size={14} />
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', color: '#627eea' }}>
+                        <svg width="12" height="12" viewBox="0 0 784 1277" fill="currentColor">
+                          <path d="M392 0L383 31v836l9 9 392-232z" fill="#627EEA"/>
+                          <path d="M392 0L0 643l392 232V0z" fill="#39519F"/>
+                          <path d="M392 906l-5 6v354l5 11 392-550z" fill="#627EEA"/>
+                          <path d="M392 1277V906L0 727z" fill="#39519F"/>
+                          <path d="M392 836l392-232-392-181z" fill="#C0CBF6"/>
+                          <path d="M0 604l392 232V423z" fill="#8C9FDB"/>
+                        </svg>
+                      </div>
+                    )}
+                    <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT {isBase ? 'Base' : 'Ethereum'}</span>
+                  </div>
+                </div>
+              </div>
+              {fromAmount && !isNaN(parseFloat(fromAmount)) && (
+                <div style={{ textAlign: 'left', marginTop: '6px', paddingLeft: '4px', fontSize: '12px', color: 'var(--color-text-gray)' }}>
+                  Equivalente: <span style={{ color: 'white', fontWeight: 600 }}>${parseFloat(fromAmount).toFixed(2)} USD</span>
+                </div>
+              )}
+            </div>
 
-          <div className="kast-huge-input-box" style={{ borderColor: 'rgba(230, 255, 45, 0.15)' }}>
-            <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input
-                type="text"
-                placeholder="0.00"
-                className="kast-huge-input"
-                style={{ flex: 1, color: priceLoading || status === 'FETCHING_QUOTE' ? 'var(--color-text-muted)' : 'var(--color-mint)' }}
-                value={status === 'FETCHING_QUOTE' ? 'Buscando Rota...' : toAmount}
-                readOnly
-              />
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(230, 255, 45, 0.08)', padding: '6px 12px', borderRadius: '14px', border: '1px solid rgba(230, 255, 45, 0.15)' }}>
-                <SolanaIcon size={14} />
-                <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT Solana</span>
+            {/* BRIDGING PATH ARROW */}
+            <div style={{ margin: '-14px 0 -14px 0', zIndex: 10, position: 'relative', display: 'flex', justifyContent: 'center' }}>
+              <div style={{
+                background: '#090a09',
+                border: '1px solid var(--border-glass)',
+                color: 'var(--color-mint)',
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.5)'
+              }}>
+                <ArrowRight size={16} />
               </div>
             </div>
-          </div>
-          {amountError && (
-            <span style={{ fontSize: '10px', color: 'var(--color-red)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
-              <AlertTriangle size={10} /> {amountError}
-            </span>
-          )}
-        </div>
 
-        {quoteError && (
-          <div 
-            style={{ 
-              background: 'rgba(255, 51, 68, 0.05)', 
-              border: '1px solid rgba(255, 51, 68, 0.25)', 
-              borderRadius: '20px', 
-              padding: '14px 16px', 
-              marginBottom: '16px', 
-              fontSize: '11px', 
-              color: '#ff8894', 
-              lineHeight: '1.4'
+            {/* DESTINATION BALANCE (USDT SOLANA) */}
+            <div className="kast-form-group" style={{ marginTop: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                <label className="kast-label" style={{ margin: 0 }}>Para (Destino)</label>
+                <span style={{ fontSize: '11px', color: 'var(--color-text-gray)' }}>
+                  Saldo Solana: {(userWallet.usdtSolBalance || 0).toFixed(2)} USDT
+                </span>
+              </div>
+
+              <div className="kast-huge-input-box" style={{ borderColor: 'rgba(230, 255, 45, 0.15)' }}>
+                <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="text"
+                    placeholder="0.00"
+                    className="kast-huge-input"
+                    style={{ flex: 1, color: priceLoading || status === 'FETCHING_QUOTE' ? 'var(--color-text-muted)' : 'var(--color-mint)' }}
+                    value={status === 'FETCHING_QUOTE' ? 'Buscando Rota...' : toAmount}
+                    readOnly
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(230, 255, 45, 0.08)', padding: '6px 12px', borderRadius: '14px', border: '1px solid rgba(230, 255, 45, 0.15)' }}>
+                    <SolanaIcon size={14} />
+                    <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT Solana</span>
+                  </div>
+                </div>
+              </div>
+              {toAmount && !isNaN(parseFloat(toAmount)) && (
+                <div style={{ textAlign: 'left', marginTop: '6px', paddingLeft: '4px', fontSize: '12px', color: 'var(--color-text-gray)' }}>
+                  Equivalente: <span style={{ color: 'white', fontWeight: 600 }}>${parseFloat(toAmount).toFixed(2)} USD</span>
+                </div>
+              )}
+              {amountError && (
+                <span style={{ fontSize: '11px', color: 'var(--color-red)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
+                  <AlertTriangle size={10} /> {amountError}
+                </span>
+              )}
+            </div>
+
+            {quoteError && (
+              <div 
+                style={{ 
+                  background: 'rgba(255, 51, 68, 0.05)', 
+                  border: '1px solid rgba(255, 51, 68, 0.25)', 
+                  borderRadius: '20px', 
+                  padding: '14px 16px', 
+                  marginBottom: '16px', 
+                  fontSize: '11.5px', 
+                  color: '#ff8894', 
+                  lineHeight: '1.4',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '4px', color: '#ff4d5a' }}>
+                  <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+                  <span>Falha ao consultar Bridge Li.Fi</span>
+                </div>
+                <div>
+                  {quoteError}
+                </div>
+              </div>
+            )}
+
+            {/* Proceed to step 2 review */}
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="kast-btn-primary"
+              style={{
+                width: '100%',
+                padding: '18px',
+                cursor: 'pointer',
+                background: 'var(--color-primary)',
+                color: 'black',
+                fontSize: '15px',
+                fontWeight: 'bold',
+                boxShadow: '0 8px 24px var(--color-mint-glow)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                height: '52px',
+                borderRadius: '14px'
+              }}
+              disabled={
+                !!amountError || 
+                !fromAmount || 
+                parseFloat(fromAmount) <= 0 || 
+                status === 'FETCHING_QUOTE' ||
+                priceLoading ||
+                !!quoteError
+              }
+            >
+              {priceLoading || status === 'FETCHING_QUOTE' ? (
+                <>
+                  <RefreshCw size={16} className="spin-animation" />
+                  <span>Cotando Rota Li.Fi...</span>
+                </>
+              ) : (
+                <>
+                  <span>Revisar Operação de Ponte</span>
+                  <ChevronRight size={16} />
+                </>
+              )}
+            </button>
+          </div>
+        </>
+      ) : (
+        /* STEP 2: REVIEW OPERATION */
+        <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s' }}>
+          {/* BACK BUTTON */}
+          <button
+            type="button"
+            onClick={() => setStep(1)}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--color-text-gray)',
+              fontSize: '13px',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: 0,
+              width: 'fit-content'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '4px', color: '#ff4d5a' }}>
-              <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-              <span>Falha ao consultar Bridge Li.Fi</span>
-            </div>
-            <div>
-              {quoteError}
+            <span>← Voltar para Ajustes</span>
+          </button>
+
+          {/* Shield check header */}
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '4px' }}>
+            <div style={{
+              background: 'rgba(230, 255, 45, 0.05)',
+              border: '1px solid rgba(230, 255, 45, 0.15)',
+              borderRadius: '50%',
+              width: '56px',
+              height: '56px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--color-mint)',
+              boxShadow: '0 0 20px rgba(230, 255, 45, 0.15)'
+            }}>
+              <ShieldCheck size={28} />
             </div>
           </div>
-        )}
 
-        {/* QUOTE DETAILS */}
-        {quoteResponse && !quoteError && (
+          <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0, textAlign: 'center' }}>Revisar Operação de Ponte</h3>
+
+          {/* RECEIPT PREVIEW */}
           <div 
             style={{ 
-              background: 'var(--bg-dark-card)', 
+              background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%)', 
               borderRadius: '24px', 
-              padding: '16px', 
-              fontSize: '11px', 
-              color: 'var(--color-text-gray)', 
-              marginBottom: '20px', 
-              border: '1px solid var(--border-fine)',
+              padding: '20px 24px', 
+              border: '1px solid rgba(255, 255, 255, 0.06)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '10px'
+              gap: '14px',
+              boxShadow: '0 12px 30px rgba(0,0,0,0.4)',
+              textAlign: 'left'
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Provedor de Liquidez:</span>
-              <span style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, color: 'white', textTransform: 'capitalize' }}>
-                {quoteResponse.tool} via Li.Fi
-              </span>
+            <div style={{ borderBottom: '1px dashed rgba(255, 255, 255, 0.08)', paddingBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', fontWeight: 800 }}>ORIGEM (DE)</span>
+                <span style={{ fontSize: '18px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-mono)' }}>
+                  {parseFloat(fromAmount).toFixed(2)} <span style={{ color: 'var(--color-mint)', fontSize: '14px' }}>USDT</span>
+                </span>
+                <span style={{ fontSize: '10px', color: 'var(--color-text-gray)', display: 'block', marginTop: '2px' }}>
+                  {isBase ? 'Base L2 Network' : 'Ethereum L1 Network'}
+                </span>
+              </div>
+              <ArrowRight size={18} style={{ color: 'var(--color-text-muted)' }} />
+              <div style={{ textAlign: 'right' }}>
+                <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', display: 'block', fontWeight: 800 }}>DESTINO (PARA)</span>
+                <span style={{ fontSize: '18px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-mono)' }}>
+                  {parseFloat(toAmount).toFixed(2)} <span style={{ color: 'var(--color-mint)', fontSize: '14px' }}>USDT</span>
+                </span>
+                <span style={{ fontSize: '10px', color: 'var(--color-text-gray)', display: 'block', marginTop: '2px' }}>
+                  Solana Network
+                </span>
+              </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Taxa de Câmbio Bridge:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'white' }}>
-                1 USDT {isBase ? 'Base' : 'Ethereum'} ≈ {(Number(quoteResponse.estimate.toAmount) / Number(quoteResponse.action.fromAmount)).toFixed(5)} USDT Solana
-              </span>
-            </div>
-            
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Taxa de Rede (Est. Gas):</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--color-mint)' }}>
-                ${quoteResponse.estimate.gasCosts?.[0]?.amountUsd ? parseFloat(quoteResponse.estimate.gasCosts[0].amountUsd).toFixed(2) : '0.05'} {isBase ? 'L2 Gas' : 'Mainnet Gas'}
-              </span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '12.5px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Provedor Bridge:</span>
+                <span style={{ color: 'white', fontWeight: 700, textTransform: 'capitalize' }}>
+                  {quoteResponse?.tool || 'Li.Fi Smart Route'}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Taxa de Câmbio:</span>
+                <span style={{ color: 'white', fontFamily: 'var(--font-mono)' }}>
+                  1 USDT {isBase ? 'Base' : 'Ethereum'} ≈ {quoteResponse ? (Number(quoteResponse.estimate.toAmount) / Number(quoteResponse.action.fromAmount)).toFixed(5) : '1.00'} USDT Solana
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Taxa de Gás Blockchain:</span>
+                <span style={{ color: 'var(--color-mint)', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                  ${quoteResponse?.estimate.gasCosts?.[0]?.amountUsd ? parseFloat(quoteResponse.estimate.gasCosts[0].amountUsd).toFixed(2) : '0.05'} {isBase ? 'L2 Gas' : 'L1 Gas'}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--color-text-muted)' }}>Tempo de Roteamento:</span>
+                <span style={{ color: 'white', fontWeight: 700 }}>
+                  ~60 segundos (Fast-path 🚀)
+                </span>
+              </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Tempo de Liquidação:</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'white' }}>
-                ~60 segundos (Fast-path 🚀)
+            {/* CAUTION BOX */}
+            <div style={{
+              background: 'rgba(255, 51, 68, 0.04)',
+              border: '1px solid rgba(255, 51, 68, 0.18)',
+              borderRadius: '16px',
+              padding: '12px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              marginTop: '6px'
+            }}>
+              <AlertTriangle size={16} style={{ color: 'var(--color-red)', flexShrink: 0 }} />
+              <span style={{ fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.85)', fontWeight: 600 }}>
+                Atenção: A transação cross-chain exige validação de pontes. Uma vez iniciada, a operação é irretratável.
               </span>
             </div>
           </div>
-        )}
 
-        {/* Action Trigger Button */}
-        <button
-          type="button"
-          onClick={handleConfirmAction}
-          onMouseEnter={() => setIsHoveredAction(true)}
-          onMouseLeave={() => setIsHoveredAction(false)}
-          className="kast-btn-primary"
-          style={{ 
-            width: '100%', 
-            padding: '16px', 
-            cursor: 'pointer',
-            background: isHoveredAction 
-              ? (status === 'NEEDS_APPROVAL' ? '#00e5a3' : 'var(--color-primary-hover)')
-              : (status === 'NEEDS_APPROVAL' ? '#26A17B' : 'var(--color-primary)'),
-            color: status === 'NEEDS_APPROVAL' ? 'white' : 'black',
-            boxShadow: status === 'NEEDS_APPROVAL' ? 'none' : '0 8px 24px var(--color-mint-glow)'
-          }}
-          disabled={
-            !!amountError || 
-            !fromAmount || 
-            parseFloat(fromAmount) <= 0 || 
-            status === 'FETCHING_QUOTE' ||
-            priceLoading
-          }
-        >
-          {status === 'FETCHING_QUOTE' || priceLoading ? (
-            <>
-              <RefreshCw size={16} className="spin-animation" />
-              <span>Cotando Melhor Rota Li.Fi...</span>
-            </>
-          ) : status === 'NEEDS_APPROVAL' ? (
-            <>
-              <ShieldCheck size={16} />
-              <span>Aprovar USDT (Permissão)</span>
-              <ChevronRight size={16} />
-            </>
-          ) : (
-            <>
-              <RefreshCw size={16} />
-              <span>Iniciar Ponte Cross-Chain</span>
-              <ChevronRight size={16} />
-            </>
-          )}
-        </button>
-      </div>
+          {/* Action Trigger Button */}
+          <button
+            type="button"
+            onClick={handleConfirmAction}
+            onMouseEnter={() => setIsHoveredAction(true)}
+            onMouseLeave={() => setIsHoveredAction(false)}
+            className="kast-btn-primary"
+            style={{ 
+              width: '100%', 
+              padding: '18px', 
+              cursor: 'pointer',
+              background: isHoveredAction ? 'var(--color-primary-hover)' : 'var(--color-primary)',
+              color: 'black',
+              boxShadow: '0 8px 24px rgba(230, 255, 45, 0.15)',
+              fontSize: '15px',
+              fontWeight: 'bold',
+              height: '52px',
+              borderRadius: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px'
+            }}
+          >
+            {status === 'NEEDS_APPROVAL' ? (
+              <>
+                <ShieldCheck size={16} />
+                <span>Aprovar USDT e Iniciar</span>
+              </>
+            ) : (
+              <>
+                <RefreshCw size={16} />
+                <span>Confirmar e Iniciar Ponte</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </>
   );
 
