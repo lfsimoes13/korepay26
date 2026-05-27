@@ -225,13 +225,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
                <span>Swap</span>
              </button>
              */}
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'settings' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('settings')}
-            >
-              <SettingsIcon size={18} />
-              <span>Ajustes</span>
-            </button>
+             {/* Ocultei a aba de Ajustes conforme solicitação do usuário, já que não há ações operacionais diretas necessárias para o cliente final */}
+             {/*
+             <button 
+               className={`sidebar-nav-item ${currentTab === 'settings' ? 'active' : ''}`} 
+               onClick={() => setCurrentTab('settings')}
+             >
+               <SettingsIcon size={18} />
+               <span>Ajustes</span>
+             </button>
+             */}
           </nav>
 
           {/* Footer Actions */}
@@ -1028,6 +1031,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     Visualizar Minhas Contas
                   </button>
 
+                  {/* Ocultei o redirecionamento de Ajustes no drawer do perfil a pedido do usuário */}
+                  {/*
                   <button 
                     className="kast-action-btn"
                     onClick={() => {
@@ -1054,6 +1059,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <SettingsIcon size={16} style={{ color: 'var(--color-mint)' }} />
                     Ir para Ajustes & Redes
                   </button>
+                  */}
 
                   <div style={{ height: '1px', background: 'var(--border-fine)', margin: '8px 0' }} />
 
