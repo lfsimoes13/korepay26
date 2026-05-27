@@ -203,13 +203,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <ArrowUpRight size={18} />
               <span>Pay</span>
             </button>
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'swap' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('swap')}
-            >
-              <RefreshCw size={18} className={balanceLoading && currentTab === 'swap' ? "spin-animation" : ""} />
-              <span>Swap</span>
-            </button>
+             {/* Ocultei a funcionalidade de Swap conforme solicitação estratégica (gás é 100% patrocinado e opera apenas USDT) */}
+             {/*
+             <button 
+               className={`sidebar-nav-item ${currentTab === 'swap' ? 'active' : ''}`} 
+               onClick={() => setCurrentTab('swap')}
+             >
+               <RefreshCw size={18} className={balanceLoading && currentTab === 'swap' ? "spin-animation" : ""} />
+               <span>Swap</span>
+             </button>
+             */}
             <button 
               className={`sidebar-nav-item ${currentTab === 'settings' ? 'active' : ''}`} 
               onClick={() => setCurrentTab('settings')}
@@ -776,11 +779,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {currentTab === 'pay' && <div className="kast-nav-dot" />}
           </button>
 
+          {/* Ocultei a funcionalidade de Swap conforme solicitação estratégica (gás é 100% patrocinado e opera apenas USDT) */}
+          {/*
           <button className={`kast-nav-item ${currentTab === 'swap' ? 'active' : ''}`} onClick={() => setCurrentTab('swap')}>
             <RefreshCw size={20} className={balanceLoading ? "spin-animation" : ""} />
             <span className="kast-nav-text">Swap</span>
             {currentTab === 'swap' && <div className="kast-nav-dot" />}
           </button>
+          */}
 
           <button className={`kast-nav-item ${currentTab === 'settings' ? 'active' : ''}`} onClick={() => setCurrentTab('settings')}>
             <SettingsIcon size={20} />
