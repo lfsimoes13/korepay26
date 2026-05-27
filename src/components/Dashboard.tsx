@@ -14,7 +14,8 @@ import {
   Eye,
   X,
   Lock,
-  User
+  User,
+  ArrowLeftRight
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
@@ -23,6 +24,7 @@ import { SwapPanel } from './SwapPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { SendModal } from './SendModal';
 import { ReceiveModal } from './ReceiveModal';
+import { BridgePanel } from './BridgePanel';
 import { TronIcon, SolanaIcon, BaseIcon, UsdtIcon, EthereumIcon } from './NetworkIcons';
 
 interface DashboardProps {
@@ -72,7 +74,7 @@ interface DashboardProps {
   onTransfer?: (recipient: string, amount: number, token: 'USDT' | 'TRX' | 'SOL' | 'ETH', chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM') => Promise<{ success: boolean; error?: string; txHash?: string }>;
 }
 
-type TabType = 'home' | 'accounts' | 'pay' | 'swap' | 'settings';
+type TabType = 'home' | 'accounts' | 'pay' | 'bridge' | 'swap' | 'settings';
 
 export const Dashboard: React.FC<DashboardProps> = ({
   userWallet,
@@ -202,6 +204,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
             >
               <ArrowUpRight size={18} />
               <span>Pay</span>
+            </button>
+            <button 
+              className={`sidebar-nav-item ${currentTab === 'bridge' ? 'active' : ''}`} 
+              onClick={() => setCurrentTab('bridge')}
+            >
+              <ArrowLeftRight size={18} />
+              <span>Ponte (Bridge)</span>
             </button>
              {/* Ocultei a funcionalidade de Swap conforme solicitação estratégica (gás é 100% patrocinado e opera apenas USDT) */}
              {/*
@@ -722,6 +731,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
+          {/* TAB 6: BRIDGE (Bridge Panel Inline) */}
+          {currentTab === 'bridge' && (
+            <div className="fade-in">
+              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px' }}>Ponte entre Redes (Bridge)</h2>
+              <BridgePanel 
+                isOpen={true}
+                onClose={() => setCurrentTab('home')}
+                userWallet={userWallet}
+                logAction={logAction}
+                inline={true}
+                baseRpc={baseRpc}
+                baseUsdtContract={baseUsdtContract}
+              />
+            </div>
+          )}
+
           {/* TAB 5: SETTINGS */}
           {currentTab === 'settings' && (
             <div className="fade-in">
@@ -777,6 +802,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <ArrowUpRight size={20} />
             <span className="kast-nav-text">Pay</span>
             {currentTab === 'pay' && <div className="kast-nav-dot" />}
+          </button>
+          
+          <button className={`kast-nav-item ${currentTab === 'bridge' ? 'active' : ''}`} onClick={() => setCurrentTab('bridge')}>
+            <ArrowLeftRight size={20} />
+            <span className="kast-nav-text">Ponte</span>
+            {currentTab === 'bridge' && <div className="kast-nav-dot" />}
           </button>
 
           {/* Ocultei a funcionalidade de Swap conforme solicitação estratégica (gás é 100% patrocinado e opera apenas USDT) */}
