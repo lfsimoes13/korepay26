@@ -554,9 +554,8 @@ export const SendModal: React.FC<SendModalProps> = ({
               </div>
 
               {/* INPUT DE QUANTIA ULTRA GIGANTE */}
-              <div style={{ textAlign: 'center', margin: '30px 0 15px 0' }}>
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px' }}>
-                  <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--color-text-muted)' }}>$</span>
+              <div style={{ textAlign: 'center', margin: '50px 0 35px 0' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px' }}>
                   <input
                     type="number"
                     step="any"
@@ -568,20 +567,23 @@ export const SendModal: React.FC<SendModalProps> = ({
                       border: 'none',
                       outline: 'none',
                       textAlign: 'center',
-                      fontSize: '56px',
+                      fontSize: '72px',
                       fontWeight: 900,
                       color: 'white',
                       fontFamily: 'var(--font-display)',
-                      width: '260px',
-                      caretColor: 'var(--color-mint)'
+                      width: '220px',
+                      caretColor: 'var(--color-mint)',
+                      padding: 0
                     }}
                   />
-                  <span style={{ fontSize: '24px', fontWeight: 900, color: 'var(--color-mint)' }}>{token}</span>
+                  <span style={{ fontSize: '28px', fontWeight: 900, color: 'var(--color-mint)' }}>{token}</span>
                 </div>
 
-                <div style={{ fontSize: '15px', color: 'var(--color-text-gray)', marginTop: '8px', fontWeight: 600 }}>
-                  ≈ $ {getFiatEquivalent()} USD
-                </div>
+                {token !== 'USDT' && (
+                  <div style={{ fontSize: '15px', color: 'var(--color-text-gray)', marginTop: '8px', fontWeight: 600 }}>
+                    ≈ $ {getFiatEquivalent()} USD
+                  </div>
+                )}
 
                 <div style={{ marginTop: '14px' }}>
                   <span 
