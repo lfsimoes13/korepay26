@@ -1303,41 +1303,47 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                   left: 0, 
                   right: 0, 
                   bottom: 0, 
-                  background: 'linear-gradient(to top, rgba(3,4,3,1) 0%, rgba(3,4,3,0.94) 30%, rgba(3,4,3,0.7) 65%, rgba(3,4,3,0.4) 100%)', 
+                  background: 'linear-gradient(to top, rgba(3,4,3,1) 0%, rgba(3,4,3,0.96) 30%, rgba(3,4,3,0.85) 65%, rgba(3,4,3,0.6) 100%)', 
                   display: 'flex', 
                   flexDirection: 'column', 
-                  justifyContent: 'space-between', 
-                  padding: '60px 24px', 
+                  justifyContent: 'center', 
+                  alignItems: 'center',
+                  padding: '24px', 
                   zIndex: 10 
                 }}
               >
-                {/* Spacing or clean upper logo/dynamicisland margin */}
-                <div style={{ height: '40px' }} />
-
-                {/* Animated Wallet container in the center */}
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '20px', margin: '40px 0' }}>
+                {/* Unified Centered Card Wrapper */}
+                <div 
+                  style={{ 
+                    width: '100%', 
+                    display: 'flex', 
+                    flexDirection: 'column', 
+                    alignItems: 'center', 
+                    gap: '24px',
+                    maxWidth: '320px'
+                  }}
+                >
+                  {/* Animated Wallet container */}
                   <div 
                     style={{ 
                       width: '80px', 
                       height: '80px', 
                       borderRadius: '50%', 
                       background: 'rgba(0, 229, 163, 0.04)', 
-                      border: '1.5px solid rgba(0, 229, 163, 0.15)', 
+                      border: '1.5px solid rgba(0, 229, 163, 0.2)', 
                       display: 'flex', 
                       alignItems: 'center', 
                       justifyContent: 'center', 
                       color: 'var(--color-primary)',
-                      boxShadow: '0 0 35px rgba(0, 229, 163, 0.08)',
-                      animation: 'float-wallet 3.5s infinite ease-in-out'
+                      boxShadow: '0 0 35px rgba(0, 229, 163, 0.1)',
+                      animation: 'float-wallet 3.5s infinite ease-in-out',
+                      marginBottom: '10px'
                     }}
                   >
                     <Wallet size={34} strokeWidth={1.8} />
                   </div>
-                </div>
 
-                {/* Bottom interactive section */}
-                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '10px' }}>
-                  
+                  {/* Interactive Button */}
                   <button 
                     className="kast-action-btn pulse-login-btn" 
                     onClick={login}
@@ -1365,40 +1371,42 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                     <span>Login Seguro com Privy</span>
                   </button>
 
-                  <button 
-                    onClick={() => setIsSettingsOpen(true)}
-                    style={{ 
-                      width: '100%', 
-                      height: '42px', 
-                      background: 'transparent', 
-                      color: 'rgba(255,255,255,0.4)', 
-                      borderRadius: '14px', 
-                      fontWeight: 600, 
-                      fontSize: '12px', 
-                      border: 'none', 
-                      cursor: 'pointer', 
-                      transition: 'all 0.2s',
-                      fontFamily: 'var(--font-mono)',
-                      letterSpacing: '0.5px'
-                    }}
-                  >
-                    Configurações de Conexão
-                  </button>
+                  {/* Settings and Info Links */}
+                  <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px', alignItems: 'center' }}>
+                    <button 
+                      onClick={() => setIsSettingsOpen(true)}
+                      style={{ 
+                        background: 'transparent', 
+                        color: 'rgba(255,255,255,0.45)', 
+                        borderRadius: '14px', 
+                        fontWeight: 600, 
+                        fontSize: '12px', 
+                        border: 'none', 
+                        cursor: 'pointer', 
+                        transition: 'all 0.2s',
+                        fontFamily: 'var(--font-mono)',
+                        letterSpacing: '0.5px'
+                      }}
+                    >
+                      Configurações de Conexão
+                    </button>
 
-                  <div 
-                    style={{ 
-                      fontSize: '10px', 
-                      color: 'rgba(255,255,255,0.3)', 
-                      textAlign: 'center', 
-                      background: 'rgba(255, 255, 255, 0.01)', 
-                      border: '1px solid rgba(255,255,255,0.03)',
-                      borderRadius: '10px', 
-                      padding: '8px 10px',
-                      marginTop: '4px',
-                      fontFamily: 'var(--font-mono)'
-                    }}
-                  >
-                    🔗 {rpcUrl.includes('trongrid') ? '🟢 TRON' : '🧪 Nile'} | {solanaRpc.includes('mainnet') ? '🟢 SOL' : '🧪 SOL dev'} | {baseRpc.includes('mainnet') ? '🟢 BASE' : '🧪 BASE sep'}
+                    <div 
+                      style={{ 
+                        fontSize: '10px', 
+                        color: 'rgba(255,255,255,0.3)', 
+                        textAlign: 'center', 
+                        background: 'rgba(255, 255, 255, 0.01)', 
+                        border: '1px solid rgba(255,255,255,0.03)',
+                        borderRadius: '10px', 
+                        padding: '8px 12px',
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        fontFamily: 'var(--font-mono)'
+                      }}
+                    >
+                      🔗 {rpcUrl.includes('trongrid') ? '🟢 TRON' : '🧪 Nile'} | {solanaRpc.includes('mainnet') ? '🟢 SOL' : '🧪 SOL dev'} | {baseRpc.includes('mainnet') ? '🟢 BASE' : '🧪 BASE sep'}
+                    </div>
                   </div>
                 </div>
               </div>
