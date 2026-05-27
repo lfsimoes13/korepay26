@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Send, AlertTriangle, ShieldCheck, CheckCircle, Info, ChevronRight } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { isValidTronAddress, isValidSolanaAddress, isValidBaseAddress } from '../utils/tronSim';
 import type { MockWallet } from '../utils/tronSim';
-import { TronIcon, SolanaIcon, BaseIcon, UsdtIcon, EthereumIcon } from './NetworkIcons';
+import { TronIcon, SolanaIcon, BaseIcon, EthereumIcon } from './NetworkIcons';
 
 interface SendModalProps {
   isOpen: boolean;
@@ -44,15 +44,36 @@ export const SendModal: React.FC<SendModalProps> = ({
   const [txHashResult, setTxHashResult] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [step, setStep] = useState(1);
+  const [showNetworkSelector, setShowNetworkSelector] = useState(false);
 
-  // Auto-switch token when active chain changes to avoid out-of-bounds selection
-  useEffect(() => {
-    setToken('USDT');
+  const handleChainAndTokenChange = (newChain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM', newToken: 'USDT' | 'TRX' | 'SOL' | 'ETH') => {
+    setChain(newChain);
+    setToken(newToken);
     setRecipient('');
-    setAmount('');
     setRecipientError('');
-    setAmountError('');
-  }, [chain]);
+    
+    // Validate amount with new chain/token balance
+    const currentBal = 
+      newChain === 'TRON' ? (newToken === 'USDT' ? userWallet.usdtBalance : userWallet.trxBalance) :
+      newChain === 'SOLANA' ? (newToken === 'USDT' ? (userWallet.usdtSolBalance || 0) : userWallet.solBalance) :
+      newChain === 'BASE' ? (newToken === 'USDT' ? (userWallet.usdtBaseBalance || 0) : userWallet.ethBalance) :
+      (newToken === 'USDT' ? (userWallet.usdtEthBalance || 0) : (userWallet.ethMainnetBalance || 0));
+
+    const num = parseFloat(amount);
+    if (amount && !isNaN(num) && num > 0) {
+      const requiredAmount = newToken === 'USDT' ? num + 0.50 : num;
+      if (requiredAmount > currentBal) {
+        setAmountError(newToken === 'USDT'
+          ? `Saldo insuficiente. Envio + Taxa requer ${requiredAmount.toFixed(2)} USDT (Saldo: ${currentBal.toFixed(2)} USDT).`
+          : `Saldo insuficiente. Você tem ${currentBal} ${newToken}.`
+        );
+      } else {
+        setAmountError('');
+      }
+    } else {
+      setAmountError('');
+    }
+  };
 
   if (!isOpen && !inline) return null;
 
@@ -256,6 +277,7 @@ export const SendModal: React.FC<SendModalProps> = ({
     setTxHashResult('');
     setErrorMessage('');
     setStep(1);
+    setShowNetworkSelector(false);
   };
 
   const handleModalClose = () => {
@@ -500,24 +522,28 @@ export const SendModal: React.FC<SendModalProps> = ({
           85% { opacity: 1; }
           100% { left: 100%; opacity: 0.15; }
         }
+        @keyframes fade-in {
+          from { opacity: 0; transform: scale(0.96) translateY(10px); }
+          to { opacity: 1; transform: scale(1) translateY(0); }
+        }
       `}</style>
 
       {/* 3-STEP ANIMATED FLOW FORM */}
-      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ minHeight: '520px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '24px' }}>
+      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ minHeight: '520px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '24px', position: 'relative' }}>
         
         {step === 1 && (
-          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
+          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
             <div>
               {/* Premium Title */}
-              <div style={{ textAlign: 'center', marginBottom: '20px' }}>
-                <h3 style={{ fontSize: '20px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: '0 0 6px 0' }}>Qual o valor do envio?</h3>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', background: 'rgba(255,255,255,0.03)', padding: '4px 10px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.04)' }}>
-                  Enviando {token} via rede {chain}
+              <div style={{ textAlign: 'center', marginBottom: '10px' }}>
+                <h3 style={{ fontSize: '20px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: '0 0 4px 0' }}>Qual o valor do envio?</h3>
+                <span style={{ fontSize: '11.5px', color: 'var(--color-text-muted)' }}>
+                  Enviando de sua carteira digital segura
                 </span>
               </div>
 
               {/* INPUT DE QUANTIA ULTRA GIGANTE */}
-              <div style={{ textAlign: 'center', margin: '40px 0 20px 0' }}>
+              <div style={{ textAlign: 'center', margin: '30px 0 15px 0' }}>
                 <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px' }}>
                   <span style={{ fontSize: '28px', fontWeight: 800, color: 'var(--color-text-muted)' }}>$</span>
                   <input
@@ -542,7 +568,7 @@ export const SendModal: React.FC<SendModalProps> = ({
                   <span style={{ fontSize: '24px', fontWeight: 900, color: 'var(--color-mint)' }}>{token}</span>
                 </div>
 
-                <div style={{ marginTop: '20px' }}>
+                <div style={{ marginTop: '14px' }}>
                   <span 
                     style={{ 
                       fontSize: '11.5px', 
@@ -568,29 +594,210 @@ export const SendModal: React.FC<SendModalProps> = ({
                 </div>
 
                 {amountError && (
-                  <span style={{ fontSize: '11.5px', color: 'var(--color-red)', marginTop: '18px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}>
+                  <span style={{ fontSize: '11.5px', color: 'var(--color-red)', marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}>
                     <AlertTriangle size={14} /> {amountError}
                   </span>
                 )}
               </div>
 
-              {/* Balance Badge Card */}
-              <div style={{
-                background: 'rgba(255, 255, 255, 0.02)',
-                border: '1px solid rgba(255, 255, 255, 0.05)',
-                borderRadius: '16px',
-                padding: '14px 18px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginTop: '40px'
-              }}>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-muted)', fontWeight: 600 }}>Saldo Disponível:</span>
-                <span style={{ fontSize: '13.5px', fontWeight: 'bold', color: 'white', fontFamily: 'var(--font-mono)' }}>
-                  {currentBalance.toFixed(chain === 'BASE' && token === 'ETH' ? 4 : 2)} {token}
-                </span>
+              {/* BEAUTIFUL TRIGGER CARD FOR NETWORK AND COIN SELECTION */}
+              <div 
+                onClick={() => setShowNetworkSelector(true)}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.02)',
+                  border: '1px solid rgba(255, 255, 255, 0.06)',
+                  borderRadius: '24px',
+                  padding: '16px 20px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  marginTop: '24px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <div style={{
+                    width: '42px',
+                    height: '42px',
+                    borderRadius: '50%',
+                    background: 'rgba(255, 255, 255, 0.04)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}>
+                    {chain === 'SOLANA' ? <SolanaIcon size={18} /> : chain === 'TRON' ? <TronIcon size={18} /> : chain === 'BASE' ? <BaseIcon size={18} /> : <EthereumIcon size={18} />}
+                  </div>
+                  <div style={{ textAlign: 'left' }}>
+                    <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '2px' }}>Rede de Envio</span>
+                    <span style={{ fontSize: '14px', fontWeight: 800, color: 'white' }}>{chain === 'BASE' ? 'Base L2' : chain === 'ETHEREUM' ? 'Ethereum L1' : chain}</span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ textAlign: 'right' }}>
+                    <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '2px' }}>Ativo & Saldo</span>
+                    <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'var(--color-mint)', fontFamily: 'var(--font-mono)' }}>
+                      {currentBalance.toFixed(chain === 'BASE' && token === 'ETH' ? 4 : 2)} <span style={{ fontSize: '11px', color: 'white', fontFamily: 'var(--font-sans)', fontWeight: 800 }}>{token}</span>
+                    </span>
+                  </div>
+                  <ChevronRight size={16} style={{ color: 'rgba(255,255,255,0.4)', transform: 'rotate(90deg)' }} />
+                </div>
               </div>
             </div>
+
+            {/* PREMIUM NATIVE SELECTOR OVERLAY MODAL */}
+            {showNetworkSelector && (
+              <div style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                background: 'rgba(7, 7, 10, 0.97)',
+                backdropFilter: 'blur(20px)',
+                zIndex: 100,
+                padding: '24px',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                borderRadius: '28px',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                animation: 'fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+              }}>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                    <h4 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0 }}>Selecione a Origem</h4>
+                    <button 
+                      type="button" 
+                      onClick={() => setShowNetworkSelector(false)}
+                      style={{ background: 'rgba(255,255,255,0.06)', border: 'none', color: 'white', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <p style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', marginBottom: '20px', lineHeight: '1.4' }}>
+                    Selecione a rede blockchain e o token correspondente para pagar pelo envio.
+                  </p>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
+                    {[
+                      { 
+                        id: 'SOLANA' as const, 
+                        name: 'Solana', 
+                        icon: <SolanaIcon size={20} />, 
+                        color: 'rgba(230, 255, 45, 0.10)', 
+                        borderColor: 'rgba(230, 255, 45, 0.3)',
+                        tokens: [
+                          { name: 'USDT', balance: userWallet.usdtSolBalance || 0 },
+                          { name: 'SOL', balance: userWallet.solBalance }
+                        ]
+                      },
+                      { 
+                        id: 'TRON' as const, 
+                        name: 'TRON', 
+                        icon: <TronIcon size={20} />, 
+                        color: 'rgba(255, 51, 68, 0.10)', 
+                        borderColor: 'rgba(255, 51, 68, 0.3)',
+                        tokens: [
+                          { name: 'USDT', balance: userWallet.usdtBalance },
+                          { name: 'TRX', balance: userWallet.trxBalance }
+                        ]
+                      },
+                      { 
+                        id: 'BASE' as const, 
+                        name: 'Base L2', 
+                        icon: <BaseIcon size={20} />, 
+                        color: 'rgba(0, 82, 255, 0.10)', 
+                        borderColor: 'rgba(0, 82, 255, 0.3)',
+                        tokens: [
+                          { name: 'USDT', balance: userWallet.usdtBaseBalance || 0 },
+                          { name: 'ETH', balance: userWallet.ethBalance }
+                        ]
+                      },
+                      { 
+                        id: 'ETHEREUM' as const, 
+                        name: 'Ethereum L1', 
+                        icon: <EthereumIcon size={20} />, 
+                        color: 'rgba(98, 126, 234, 0.10)', 
+                        borderColor: 'rgba(98, 126, 234, 0.3)',
+                        tokens: [
+                          { name: 'USDT', balance: userWallet.usdtEthBalance || 0 },
+                          { name: 'ETH', balance: userWallet.ethMainnetBalance || 0 }
+                        ]
+                      }
+                    ].map((item) => {
+                      const isSelectedChain = chain === item.id;
+                      
+                      return (
+                        <div
+                          key={item.id}
+                          style={{
+                            borderRadius: '20px',
+                            background: isSelectedChain ? item.color : 'rgba(255, 255, 255, 0.01)',
+                            border: isSelectedChain ? `1px solid ${item.borderColor}` : '1px solid rgba(255, 255, 255, 0.04)',
+                            padding: '12px',
+                            transition: 'all 0.2s ease',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                            {item.icon}
+                            <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'white' }}>{item.name}</span>
+                          </div>
+
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            {item.tokens.map((tok) => {
+                              const isSelectedToken = isSelectedChain && token === tok.name;
+                              return (
+                                <button
+                                  type="button"
+                                  key={tok.name}
+                                  onClick={() => {
+                                    handleChainAndTokenChange(item.id, tok.name as any);
+                                    setShowNetworkSelector(false);
+                                  }}
+                                  style={{
+                                    background: isSelectedToken ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.03)',
+                                    border: 'none',
+                                    borderRadius: '10px',
+                                    padding: '6px 10px',
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    color: isSelectedToken ? '#06060c' : '#ccc',
+                                    fontWeight: 800,
+                                    fontSize: '11px',
+                                    cursor: 'pointer',
+                                    width: '100%',
+                                    textAlign: 'left'
+                                  }}
+                                >
+                                  <span>{tok.name}</span>
+                                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px' }}>
+                                    {tok.balance.toFixed(tok.name === 'ETH' ? 4 : 2)}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="kast-btn-secondary"
+                  style={{ width: '100%' }}
+                  onClick={() => setShowNetworkSelector(false)}
+                >
+                  Voltar
+                </button>
+              </div>
+            )}
 
             {/* CONTINUAR BOTÃO */}
             <button
@@ -600,7 +807,7 @@ export const SendModal: React.FC<SendModalProps> = ({
               disabled={!amount || parseFloat(amount) <= 0 || !!amountError}
               onClick={() => setStep(2)}
             >
-              <span>Selecionar Rede & Moeda</span>
+              <span>Inserir Destinatário</span>
               <ChevronRight size={18} />
             </button>
           </div>
@@ -629,170 +836,6 @@ export const SendModal: React.FC<SendModalProps> = ({
                 }}
               >
                 <span>← Voltar para Quantia</span>
-              </button>
-
-              <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: '0 0 16px 0', textAlign: 'center' }}>Origem dos Fundos</h3>
-
-              {/* 1. SELECIONAR REDE */}
-              <div style={{ marginBottom: '20px' }}>
-                <label className="kast-label" style={{ marginBottom: '10px', display: 'block', fontSize: '13.5px', fontWeight: 800 }}>Selecione a Rede de Envio</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                  {[
-                    { id: 'SOLANA' as const, name: 'Solana', icon: <SolanaIcon size={18} />, color: 'rgba(230, 255, 45, 0.15)', borderColor: 'rgba(230, 255, 45, 0.4)' },
-                    { id: 'TRON' as const, name: 'TRON', icon: <TronIcon size={18} />, color: 'rgba(255, 51, 68, 0.15)', borderColor: 'rgba(255, 51, 68, 0.4)' },
-                    { id: 'BASE' as const, name: 'Base L2', icon: <BaseIcon size={18} />, color: 'rgba(0, 82, 255, 0.15)', borderColor: 'rgba(0, 82, 255, 0.4)' },
-                    { id: 'ETHEREUM' as const, name: 'Ethereum', icon: <EthereumIcon size={18} />, color: 'rgba(98, 126, 234, 0.15)', borderColor: 'rgba(98, 126, 234, 0.4)' }
-                  ].map((item) => {
-                    const isSelected = chain === item.id;
-                    return (
-                      <button
-                        type="button"
-                        key={item.id}
-                        onClick={() => setChain(item.id)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '10px',
-                          padding: '14px 12px',
-                          borderRadius: '16px',
-                          background: isSelected ? item.color : 'rgba(255, 255, 255, 0.02)',
-                          border: isSelected ? `1px solid ${item.borderColor}` : '1px solid rgba(255, 255, 255, 0.05)',
-                          cursor: 'pointer',
-                          transition: 'all 0.25s ease',
-                          color: isSelected ? 'white' : '#aaa',
-                          boxShadow: isSelected ? `0 0 15px ${item.borderColor}` : 'none'
-                        }}
-                      >
-                        {item.icon}
-                        <span style={{ fontSize: '13px', fontWeight: 800 }}>{item.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 2. SELECIONAR ATIVO */}
-              <div style={{ marginBottom: '20px' }}>
-                <label className="kast-label" style={{ marginBottom: '10px', display: 'block', fontSize: '13.5px', fontWeight: 800 }}>Selecione a Moeda</label>
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  {(chain === 'SOLANA' ? ['USDT', 'SOL'] : chain === 'TRON' ? ['USDT', 'TRX'] : ['USDT', 'ETH']).map((t) => {
-                    const isSelected = token === t;
-                    return (
-                      <button
-                        type="button"
-                        key={t}
-                        onClick={() => setToken(t as any)}
-                        style={{
-                          flex: 1,
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '8px',
-                          padding: '12px',
-                          borderRadius: '14px',
-                          background: isSelected ? 'rgba(0, 229, 163, 0.12)' : 'rgba(255, 255, 255, 0.02)',
-                          border: isSelected ? '1px solid rgba(0, 229, 163, 0.35)' : '1px solid rgba(255, 255, 255, 0.05)',
-                          cursor: 'pointer',
-                          transition: 'all 0.2s ease',
-                          color: isSelected ? 'white' : '#aaa',
-                          fontWeight: 800,
-                          fontSize: '13px'
-                        }}
-                      >
-                        {t === 'USDT' ? <UsdtIcon size={16} /> : chain === 'SOLANA' ? <SolanaIcon size={16} /> : chain === 'TRON' ? <TronIcon size={16} /> : <EthereumIcon size={16} />}
-                        {t}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 3. VIRTUAL CREDIT CARD GRAPHIC */}
-              <div style={{
-                background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                borderRadius: '24px',
-                padding: '18px 22px',
-                position: 'relative',
-                boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                height: '135px',
-                overflow: 'hidden',
-                marginTop: '16px'
-              }}>
-                <div style={{
-                  position: 'absolute',
-                  top: '-40px',
-                  right: '-40px',
-                  width: '110px',
-                  height: '110px',
-                  borderRadius: '50%',
-                  background: chain === 'SOLANA' ? 'rgba(230, 255, 45, 0.15)' : chain === 'TRON' ? 'rgba(255, 51, 68, 0.15)' : chain === 'BASE' ? 'rgba(0, 82, 255, 0.15)' : 'rgba(98, 126, 234, 0.15)',
-                  filter: 'blur(30px)',
-                  zIndex: 0
-                }} />
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 1 }}>
-                  <div>
-                    <span style={{ fontSize: '8px', color: 'rgba(255,255,255,0.4)', display: 'block', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.12em' }}>CARTÃO VIRTUAL VELOCE</span>
-                    <h4 style={{ fontSize: '13.5px', fontWeight: 800, color: 'white', margin: '4px 0 0 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {chain === 'SOLANA' ? <SolanaIcon size={14} /> : chain === 'TRON' ? <TronIcon size={14} /> : chain === 'BASE' ? <BaseIcon size={14} /> : <EthereumIcon size={14} />}
-                      Carteira {chain}
-                    </h4>
-                  </div>
-                  <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', padding: '4px 10px', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <UsdtIcon size={12} />
-                    <span style={{ fontSize: '10.5px', fontWeight: 900, color: 'white' }}>{token}</span>
-                  </div>
-                </div>
-
-                <div style={{ zIndex: 1 }}>
-                  <span style={{ fontSize: '8px', color: 'rgba(255,255,255,0.3)', display: 'block', fontWeight: 700, marginBottom: '2px' }}>SALDO DISPONÍVEL</span>
-                  <div style={{ fontSize: '22px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-mono)' }}>
-                    {currentBalance.toFixed(chain === 'BASE' && token === 'ETH' ? 4 : 2)} <span style={{ fontSize: '14px', color: 'rgba(255,255,255,0.5)', fontFamily: 'var(--font-sans)', fontWeight: 700 }}>{token}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* CONTINUAR BOTÃO */}
-            <button
-              type="button"
-              className="kast-btn-primary"
-              style={{ width: '100%', padding: '18px', cursor: 'pointer', fontSize: '15px', fontWeight: 'bold' }}
-              onClick={() => setStep(3)}
-            >
-              <span>Inserir Destinatário</span>
-              <ChevronRight size={18} />
-            </button>
-          </div>
-        )}
-
-        {step === 3 && (
-          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
-            <div>
-              {/* BACK BUTTON */}
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--color-text-muted)',
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: 0,
-                  width: 'fit-content',
-                  marginBottom: '16px'
-                }}
-              >
-                <span>← Voltar para Rede</span>
               </button>
 
               <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: '0 0 16px 0', textAlign: 'center' }}>Quem vai receber?</h3>
@@ -946,7 +989,7 @@ export const SendModal: React.FC<SendModalProps> = ({
               className="kast-btn-primary"
               style={{ width: '100%', padding: '18px', cursor: 'pointer', fontSize: '15px', fontWeight: 'bold' }}
               disabled={!recipient || !!recipientError}
-              onClick={() => setStep(4)}
+              onClick={() => setStep(3)}
             >
               <span>Revisar Envio</span>
               <ChevronRight size={18} />
@@ -954,13 +997,13 @@ export const SendModal: React.FC<SendModalProps> = ({
           </div>
         )}
 
-        {step === 4 && (
+        {step === 3 && (
           <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
             <div>
               {/* BACK BUTTON */}
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={() => setStep(2)}
                 style={{
                   background: 'transparent',
                   border: 'none',
