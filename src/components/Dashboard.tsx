@@ -794,7 +794,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="kast-drawer-overlay" onClick={() => setShowReceiveDrawer(false)}>
             <div className="kast-drawer" onClick={(e) => e.stopPropagation()}>
               <div className="kast-drawer-header">
-                <h3 className="kast-drawer-title">Receber Cripto</h3>
+                <h3 className="kast-drawer-title">Seu Endereço</h3>
                 <button className="kast-drawer-close" onClick={() => setShowReceiveDrawer(false)}>
                   <X size={16} />
                 </button>
