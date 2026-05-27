@@ -90,7 +90,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
       
-      const jupiterUrl = `https://quote-api.jup.ag/v6/quote?${queryString.toString()}`;
+      const jupiterUrl = `https://api.jup.ag/swap/v1/quote?${queryString.toString()}`;
       
       const response = await getRequest(jupiterUrl);
       
@@ -116,7 +116,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         delete body.path;
       }
 
-      const response = await postRequest('https://quote-api.jup.ag/v6/swap', body);
+      const response = await postRequest('https://api.jup.ag/swap/v1/swap', body);
 
       let data: any = {};
       try {
