@@ -250,7 +250,7 @@ export const base64ToUint8Array = (base64: string): Uint8Array => {
   return bytes;
 };
 
-// Fetch official quote from Jupiter API
+// Fetch official quote from Jupiter API (Proxied through our secure backend to bypass CORS, geo-blocking, and ad-blockers)
 export const fetchJupiterQuote = async (
   inputMint: string,
   outputMint: string,
@@ -258,7 +258,7 @@ export const fetchJupiterQuote = async (
   slippageBps: number = 50 // 0.5% default slippage
 ): Promise<any> => {
   try {
-    const url = `https://quote-api.jup.ag/v6/quote?inputMint=${inputMint}&outputMint=${outputMint}&amount=${amountInDecimals}&slippageBps=${slippageBps}`;
+    const url = `/api/jupiter-proxy?path=quote&inputMint=${inputMint}&outputMint=${outputMint}&amount=${amountInDecimals}&slippageBps=${slippageBps}`;
     const res = await fetch(url);
     if (!res.ok) {
       const errText = await res.text();
@@ -282,8 +282,8 @@ export const executeSolanaSwap = async (
     const keypair = getSolanaKeypair(privateKeyHex);
     const userPublicKey = keypair.publicKey.toBase58();
 
-    // Call Jupiter /swap endpoint to get transaction
-    const swapResponse = await fetch('https://quote-api.jup.ag/v6/swap', {
+    // Call Jupiter /swap endpoint to get transaction (Proxied through our secure backend)
+    const swapResponse = await fetch('/api/jupiter-proxy?path=swap', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
