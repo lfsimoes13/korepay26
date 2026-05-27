@@ -723,8 +723,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* TAB 3: PAY (Send Form Inline) */}
           {currentTab === 'pay' && (
-            <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px' }}>Enviar Cripto</h2>
+            <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px', flexShrink: 0 }}>Enviar Cripto</h2>
               <SendModal 
                 isOpen={true}
                 onClose={() => setCurrentTab('home')}

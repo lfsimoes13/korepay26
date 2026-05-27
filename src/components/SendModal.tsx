@@ -654,7 +654,7 @@ export const SendModal: React.FC<SendModalProps> = ({
       `}</style>
 
       {/* 3-STEP ANIMATED FLOW FORM */}
-      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '24px', position: 'relative', height: '100%' }}>
+      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0, overflow: 'hidden' }}>
         
         {step === 1 && (
           <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
@@ -1222,126 +1222,74 @@ export const SendModal: React.FC<SendModalProps> = ({
         )}
 
         {step === 3 && (
-          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
-            <div>
-              {/* iOS-STYLE BACK HEADER */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  style={{
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '50%',
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    color: 'white',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
-                >
-                  <ArrowLeft size={18} />
-                </button>
-                <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0 }}>
-                  Revisar Envio
-                </h3>
-                <div style={{ width: '40px' }} /> {/* Visual spacer */}
-              </div>
+          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
 
-              {/* PAYMASTER USDT OPTION CARD */}
-              {token === 'USDT' && !isGasless && (
-                <div 
-                  onClick={() => setPayGasWithUsdt(!payGasWithUsdt)}
-                  style={{
-                    background: payGasWithUsdt ? 'rgba(230, 255, 45, 0.08)' : 'rgba(255, 255, 255, 0.01)',
-                    border: payGasWithUsdt ? '1.5px solid var(--color-mint)' : '1px solid rgba(255, 255, 255, 0.06)',
-                    borderRadius: '20px',
-                    padding: '16px',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    marginBottom: '16px',
-                    textAlign: 'left',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px'
-                  }}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontSize: '13.5px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-display)' }}>
-                        Pagar Gás com USDT ⚡
-                      </span>
-                      <span style={{ fontSize: '9px', background: 'rgba(230, 255, 45, 0.15)', color: 'var(--color-mint)', padding: '2px 6px', borderRadius: '6px', fontWeight: 800 }}>
-                        Paymaster Ativo
-                      </span>
-                    </div>
-                    <p style={{ fontSize: '11px', color: 'var(--color-text-gray)', margin: 0, lineHeight: '1.4' }}>
-                      Use seu saldo de USDT para cobrir as taxas de gás. Você não precisa ter {gasTokenName}!
-                    </p>
-                  </div>
-                  
-                  {/* Custom Toggle Switch */}
-                  <div style={{
-                    width: '40px',
-                    height: '24px',
-                    borderRadius: '12px',
-                    background: payGasWithUsdt ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.1)',
-                    position: 'relative',
-                    transition: 'all 0.2s ease',
-                    flexShrink: 0
-                  }}>
-                    <div style={{
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      background: payGasWithUsdt ? '#06060c' : '#888',
-                      position: 'absolute',
-                      top: '3px',
-                      left: payGasWithUsdt ? '19px' : '3px',
-                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
-                    }} />
-                  </div>
-                </div>
-              )}
+            {/* iOS-STYLE BACK HEADER — fixed, never scrolls */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                style={{
+                  width: '40px',
+                  height: '40px',
+                  borderRadius: '50%',
+                  background: 'rgba(255, 255, 255, 0.04)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  flexShrink: 0,
+                }}
+                onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
+                onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
+              >
+                <ArrowLeft size={18} />
+              </button>
+              <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0 }}>
+                Revisar Envio
+              </h3>
+              <div style={{ width: '40px' }} />
+            </div>
+
+            {/* SCROLLABLE CONTENT ZONE */}
+            <div style={{ flex: 1, overflowY: 'auto', scrollbarWidth: 'none', minHeight: 0 }}>
+              <style>{`.step3-scroll::-webkit-scrollbar { display: none; }`}</style>
 
               {/* SECURE SHIELD LOCK */}
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}>
                 <div style={{
                   background: 'rgba(0, 229, 163, 0.05)',
                   border: '1px solid rgba(0, 229, 163, 0.15)',
                   borderRadius: '50%',
-                  width: '64px',
-                  height: '64px',
+                  width: '56px',
+                  height: '56px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   color: 'var(--color-mint)',
                   boxShadow: '0 0 20px rgba(0, 229, 163, 0.1)'
                 }}>
-                  <ShieldCheck size={32} />
+                  <ShieldCheck size={28} />
                 </div>
               </div>
 
               {/* GORGEOUS DIGITAL RECEIPT */}
-              <div 
-                style={{ 
-                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%)', 
-                  borderRadius: '28px', 
-                  padding: '24px 28px', 
+              <div
+                style={{
+                  background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.01) 100%)',
+                  borderRadius: '24px',
+                  padding: '20px 22px',
                   border: '1px solid rgba(255, 255, 255, 0.06)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '16px',
+                  gap: '13px',
                   position: 'relative',
                   boxShadow: '0 12px 30px rgba(0,0,0,0.4)',
                   overflow: 'hidden',
-                  marginBottom: '10px'
+                  marginBottom: '12px'
                 }}
               >
                 <div style={{
@@ -1356,14 +1304,14 @@ export const SendModal: React.FC<SendModalProps> = ({
                   opacity: 0.15
                 }} />
 
-                <div style={{ borderBottom: '1px dashed rgba(255, 255, 255, 0.08)', paddingBottom: '14px', textAlign: 'center' }}>
-                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '6px' }}>Valor a Ser Enviado</span>
-                  <span style={{ fontSize: '36px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-display)' }}>
+                <div style={{ borderBottom: '1px dashed rgba(255, 255, 255, 0.08)', paddingBottom: '12px', textAlign: 'center' }}>
+                  <span style={{ fontSize: '10px', color: 'var(--color-text-muted)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>Valor a Ser Enviado</span>
+                  <span style={{ fontSize: '32px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-display)' }}>
                     {recipientAmount.toFixed(chain === 'BASE' && token === 'ETH' ? 4 : 2)} <span style={{ color: 'var(--color-mint)' }}>{token}</span>
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
                     <span style={{ color: 'var(--color-text-muted)' }}>Destinatário:</span>
                     <span style={{ fontFamily: 'var(--font-mono)', color: 'white', fontWeight: 700 }}>
@@ -1405,7 +1353,7 @@ export const SendModal: React.FC<SendModalProps> = ({
                     <span style={{ color: 'var(--color-mint)', fontWeight: 800 }}>{getLiquidationTime()}</span>
                   </div>
 
-                  <div style={{ borderTop: '1px dashed rgba(255, 255, 255, 0.08)', paddingTop: '14px', marginTop: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                  <div style={{ borderTop: '1px dashed rgba(255, 255, 255, 0.08)', paddingTop: '12px', marginTop: '4px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                     <span style={{ color: 'white', fontWeight: 'bold', fontSize: '14px' }}>Total a Debitar:</span>
                     <span style={{ fontSize: '22px', fontWeight: 900, color: 'var(--color-mint)', fontFamily: 'var(--font-display)' }}>
                       {totalDebited.toFixed(chain === 'BASE' && token === 'ETH' ? 4 : 2)} {token}
@@ -1413,77 +1361,121 @@ export const SendModal: React.FC<SendModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* GAS WARNING (insufficient without paymaster) */}
+              {!hasEnoughGasFinal && (
+                <div style={{
+                  background: 'rgba(255, 51, 68, 0.08)',
+                  border: '1px solid rgba(255, 51, 68, 0.25)',
+                  borderRadius: '16px',
+                  padding: '14px',
+                  textAlign: 'left',
+                  marginBottom: '8px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-red)' }}>
+                    <AlertTriangle size={16} />
+                    <span style={{ fontWeight: 800, fontSize: '13px', fontFamily: 'var(--font-display)' }}>Taxa de Gás Insuficiente</span>
+                  </div>
+                  <p style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.75)', lineHeight: '1.4', margin: 0, fontWeight: 500 }}>
+                    Sua carteira possui apenas <strong>{gasBalance} {gasTokenName}</strong>. São necessários pelo menos <strong>{gasFeeRequired} {gasTokenName}</strong> de saldo nativo na rede {chain}.
+                  </p>
+                </div>
+              )}
             </div>
+            {/* END SCROLLABLE ZONE */}
 
-            {/* INSUFFICIENT GAS WARNING CARD */}
-            {!hasEnoughGasFinal && (
-              <div style={{
-                background: 'rgba(255, 51, 68, 0.08)',
-                border: '1px solid rgba(255, 51, 68, 0.25)',
-                borderRadius: '20px',
-                padding: '16px',
-                textAlign: 'left',
-                margin: '12px 0 0 0',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-red)' }}>
-                  <AlertTriangle size={18} />
-                  <span style={{ fontWeight: 800, fontSize: '13.5px', fontFamily: 'var(--font-display)' }}>Taxa de Gás Insuficiente</span>
+            {/* PINNED FOOTER — always visible above nav bar */}
+            <div style={{ flexShrink: 0, paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+
+              {/* PRIMARY CTA — prominent and always reachable */}
+              <button
+                type="submit"
+                className="kast-btn-primary"
+                style={{
+                  width: '100%',
+                  padding: '18px',
+                  cursor: hasEnoughGasFinal ? 'pointer' : 'not-allowed',
+                  fontSize: '15px',
+                  fontWeight: 'bold',
+                  boxShadow: hasEnoughGasFinal ? '0 8px 25px var(--color-mint-glow)' : 'none',
+                  background: hasEnoughGasFinal ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.05)',
+                  color: hasEnoughGasFinal ? '#06060c' : 'rgba(255, 255, 255, 0.3)',
+                  border: hasEnoughGasFinal ? 'none' : '1px solid rgba(255, 255, 255, 0.08)'
+                }}
+                disabled={!hasEnoughGasFinal}
+              >
+                <span>{hasEnoughGasFinal ? 'Assinar com Privy e Enviar' : `Gás Insuficiente (${gasTokenName})`}</span>
+                <ChevronRight size={18} />
+              </button>
+
+              {/* PAYMASTER TOGGLE — secondary option, below button */}
+              {token === 'USDT' && !isGasless && (
+                <div
+                  onClick={() => setPayGasWithUsdt(!payGasWithUsdt)}
+                  style={{
+                    background: payGasWithUsdt ? 'rgba(230, 255, 45, 0.07)' : 'rgba(255, 255, 255, 0.01)',
+                    border: payGasWithUsdt ? '1.5px solid rgba(230, 255, 45, 0.4)' : '1px solid rgba(255, 255, 255, 0.06)',
+                    borderRadius: '16px',
+                    padding: '12px 14px',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                    textAlign: 'left',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px'
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'white' }}>
+                        Pagar Gás com USDT ⚡
+                      </span>
+                      {payGasWithUsdt && (
+                        <span style={{ fontSize: '8px', background: 'rgba(230, 255, 45, 0.15)', color: 'var(--color-mint)', padding: '1px 5px', borderRadius: '5px', fontWeight: 800 }}>
+                          ATIVO
+                        </span>
+                      )}
+                    </div>
+                    <p style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', margin: 0, lineHeight: '1.3' }}>
+                      {payGasWithUsdt
+                        ? `A taxa de rede de ${paymasterFeeUsdt.toFixed(2)} USDT será debitada do seu saldo.`
+                        : `Sem ${gasTokenName}? Pague as taxas de rede em USDT.`}
+                    </p>
+                  </div>
+
+                  {/* Toggle Switch */}
+                  <div style={{
+                    width: '38px',
+                    height: '22px',
+                    borderRadius: '11px',
+                    background: payGasWithUsdt ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.1)',
+                    position: 'relative',
+                    transition: 'all 0.2s ease',
+                    flexShrink: 0
+                  }}>
+                    <div style={{
+                      width: '16px',
+                      height: '16px',
+                      borderRadius: '50%',
+                      background: payGasWithUsdt ? '#06060c' : '#888',
+                      position: 'absolute',
+                      top: '3px',
+                      left: payGasWithUsdt ? '19px' : '3px',
+                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                    }} />
+                  </div>
                 </div>
-                <p style={{ fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.75)', lineHeight: '1.4', margin: 0, fontWeight: 500 }}>
-                  Sua carteira possui apenas <strong>{gasBalance} {gasTokenName}</strong>. São necessários pelo menos <strong>{gasFeeRequired} {gasTokenName}</strong> de saldo nativo na rede {chain} para pagar as taxas de processamento da blockchain.
-                </p>
-              </div>
-            )}
+              )}
+            </div>
+            {/* END PINNED FOOTER */}
 
-            {/* PAYMASTER CONFIRMATION CARD */}
-            {!hasEnoughGas && payGasWithUsdt && hasEnoughGasFinal && (
-              <div style={{
-                background: 'rgba(230, 255, 45, 0.05)',
-                border: '1px solid rgba(230, 255, 45, 0.2)',
-                borderRadius: '20px',
-                padding: '16px',
-                textAlign: 'left',
-                margin: '12px 0 0 0',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-mint)' }}>
-                  <ShieldCheck size={18} />
-                  <span style={{ fontWeight: 800, fontSize: '13.5px', fontFamily: 'var(--font-display)' }}>Taxa de Gás via Paymaster Ativa</span>
-                </div>
-                <p style={{ fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.75)', lineHeight: '1.4', margin: 0, fontWeight: 500 }}>
-                  Como sua carteira possui 0 {gasTokenName}, a transação será enviada sem taxas nativas. A taxa de rede de <strong>{paymasterFeeUsdt.toFixed(2)} USDT</strong> será debitada diretamente do seu saldo de USDT.
-                </p>
-              </div>
-            )}
-
-            {/* CONFIRM AND SUBMIT */}
-            <button
-              type="submit"
-              className="kast-btn-primary"
-              style={{ 
-                width: '100%', 
-                padding: '18px', 
-                cursor: hasEnoughGasFinal ? 'pointer' : 'not-allowed', 
-                marginTop: 'auto', 
-                fontSize: '15px', 
-                fontWeight: 'bold', 
-                boxShadow: hasEnoughGasFinal ? '0 8px 25px var(--color-mint-glow)' : 'none',
-                background: hasEnoughGasFinal ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.05)',
-                color: hasEnoughGasFinal ? '#06060c' : 'rgba(255, 255, 255, 0.3)',
-                border: hasEnoughGasFinal ? 'none' : '1px solid rgba(255, 255, 255, 0.08)'
-              }}
-              disabled={!hasEnoughGasFinal}
-            >
-              <span>{hasEnoughGasFinal ? 'Assinar com Privy e Enviar' : `Gás Insuficiente (${gasTokenName})`}</span>
-              <ChevronRight size={18} />
-            </button>
           </div>
         )}
+
 
       </form>
     </>
@@ -1491,7 +1483,7 @@ export const SendModal: React.FC<SendModalProps> = ({
 
   if (inline) {
     return (
-      <div className="fade-in" style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column' }}>
+      <div className="fade-in" style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {formContent}
       </div>
     );
