@@ -78,6 +78,45 @@ export const SendModal: React.FC<SendModalProps> = ({
   // Responsive font size for numeral crypto inputs
   const amountFontSize = amount.length > 8 ? '36px' : amount.length > 6 ? '48px' : amount.length > 4 ? '58px' : '72px';
 
+  // Helper to dynamically check gas balance vs gas required
+  const getGasCheckResult = () => {
+    let gasTokenName: 'TRX' | 'SOL' | 'ETH' = 'ETH';
+    let gasBalance = 0;
+    let gasFeeRequired = 0;
+    let isGaslessResult = false;
+    
+    if (chain === 'TRON') {
+      gasTokenName = 'TRX';
+      gasBalance = userWallet.trxBalance || 0;
+      isGaslessResult = isGaslessEnabled && token === 'USDT';
+      gasFeeRequired = isGaslessResult ? 0 : (token === 'USDT' ? 5.2 : 0.1);
+    } else if (chain === 'SOLANA') {
+      gasTokenName = 'SOL';
+      gasBalance = userWallet.solBalance || 0;
+      isGaslessResult = isGaslessEnabled && token === 'USDT';
+      gasFeeRequired = isGaslessResult ? 0 : 0.00005;
+    } else if (chain === 'BASE') {
+      gasTokenName = 'ETH';
+      gasBalance = userWallet.ethBalance || 0;
+      gasFeeRequired = token === 'USDT' ? 0.00015 : 0.00010;
+    } else { // ETHEREUM
+      gasTokenName = 'ETH';
+      gasBalance = userWallet.ethMainnetBalance || 0;
+      gasFeeRequired = token === 'USDT' ? 0.0015 : 0.00030;
+    }
+
+    const hasEnoughGas = isGaslessResult || (gasBalance >= gasFeeRequired);
+    return {
+      hasEnoughGas,
+      gasTokenName,
+      gasBalance,
+      gasFeeRequired,
+      isGasless: isGaslessResult
+    };
+  };
+
+  const { hasEnoughGas, gasTokenName, gasBalance, gasFeeRequired } = getGasCheckResult();
+
   const handleChainAndTokenChange = (newChain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM', newToken: 'USDT' | 'TRX' | 'SOL' | 'ETH') => {
     const chainChanged = newChain !== chain;
     setChain(newChain);
@@ -578,7 +617,7 @@ export const SendModal: React.FC<SendModalProps> = ({
       <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '24px', position: 'relative', height: '100%' }}>
         
         {step === 1 && (
-          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
+          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
             <div>
               {/* Premium Title */}
               <div style={{ textAlign: 'center', marginBottom: '10px' }}>
@@ -699,10 +738,16 @@ export const SendModal: React.FC<SendModalProps> = ({
                   </span>
                 </div>
 
-                {amountError && (
+                {amountError ? (
                   <span style={{ fontSize: '11.5px', color: 'var(--color-red)', marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}>
                     <AlertTriangle size={14} /> {amountError}
                   </span>
+                ) : (
+                  !hasEnoughGas && (
+                    <span style={{ fontSize: '11.5px', color: '#ffb938', marginTop: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600 }}>
+                      <AlertTriangle size={14} /> Gás insuficiente. Você precisa de {gasTokenName} para pagar taxas na rede {chain}.
+                    </span>
+                  )
                 )}
               </div>
 
@@ -928,7 +973,7 @@ export const SendModal: React.FC<SendModalProps> = ({
         )}
 
         {step === 2 && (
-          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
+          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
             <div>
               {/* iOS-STYLE BACK HEADER */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
@@ -1137,7 +1182,7 @@ export const SendModal: React.FC<SendModalProps> = ({
         )}
 
         {step === 3 && (
-          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
+          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
             <div>
               {/* iOS-STYLE BACK HEADER */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
@@ -1264,13 +1309,48 @@ export const SendModal: React.FC<SendModalProps> = ({
               </div>
             </div>
 
+            {/* INSUFFICIENT GAS WARNING CARD */}
+            {!hasEnoughGas && (
+              <div style={{
+                background: 'rgba(255, 51, 68, 0.08)',
+                border: '1px solid rgba(255, 51, 68, 0.25)',
+                borderRadius: '20px',
+                padding: '16px',
+                textAlign: 'left',
+                margin: '12px 0 0 0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-red)' }}>
+                  <AlertTriangle size={18} />
+                  <span style={{ fontWeight: 800, fontSize: '13.5px', fontFamily: 'var(--font-display)' }}>Taxa de Gás Insuficiente</span>
+                </div>
+                <p style={{ fontSize: '11.5px', color: 'rgba(255, 255, 255, 0.75)', lineHeight: '1.4', margin: 0, fontWeight: 500 }}>
+                  Sua carteira possui apenas <strong>{gasBalance} {gasTokenName}</strong>. São necessários pelo menos <strong>{gasFeeRequired} {gasTokenName}</strong> de saldo nativo na rede {chain} para pagar as taxas de processamento da blockchain.
+                </p>
+              </div>
+            )}
+
             {/* CONFIRM AND SUBMIT */}
             <button
               type="submit"
               className="kast-btn-primary"
-              style={{ width: '100%', padding: '18px', cursor: 'pointer', marginTop: 'auto', fontSize: '15px', fontWeight: 'bold', boxShadow: '0 8px 25px var(--color-mint-glow)' }}
+              style={{ 
+                width: '100%', 
+                padding: '18px', 
+                cursor: hasEnoughGas ? 'pointer' : 'not-allowed', 
+                marginTop: 'auto', 
+                fontSize: '15px', 
+                fontWeight: 'bold', 
+                boxShadow: hasEnoughGas ? '0 8px 25px var(--color-mint-glow)' : 'none',
+                background: hasEnoughGas ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.05)',
+                color: hasEnoughGas ? '#06060c' : 'rgba(255, 255, 255, 0.3)',
+                border: hasEnoughGas ? 'none' : '1px solid rgba(255, 255, 255, 0.08)'
+              }}
+              disabled={!hasEnoughGas}
             >
-              <span>Assinar com Privy e Enviar</span>
+              <span>{hasEnoughGas ? 'Assinar com Privy e Enviar' : `Gás Insuficiente (${gasTokenName})`}</span>
               <ChevronRight size={18} />
             </button>
           </div>

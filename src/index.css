@@ -2460,3 +2460,23 @@ input.kast-amount-input::-webkit-inner-spin-button {
 input.kast-amount-input[type=number] {
   -moz-appearance: textfield !important;
 }
+
+/* Native-like mobile page step transition sliding from right to left with premium cubic bezier easing */
+@keyframes mobile-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.mobile-step-transition {
+  animation: mobile-slide-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  width: 100%;
+}
