@@ -429,6 +429,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
   return (
     <div className="kast-drawer-overlay" onClick={onClose}>
       <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)', maxWidth: '440px' }}>
+        <div className="kast-drawer-handle" />
         <div className="kast-drawer-header">
           <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <QrCode size={18} style={{ color: 'var(--color-mint)' }} />

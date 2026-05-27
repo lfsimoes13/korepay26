@@ -2194,3 +2194,210 @@ body {
     justify-content: space-between;
   }
 }
+
+/* ==========================================================================
+   MOBILE-FIRST UX/UI HIGH-FIDELITY BOOSTER
+   ========================================================================== */
+
+/* Native Bottom Sheet Drag Handle Bar */
+.kast-drawer-handle {
+  width: 44px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 3px;
+  margin: -10px auto 20px auto;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.kast-drawer-handle:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Welcome Box fintech greeting */
+.karta-welcome-box {
+  margin-top: 12px;
+  margin-bottom: 24px;
+  text-align: left;
+}
+.karta-welcome-title {
+  font-size: 26px;
+  font-weight: 900;
+  color: white;
+  font-family: var(--font-display);
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.karta-welcome-subtitle {
+  font-size: 13px;
+  color: #8e8e93;
+  margin: 4px 0 0 0;
+}
+
+/* Premium Mobile-First 4-Button Grid Action Row */
+.karta-grid-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 24px 0;
+}
+
+.karta-grid-action-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 20px;
+  padding: 12px 6px;
+  cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  color: #fff;
+}
+
+.karta-grid-action-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.08);
+  transform: translateY(-2px);
+}
+
+.karta-grid-action-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(0, 229, 163, 0.08);
+  border: 1px solid rgba(0, 229, 163, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-mint);
+  box-shadow: 0 4px 10px rgba(0, 229, 163, 0.05);
+  transition: all 0.2s ease;
+}
+
+.karta-grid-action-btn:hover .karta-grid-action-icon {
+  background: rgba(0, 229, 163, 0.15);
+  box-shadow: 0 4px 15px rgba(0, 229, 163, 0.2);
+}
+
+.karta-grid-action-text {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* Responsive adjustment for extra-small mobiles */
+@media (max-width: 360px) {
+  .karta-grid-actions {
+    gap: 6px;
+  }
+  .karta-grid-action-btn {
+    border-radius: 16px;
+    padding: 10px 4px;
+  }
+  .karta-grid-action-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .karta-grid-action-text {
+    font-size: 10px;
+  }
+}
+
+/* ==========================================================================
+   MOBILE-FIRST GLOBAL TOUCH TARGETS & TYPOGRAPHY BOOSTER
+   ========================================================================== */
+
+@media (max-width: 768px) {
+  /* Enforce comfortable minimum font size for body/subtexts inside panels */
+  .kast-drawer, 
+  .kast-screen,
+  .glass-card, 
+  .asset-hub-container,
+  .settings-scroll,
+  .kast-logs-content {
+    font-size: 14px !important;
+  }
+
+  /* Make form labels punchy and extremely readable */
+  .kast-label,
+  label {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: rgba(255, 255, 255, 0.85) !important;
+    letter-spacing: -0.01em !important;
+    margin-bottom: 8px !important;
+  }
+
+  /* Enlarge inputs, selects, and buttons to premium 52px high-tactile targets */
+  .kast-input,
+  input[type="text"],
+  input[type="number"],
+  select,
+  .kast-action-btn,
+  .btn-primary,
+  .btn-secondary {
+    height: 52px !important;
+    min-height: 52px !important;
+    font-size: 14.5px !important;
+    border-radius: 14px !important;
+  }
+
+  /* Boost small inline font-sizes globally to prevent eye strain on mobile */
+  span[style*="font-size: 9px"],
+  span[style*="font-size:9px"],
+  span[style*="font-size: 10px"],
+  span[style*="font-size:10px"],
+  span[style*="font-size: 11px"],
+  span[style*="font-size:11px"],
+  span[style*="font-size: 12px"],
+  span[style*="font-size:12px"],
+  div[style*="font-size: 9px"],
+  div[style*="font-size:9px"],
+  div[style*="font-size: 10px"],
+  div[style*="font-size:10px"],
+  div[style*="font-size: 11px"],
+  div[style*="font-size:11px"],
+  div[style*="font-size: 12px"],
+  div[style*="font-size:12px"],
+  p[style*="font-size: 11px"],
+  p[style*="font-size:11px"],
+  p[style*="font-size: 12px"],
+  p[style*="font-size:12px"] {
+    font-size: 13px !important;
+  }
+
+  /* Boost moderate titles */
+  h4[style*="font-size: 12px"],
+  h4[style*="font-size:12px"],
+  h4[style*="font-size: 13px"],
+  h4[style*="font-size:13px"],
+  span[style*="font-size: 13px"],
+  span[style*="font-size:13px"] {
+    font-size: 14px !important;
+  }
+
+  /* Expand padding and visual separation in rows to fill screen beautifully */
+  .asset-row {
+    padding: 18px 16px !important;
+    margin-bottom: 14px !important;
+    border-radius: 20px !important;
+  }
+
+  .asset-usdt-balance {
+    font-size: 19px !important;
+  }
+
+  .asset-gas-info {
+    font-size: 13px !important;
+  }
+
+  /* Eliminate excessive empty space at the bottom of the screens */
+  .kast-screen > div {
+    min-height: 82vh !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+}
+

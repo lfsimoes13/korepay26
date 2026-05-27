@@ -713,6 +713,7 @@ export const SwapPanel: React.FC<SwapPanelProps> = ({
   return (
     <div className="kast-drawer-overlay" onClick={handleModalClose}>
       <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)' }}>
+        <div className="kast-drawer-handle" />
         <div className="kast-drawer-header">
           <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <RefreshCw size={18} style={{ color: 'var(--color-mint)' }} />

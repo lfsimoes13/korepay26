@@ -15,7 +15,8 @@ import {
   X,
   Lock,
   User,
-  ArrowLeftRight
+  ArrowLeftRight,
+  CreditCard
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
@@ -25,6 +26,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { SendModal } from './SendModal';
 import { ReceiveModal } from './ReceiveModal';
 import { BridgePanel } from './BridgePanel';
+import { RainCardPanel } from './RainCardPanel';
 import { TronIcon, SolanaIcon, BaseIcon, UsdtIcon, EthereumIcon } from './NetworkIcons';
 
 interface DashboardProps {
@@ -118,6 +120,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [showReceiveDrawer, setShowReceiveDrawer] = useState(false);
   const [revealedPrivateKeyChain, setRevealedPrivateKeyChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | null>(null);
   const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
+  const [showRainCardDrawer, setShowRainCardDrawer] = useState(false);
 
   // Total balance summation
   const totalUsdt = 
@@ -283,9 +286,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {currentTab === 'home' && (() => {
             const formattedBalance = totalUsdt.toFixed(2);
             const [integerPart, decimalPart] = formattedBalance.split('.');
+            const userGreeting = userWallet.email ? userWallet.email.split('@')[0] : 'Membro Veloce';
 
             return (
               <div className="fade-in">
+                {/* Fintech Welcome Box */}
+                <div className="karta-welcome-box">
+                  <h1 className="karta-welcome-title">Olá, {userGreeting}! 👋</h1>
+                  <p className="karta-welcome-subtitle">Seja bem-vindo ao banco inteligente multichain.</p>
+                </div>
+
                 {/* Balance display exactly like Karta */}
                 <div className="karta-balance-container">
                   <div className="karta-balance-row">
@@ -295,27 +305,42 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Large capsule action buttons */}
-                <div className="karta-action-row">
-                  <button className="karta-action-btn-capsule" onClick={() => setShowReceiveDrawer(true)}>
-                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>+</span> Adicionar
+                {/* Premium Mobile-First 4-Button Grid Action Row */}
+                <div className="karta-grid-actions">
+                  <button className="karta-grid-action-btn" onClick={() => setShowReceiveDrawer(true)}>
+                    <div className="karta-grid-action-icon">
+                      <ArrowDownLeft size={20} />
+                    </div>
+                    <span className="karta-grid-action-text">Depositar</span>
                   </button>
-                  <button className="karta-action-btn-capsule" onClick={() => setCurrentTab('pay')}>
-                    <span style={{ fontSize: '20px', fontWeight: 'bold' }}>↑</span> Enviar
+                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('pay')}>
+                    <div className="karta-grid-action-icon">
+                      <ArrowUpRight size={20} />
+                    </div>
+                    <span className="karta-grid-action-text">Enviar</span>
+                  </button>
+                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('bridge')}>
+                    <div className="karta-grid-action-icon">
+                      <ArrowLeftRight size={20} />
+                    </div>
+                    <span className="karta-grid-action-text">Ponte/Bridge</span>
+                  </button>
+                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('settings')}>
+                    <div className="karta-grid-action-icon">
+                      <SettingsIcon size={20} />
+                    </div>
+                    <span className="karta-grid-action-text">Ajustes</span>
                   </button>
                 </div>
 
                 {/* Visa Virtual & Metal Cards Grid */}
                 <div className="karta-cards-grid">
-                  <div className="karta-visa-mini-card" onClick={() => alert("Cartão de Crédito Visa Virtual em breve! Aguarde o lançamento oficial da funcionalidade.")}>
+                  <div className="karta-visa-mini-card" onClick={() => setShowRainCardDrawer(true)}>
                     <div className="karta-visa-mini-top">
                       <div className="karta-visa-chip-icon"></div>
                       <span className="karta-visa-mini-status">Virtual</span>
                     </div>
                     <div className="karta-visa-mini-title">Visa Virtual</div>
-                    <div className="karta-visa-padlock-overlay">
-                      <Lock size={20} style={{ color: 'var(--color-primary)' }} />
-                    </div>
                   </div>
 
                   <div className="karta-visa-mini-card" onClick={() => alert("Cartão de Crédito Visa Metal em breve! Aguarde o lançamento oficial da funcionalidade.")}>
@@ -832,6 +857,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {showReceiveDrawer && (
           <div className="kast-drawer-overlay" onClick={() => setShowReceiveDrawer(false)}>
             <div className="kast-drawer" onClick={(e) => e.stopPropagation()}>
+              <div className="kast-drawer-handle" />
               <div className="kast-drawer-header">
                 <h3 className="kast-drawer-title">Seu Endereço</h3>
                 <button className="kast-drawer-close" onClick={() => setShowReceiveDrawer(false)}>
@@ -852,6 +878,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {showTxsDrawer && (
           <div className="kast-drawer-overlay" onClick={() => setShowTxsDrawer(false)}>
             <div className="kast-drawer" onClick={(e) => e.stopPropagation()}>
+              <div className="kast-drawer-handle" />
               <div className="kast-drawer-header">
                 <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <History size={18} style={{ color: 'var(--color-mint)' }} />
@@ -926,6 +953,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {showLogsDrawer && (
           <div className="kast-drawer-overlay" onClick={() => setShowLogsDrawer(false)}>
             <div className="kast-drawer kast-logs-drawer" onClick={(e) => e.stopPropagation()}>
+              <div className="kast-drawer-handle" />
               <div className="kast-drawer-header">
                 <h3 className="kast-logs-title">
                   <Terminal size={14} />
@@ -948,6 +976,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {showAvatarDrawer && (
           <div className="kast-drawer-overlay" onClick={() => setShowAvatarDrawer(false)}>
             <div className="kast-drawer" onClick={(e) => e.stopPropagation()}>
+              <div className="kast-drawer-handle" />
               <div className="kast-drawer-header">
                 <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <div className="kast-avatar" style={{ width: '28px', height: '28px', fontSize: '12px', cursor: 'default' }}>
@@ -1060,6 +1089,30 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     Desconectar Carteira / Sair
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* DRAWER 5: RAIN VISA CARD MANAGEMENT DRAWER */}
+        {showRainCardDrawer && (
+          <div className="kast-drawer-overlay" onClick={() => setShowRainCardDrawer(false)}>
+            <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)' }}>
+              <div className="kast-drawer-handle" />
+              <div className="kast-drawer-header">
+                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <CreditCard size={18} style={{ color: 'var(--color-mint)' }} />
+                  <span>Cartão Visa Veloce</span>
+                </h3>
+                <button className="kast-drawer-close" onClick={() => setShowRainCardDrawer(false)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
+                <RainCardPanel 
+                  userWallet={userWallet}
+                  logAction={logAction}
+                />
               </div>
             </div>
           </div>
