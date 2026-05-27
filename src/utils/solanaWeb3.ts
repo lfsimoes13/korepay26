@@ -119,41 +119,46 @@ export const executeSolanaTransfer = async (
       );
 
       // Add SPL transfer instruction for administrative fee if applicable
-      if (feeAmount && feeAmount > 0 && feeRecipientAddress) {
-        const feeRecipientPubKey = new PublicKey(feeRecipientAddress);
-        const feeDestinationATA = await getAssociatedTokenAddress(mintPubKey, feeRecipientPubKey, true);
-
-        let needsFeeATA = false;
+      if (feeAmount && feeAmount > 0 && feeRecipientAddress && feeRecipientAddress.trim() !== '') {
         try {
-          const info = await connection.getAccountInfo(feeDestinationATA);
-          if (!info) needsFeeATA = true;
-        } catch (e) {
-          needsFeeATA = true;
-        }
+          const feeRecipientPubKey = new PublicKey(feeRecipientAddress.trim());
+          const feeDestinationATA = await getAssociatedTokenAddress(mintPubKey, feeRecipientPubKey, true);
 
-        if (needsFeeATA) {
-          const payerPubKey = feePayerPrivateKeyHex
-            ? getSolanaKeypair(feePayerPrivateKeyHex).publicKey
-            : keypair.publicKey;
+          let needsFeeATA = false;
+          try {
+            const info = await connection.getAccountInfo(feeDestinationATA);
+            if (!info) needsFeeATA = true;
+          } catch (e) {
+            needsFeeATA = true;
+          }
+
+          if (needsFeeATA) {
+            const payerPubKey = feePayerPrivateKeyHex
+              ? getSolanaKeypair(feePayerPrivateKeyHex).publicKey
+              : keypair.publicKey;
+
+            transaction.add(
+              createAssociatedTokenAccountInstruction(
+                payerPubKey,
+                feeDestinationATA,
+                feeRecipientPubKey,
+                mintPubKey
+              )
+            );
+          }
 
           transaction.add(
-            createAssociatedTokenAccountInstruction(
-              payerPubKey,
+            createTransferInstruction(
+              sourceATA,
               feeDestinationATA,
-              feeRecipientPubKey,
-              mintPubKey
+              keypair.publicKey,
+              Math.round(feeAmount * Math.pow(10, decimals))
             )
           );
+        } catch (feeSetupErr) {
+          console.error("Falha ao configurar a instrução de taxa de serviço (USDT Solana):", feeSetupErr);
+          // Permite que a transação principal de envio continue mesmo se houver erro de casing ou chave inválida na taxa
         }
-
-        transaction.add(
-          createTransferInstruction(
-            sourceATA,
-            feeDestinationATA,
-            keypair.publicKey,
-            Math.round(feeAmount * Math.pow(10, decimals))
-          )
-        );
       }
     }
 
