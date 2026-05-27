@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, RefreshCw, AlertTriangle, ShieldCheck, CheckCircle, ArrowRight, ArrowLeftRight, ChevronRight } from 'lucide-react';
+import { X, RefreshCw, AlertTriangle, ShieldCheck, CheckCircle, ArrowRight, ArrowLeftRight, ChevronRight, Copy, Check } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import type { MockWallet } from '../utils/tronSim';
 import { BaseIcon, SolanaIcon } from './NetworkIcons';
@@ -76,6 +76,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
   const [txHashResult, setTxHashResult] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [priceLoading, setPriceLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   // Hover states for premium custom buttons
   const [isHoveredAction, setIsHoveredAction] = useState(false);
@@ -85,6 +86,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
   const fromTokenContract = isBase ? baseUsdtContract : (ethereumUsdtContract || '0xdAC17F958D2ee523a2206206994597C13d831ec7');
   const currentRpc = isBase ? baseRpc : (ethereumRpc || 'https://ethereum-rpc.publicnode.com');
   const currentBalance = isBase ? (userWallet.usdtBaseBalance || 0) : (userWallet.usdtEthBalance || 0);
+  const currentNativeBalance = isBase ? (userWallet.ethBalance || 0) : (userWallet.ethMainnetBalance || 0);
 
   useEffect(() => {
     setFromAmount('');
@@ -281,9 +283,13 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
       });
     } catch (err: any) {
       console.error(err);
-      setErrorMessage(err.message || 'Erro inesperado na ponte.');
+      let friendlyMsg = err.message || 'Erro inesperado na ponte.';
+      if (err.message && (err.message.includes('insufficient funds') || err.message.includes('exceeds the balance'))) {
+        friendlyMsg = `Saldo de ETH insuficiente para pagar a taxa de gás da rede ${isBase ? 'Base' : 'Ethereum'}. Por favor, deposite um pouco de ETH nesta rede e tente novamente.`;
+      }
+      setErrorMessage(friendlyMsg);
       setStatus('ERROR');
-      logAction('error', `Falha na ponte Li.Fi: ${err.message || 'Assinatura rejeitada'}`);
+      logAction('error', `Falha na ponte Li.Fi: ${friendlyMsg}`);
     }
   };
 
@@ -382,6 +388,68 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
 
       <div className="kast-campaign-container">
         
+        {/* GAS ALERT WARNING */}
+        {currentNativeBalance <= 0.0001 && (
+          <div 
+            style={{ 
+              background: 'rgba(255, 102, 0, 0.04)', 
+              border: '1px solid rgba(255, 102, 0, 0.2)', 
+              borderRadius: '24px', 
+              padding: '16px', 
+              marginBottom: '20px', 
+              fontSize: '11.5px', 
+              color: '#ffb380', 
+              lineHeight: '1.5'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 'bold', marginBottom: '8px', color: '#ff8833' }}>
+              <AlertTriangle size={16} />
+              <span>Sem Gás para Transações (Saldo de ETH Zero)</span>
+            </div>
+            <p style={{ margin: '0 0 12px 0', color: 'rgba(255, 255, 255, 0.7)' }}>
+              Você possui **{currentNativeBalance.toFixed(6)} ETH** na rede **{isBase ? 'Base L2' : 'Ethereum Mainnet'}**. 
+              Para processar a ponte e autorizar seu USDT, a blockchain exige que você pague uma pequena taxa de gás em **ETH**.
+            </p>
+            <div style={{ background: 'rgba(0,0,0,0.3)', padding: '10px 12px', borderRadius: '16px', border: '1px solid rgba(255, 102, 0, 0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <span style={{ fontSize: '9px', color: '#aaa', fontWeight: 600 }}>Endereço para Depósito de ETH:</span>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10.5px', color: 'white' }}>
+                  {userWallet.baseAddress.substring(0, 8)}...{userWallet.baseAddress.substring(userWallet.baseAddress.length - 8)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(userWallet.baseAddress);
+                  logAction('success', 'Endereço EVM copiado para a área de transferência!');
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }}
+                style={{
+                  background: 'rgba(255,102,0,0.1)',
+                  border: '1px solid rgba(255,102,0,0.3)',
+                  color: '#ff8833',
+                  borderRadius: '10px',
+                  padding: '6px 10px',
+                  fontSize: '10px',
+                  cursor: 'pointer',
+                  fontWeight: 700,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  transition: 'all 0.2s ease'
+                }}
+              >
+                {copied ? <Check size={10} /> : <Copy size={10} />}
+                {copied ? 'Copiado!' : 'Copiar'}
+              </button>
+            </div>
+            <p style={{ margin: '8px 0 0 0', fontSize: '10.5px', color: '#ffb380', fontStyle: 'italic' }}>
+              💡 *Dica: Deposite apenas de $2 a $5 dólares em ETH nesta rede para liberar todas as suas pontes de USDT.*
+            </p>
+          </div>
+        )}
+
         {/* NETWORK SELECTOR (Base vs Ethereum) */}
         <div className="kast-form-group" style={{ marginBottom: '20px' }}>
           <label className="kast-label" style={{ marginBottom: '8px', display: 'block' }}>Rede de Origem</label>
