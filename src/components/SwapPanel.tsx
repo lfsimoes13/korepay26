@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, RefreshCw, AlertTriangle, ShieldCheck, CheckCircle, ArrowDown, ChevronRight } from 'lucide-react';
+import { X, RefreshCw, AlertTriangle, ShieldCheck, CheckCircle, ArrowDown, ChevronRight, ArrowLeft } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import type { MockWallet } from '../utils/tronSim';
 import { fetchJupiterQuote } from '../utils/solanaWeb3';
@@ -724,46 +724,34 @@ export const SwapPanel: React.FC<SwapPanelProps> = ({
 
       {step === 2 && (
         <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s' }}>
-          {/* BACK BUTTON */}
-          <button
-            type="button"
-            onClick={() => setStep(1)}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--color-text-muted)',
-              fontSize: '13px',
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: 0,
-              width: 'fit-content'
-            }}
-          >
-            <span>← Voltar para Ajustes</span>
-          </button>
-
-          {/* Shield check header */}
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '4px' }}>
-            <div style={{
-              background: 'rgba(230, 255, 45, 0.05)',
-              border: '1px solid rgba(230, 255, 45, 0.15)',
-              borderRadius: '50%',
-              width: '56px',
-              height: '56px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--color-mint)',
-              boxShadow: '0 0 20px var(--color-mint-glow)'
-            }}>
-              <ShieldCheck size={28} />
-            </div>
+          {/* iOS-STYLE BACK HEADER */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '50%',
+                background: 'rgba(255, 255, 255, 0.04)',
+                border: '1px solid rgba(255, 255, 255, 0.08)',
+                color: 'white',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+              }}
+              onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
+              onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0 }}>
+              Revisar Operação de Swap
+            </h3>
+            <div style={{ width: '40px' }} /> {/* Visual spacer */}
           </div>
-
-          <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0, textAlign: 'center' }}>Revisar Operação de Swap</h3>
 
           {/* GORGEOUS IMMUTABLE RECEIPT */}
           <div 

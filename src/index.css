@@ -2433,3 +2433,30 @@ body {
   line-height: 1.4 !important;
   color: var(--color-text-gray) !important;
 }
+
+/* Custom premium massive amount input styling that overrides global 14.5px rules */
+input.kast-amount-input {
+  font-size: var(--amount-font-size, 72px) !important;
+  height: auto !important;
+  min-height: initial !important;
+  line-height: 1 !important;
+  width: 100% !important;
+  max-width: 320px !important;
+  font-family: var(--font-display) !important;
+  font-weight: 900 !important;
+  color: white !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Hide HTML5 spin buttons */
+input.kast-amount-input::-webkit-outer-spin-button,
+input.kast-amount-input::-webkit-inner-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0 !important;
+}
+input.kast-amount-input[type=number] {
+  -moz-appearance: textfield !important;
+}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Send, AlertTriangle, ShieldCheck, CheckCircle, Info, ChevronRight } from 'lucide-react';
+import { X, Send, AlertTriangle, ShieldCheck, CheckCircle, Info, ChevronRight, ArrowLeft } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { isValidTronAddress, isValidSolanaAddress, isValidBaseAddress } from '../utils/tronSim';
 import type { MockWallet } from '../utils/tronSim';
@@ -648,22 +648,24 @@ export const SendModal: React.FC<SendModalProps> = ({
                     placeholder="0.00"
                     value={amount}
                     onChange={handleAmountChange}
+                    className="kast-amount-input"
                     style={{
+                      '--amount-font-size': amountFontSize,
                       background: 'transparent',
                       border: 'none',
                       outline: 'none',
                       textAlign: 'center',
-                      fontSize: amountFontSize,
                       fontWeight: 900,
                       color: 'white',
                       fontFamily: 'var(--font-display)',
-                      width: '240px',
+                      width: '100%',
+                      maxWidth: '300px',
                       caretColor: 'var(--color-mint)',
                       padding: 0,
                       transition: 'font-size 0.15s ease'
-                    }}
+                    } as React.CSSProperties}
                   />
-                  <span style={{ fontSize: '28px', fontWeight: 900, color: 'var(--color-mint)' }}>{token}</span>
+                  <span style={{ fontSize: '28px', fontWeight: 900, color: 'var(--color-mint)', flexShrink: 0 }}>{token}</span>
                 </div>
 
                 {token !== 'USDT' && (
@@ -928,29 +930,34 @@ export const SendModal: React.FC<SendModalProps> = ({
         {step === 2 && (
           <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
             <div>
-              {/* BACK BUTTON */}
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--color-text-muted)',
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: 0,
-                  width: 'fit-content',
-                  marginBottom: '16px'
-                }}
-              >
-                <span>← Voltar para Quantia</span>
-              </button>
-
-              <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: '0 0 16px 0', textAlign: 'center' }}>Quem vai receber?</h3>
+              {/* iOS-STYLE BACK HEADER */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '50%',
+                    background: 'rgba(255, 255, 255, 0.04)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    color: 'white',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
+                >
+                  <ArrowLeft size={18} />
+                </button>
+                <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0 }}>
+                  Quem vai receber?
+                </h3>
+                <div style={{ width: '40px' }} /> {/* Visual spacer */}
+              </div>
 
               {/* RECIPIENT INPUT */}
               <div className="kast-form-group" style={{ marginBottom: '24px' }}>
@@ -1132,27 +1139,34 @@ export const SendModal: React.FC<SendModalProps> = ({
         {step === 3 && (
           <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '24px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
             <div>
-              {/* BACK BUTTON */}
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--color-text-muted)',
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: 0,
-                  width: 'fit-content',
-                  marginBottom: '10px'
-                }}
-              >
-                <span>← Voltar para Destinatário</span>
-              </button>
+              {/* iOS-STYLE BACK HEADER */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '50%',
+                    background: 'rgba(255, 255, 255, 0.04)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    color: 'white',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease',
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'}
+                >
+                  <ArrowLeft size={18} />
+                </button>
+                <h3 style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-display)', margin: 0 }}>
+                  Revisar Envio
+                </h3>
+                <div style={{ width: '40px' }} /> {/* Visual spacer */}
+              </div>
 
               {/* SECURE SHIELD LOCK */}
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
@@ -1268,7 +1282,7 @@ export const SendModal: React.FC<SendModalProps> = ({
 
   if (inline) {
     return (
-      <div className="fade-in" style={{ width: '100%' }}>
+      <div className="fade-in" style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column' }}>
         {formContent}
       </div>
     );
