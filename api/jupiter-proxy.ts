@@ -1,4 +1,62 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import https from 'https';
+
+interface HttpsResponse {
+  statusCode: number;
+  data: string;
+}
+
+const getRequest = (url: string): Promise<HttpsResponse> => {
+  return new Promise((resolve, reject) => {
+    https.get(url, (res) => {
+      let data = '';
+      res.on('data', (chunk) => {
+        data += chunk;
+      });
+      res.on('end', () => {
+        resolve({ statusCode: res.statusCode || 200, data });
+      });
+    }).on('error', (err) => {
+      reject(err);
+    });
+  });
+};
+
+const postRequest = (url: string, body: any): Promise<HttpsResponse> => {
+  return new Promise((resolve, reject) => {
+    const urlObj = new URL(url);
+    const postData = JSON.stringify(body);
+    
+    const options = {
+      hostname: urlObj.hostname,
+      port: 443,
+      path: urlObj.pathname + urlObj.search,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(postData),
+        'User-Agent': 'VeloceBankProxy/1.0'
+      }
+    };
+
+    const req = https.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => {
+        data += chunk;
+      });
+      res.on('end', () => {
+        resolve({ statusCode: res.statusCode || 200, data });
+      });
+    });
+
+    req.on('error', (err) => {
+      reject(err);
+    });
+
+    req.write(postData);
+    req.end();
+  });
+};
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Enable CORS
@@ -34,20 +92,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       
       const jupiterUrl = `https://quote-api.jup.ag/v6/quote?${queryString.toString()}`;
       
-      const response = await fetch(jupiterUrl);
-      const text = await response.text();
+      const response = await getRequest(jupiterUrl);
       
       let data: any = {};
       try {
-        data = JSON.parse(text);
+        data = JSON.parse(response.data);
       } catch (e) {
-        return res.status(response.status).json({ error: `Resposta inválida da cotação do Jupiter: ${text}` });
+        return res.status(response.statusCode).json({ error: `Resposta inválida da cotação do Jupiter: ${response.data}` });
       }
 
-      if (response.ok) {
+      if (response.statusCode >= 200 && response.statusCode < 300) {
         return res.status(200).json(data);
       } else {
-        return res.status(response.status).json({ error: data.message || `Erro da Jupiter Quote (${response.status})` });
+        return res.status(response.statusCode).json({ error: data.message || `Erro da Jupiter Quote (${response.statusCode})` });
       }
     }
 
@@ -59,26 +116,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         delete body.path;
       }
 
-      const response = await fetch('https://quote-api.jup.ag/v6/swap', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      });
+      const response = await postRequest('https://quote-api.jup.ag/v6/swap', body);
 
-      const text = await response.text();
       let data: any = {};
       try {
-        data = JSON.parse(text);
+        data = JSON.parse(response.data);
       } catch (e) {
-        return res.status(response.status).json({ error: `Resposta inválida do Swap do Jupiter: ${text}` });
+        return res.status(response.statusCode).json({ error: `Resposta inválida do Swap do Jupiter: ${response.data}` });
       }
 
-      if (response.ok) {
+      if (response.statusCode >= 200 && response.statusCode < 300) {
         return res.status(200).json(data);
       } else {
-        return res.status(response.status).json({ error: data.message || `Erro do Jupiter Swap (${response.status})` });
+        return res.status(response.statusCode).json({ error: data.message || `Erro do Jupiter Swap (${response.statusCode})` });
       }
     }
 
