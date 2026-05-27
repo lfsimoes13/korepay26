@@ -538,82 +538,87 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         </div>
       </div>
 
-      {/* 2. Lock Card Switch Controller */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '16px', padding: '16px' }}>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: card.status === 'ACTIVE' ? 'rgba(230, 255, 45, 0.05)' : 'rgba(255, 51, 68, 0.05)', border: '1px solid rgba(255,255,255,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: card.status === 'ACTIVE' ? 'var(--color-mint)' : 'var(--color-red)' }}>
-            {card.status === 'ACTIVE' ? <Unlock size={16} /> : <Lock size={16} />}
+      {/* 2. Lock Card Switch Controller & Limit Tracker (Clean Side-by-Side Grid) */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '14px' }}>
+        
+        {/* Toggle Freeze Switch (Sleek & borderless layout) */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '16px', padding: '16px' }}>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: card.status === 'ACTIVE' ? 'rgba(230, 255, 45, 0.04)' : 'rgba(255, 51, 68, 0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: card.status === 'ACTIVE' ? 'var(--color-mint)' : 'var(--color-red)' }}>
+              {card.status === 'ACTIVE' ? <Unlock size={15} /> : <Lock size={15} />}
+            </div>
+            <div>
+              <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white', display: 'block' }}>Congelar Cartão</span>
+              <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginTop: '2px' }}>Pausa compras na rede Visa instantaneamente.</span>
+            </div>
           </div>
-          <div>
-            <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white', display: 'block' }}>Bloquear Temporariamente</span>
-            <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginTop: '2px' }}>Pausa compras na rede Visa imediatamente.</span>
-          </div>
-        </div>
 
-        <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '24px', flexShrink: 0 }}>
-          <input 
-            type="checkbox" 
-            checked={card.status === 'FROZEN'}
-            onChange={handleToggleFreeze}
-            disabled={togglingStatus}
-            style={{ opacity: 0, width: 0, height: 0 }}
-          />
-          <span 
-            style={{
-              position: 'absolute',
-              cursor: 'pointer',
-              top: 0, left: 0, right: 0, bottom: 0,
-              backgroundColor: card.status === 'FROZEN' ? 'var(--color-red)' : 'rgba(255,255,255,0.1)',
-              borderRadius: '20px',
-              transition: '0.3s',
-              display: 'block',
-              opacity: togglingStatus ? 0.6 : 1
-            }}
-          >
+          <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '24px', flexShrink: 0 }}>
+            <input 
+              type="checkbox" 
+              checked={card.status === 'FROZEN'}
+              onChange={handleToggleFreeze}
+              disabled={togglingStatus}
+              style={{ opacity: 0, width: 0, height: 0 }}
+            />
             <span 
               style={{
                 position: 'absolute',
-                content: '""',
-                height: '18px', width: '18px',
-                left: card.status === 'FROZEN' ? '22px' : '4px',
-                bottom: '3px',
-                backgroundColor: 'white',
-                borderRadius: '50%',
-                transition: '0.3s'
+                cursor: 'pointer',
+                top: 0, left: 0, right: 0, bottom: 0,
+                backgroundColor: card.status === 'FROZEN' ? 'var(--color-red)' : 'rgba(255,255,255,0.08)',
+                borderRadius: '20px',
+                transition: '0.3s',
+                display: 'block',
+                opacity: togglingStatus ? 0.6 : 1
               }}
+            >
+              <span 
+                style={{
+                  position: 'absolute',
+                  content: '""',
+                  height: '18px', width: '18px',
+                  left: card.status === 'FROZEN' ? '22px' : '4px',
+                  bottom: '3px',
+                  backgroundColor: 'white',
+                  borderRadius: '50%',
+                  transition: '0.3s'
+                }}
+              />
+            </span>
+          </label>
+        </div>
+
+        {/* Spend Limit Progress Tracker */}
+        <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '16px', padding: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', fontWeight: 600 }}>Limite de Crédito Disponível</span>
+            <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white' }}>
+              ${card.spentAmount.toFixed(2)} <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 500 }}>de ${card.spendingLimit.toFixed(2)}</span>
+            </span>
+          </div>
+          <div style={{ width: '100%', height: '5px', background: 'rgba(255,255,255,0.04)', borderRadius: '3px', overflow: 'hidden' }}>
+            <div 
+              style={{ 
+                width: `${Math.min((card.spentAmount / card.spendingLimit) * 100, 100)}%`, 
+                height: '100%', 
+                background: 'var(--color-mint)', 
+                boxShadow: '0 0 6px rgba(230, 255, 45, 0.1)',
+                borderRadius: '3px',
+                transition: 'width 0.4s ease'
+              }} 
             />
-          </span>
-        </label>
+          </div>
+        </div>
+
       </div>
 
-      {/* 3. Spend Limit Progress Tracker */}
-      <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '16px', padding: '16px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-          <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', fontWeight: 600 }}>Limite Utilizado</span>
-          <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white' }}>
-            ${card.spentAmount.toFixed(2)} <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 500 }}>de ${card.spendingLimit.toFixed(2)}</span>
-          </span>
-        </div>
-        <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.04)', borderRadius: '3px', overflow: 'hidden' }}>
-          <div 
-            style={{ 
-              width: `${Math.min((card.spentAmount / card.spendingLimit) * 100, 100)}%`, 
-              height: '100%', 
-              background: 'var(--color-mint)', 
-              boxShadow: '0 0 8px var(--color-mint-glow)',
-              borderRadius: '3px',
-              transition: 'width 0.4s ease'
-            }} 
-          />
-        </div>
-      </div>
-
-      {/* 4. On-Chain Stablecoin Recarga Box */}
+      {/* 3. On-Chain Stablecoin Recarga Box (Minimalist Clean Card) */}
       {card.depositAddress && (
-        <div style={{ background: 'linear-gradient(135deg, rgba(230, 255, 45, 0.02) 0%, rgba(255,255,255,0.01) 100%)', border: '1px dashed rgba(230, 255, 45, 0.15)', borderRadius: '18px', padding: '16px' }}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
-            <QrCode size={16} style={{ color: 'var(--color-mint)' }} />
-            <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga Instantânea USDT</span>
+        <div style={{ background: 'rgba(255, 255, 255, 0.015)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '18px', padding: '16px' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
+            <QrCode size={15} style={{ color: 'var(--color-mint)' }} />
+            <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga com Cripto</span>
           </div>
           <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', lineHeight: '1.4', marginBottom: '12px' }}>
             Transfira USDT SPL (Solana) ou USDT ERC-20 (Base L2) para o endereço abaixo para aumentar o limite do seu cartão Visa instantaneamente:
@@ -624,10 +629,10 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                 fontFamily: 'var(--font-mono)', 
                 fontSize: '11px', 
                 color: '#fff', 
-                background: 'rgba(0,0,0,0.3)', 
+                background: 'rgba(0,0,0,0.2)', 
                 padding: '8px 12px', 
-                borderRadius: '8px', 
-                border: '1px solid var(--border-fine)',
+                borderRadius: '10px', 
+                border: '1px solid rgba(255,255,255,0.04)',
                 wordBreak: 'break-all',
                 flex: 1
               }}
@@ -637,7 +642,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             <button
               type="button"
               className="btn btn-secondary"
-              style={{ padding: '8px 12px', fontSize: '11.5px', flexShrink: 0, height: '34px', minHeight: '34px', borderRadius: '8px' }}
+              style={{ padding: '8px 12px', fontSize: '11.5px', flexShrink: 0, height: '34px', minHeight: '34px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
               onClick={() => copyToClipboard(card.depositAddress, 'ADDRESS')}
             >
               {copiedText === 'ADDRESS' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} />}
@@ -646,13 +651,13 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         </div>
       )}
 
-      {/* 5. Real-Time Purchases List */}
+      {/* 4. Real-Time Purchases List (Elegant Separators, No Emojis) */}
       <div>
-        <h5 style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '12px', paddingLeft: '4px' }}>Compras Recentes Cartão</h5>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <h5 style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '10px', paddingLeft: '4px' }}>Histórico do Cartão</h5>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
           {cardTransactions.length === 0 ? (
             <div style={{ padding: '24px', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-fine)', borderRadius: '16px', color: 'var(--color-text-muted)', fontSize: '12.5px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'center' }}>
-              <FileText size={20} style={{ opacity: 0.5 }} />
+              <FileText size={18} style={{ opacity: 0.4 }} />
               <span>Nenhuma compra registrada ainda.</span>
             </div>
           ) : (
@@ -663,22 +668,16 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                   display: 'flex', 
                   justifyContent: 'space-between', 
                   alignItems: 'center', 
-                  padding: '12px 14px', 
-                  background: 'rgba(255,255,255,0.02)', 
-                  border: '1px solid var(--border-fine)', 
-                  borderRadius: '12px' 
+                  padding: '14px 4px', 
+                  borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
+                  animationDelay: `${idx * 0.05}s`
                 }}
               >
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'rgba(255,255,255,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px' }}>
-                    🛍️
-                  </div>
-                  <div>
-                    <span style={{ fontSize: '12.5px', fontWeight: 'bold', color: 'white', display: 'block' }}>{tx.merchantName || 'Estabelecimento Visa'}</span>
-                    <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', display: 'block', marginTop: '2px' }}>{new Date(tx.timestamp).toLocaleDateString()}</span>
-                  </div>
+                <div>
+                  <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white', display: 'block' }}>{tx.merchantName || 'Estabelecimento Visa'}</span>
+                  <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', display: 'block', marginTop: '2px' }}>{new Date(tx.timestamp).toLocaleDateString()}</span>
                 </div>
-                <span style={{ fontSize: '13px', fontWeight: 800, color: 'white' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-mono)' }}>
                   -${parseFloat(tx.amount).toFixed(2)} USD
                 </span>
               </div>

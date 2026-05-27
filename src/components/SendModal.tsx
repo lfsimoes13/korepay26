@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Send, AlertTriangle, ShieldCheck, CheckCircle, Info, ChevronRight } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { isValidTronAddress, isValidSolanaAddress, isValidBaseAddress } from '../utils/tronSim';
@@ -46,11 +46,46 @@ export const SendModal: React.FC<SendModalProps> = ({
   const [step, setStep] = useState(1);
   const [showNetworkSelector, setShowNetworkSelector] = useState(false);
 
+  // Auto-select network with the highest USDT balance on mount
+  useEffect(() => {
+    if (isOpen) {
+      const solBal = userWallet.usdtSolBalance || 0;
+      const baseBal = userWallet.usdtBaseBalance || 0;
+      const tronBal = userWallet.usdtBalance || 0;
+      const ethBal = userWallet.usdtEthBalance || 0;
+
+      let highestChain: 'SOLANA' | 'BASE' | 'TRON' | 'ETHEREUM' = 'SOLANA';
+      let highestBal = solBal;
+
+      if (baseBal > highestBal) {
+        highestChain = 'BASE';
+        highestBal = baseBal;
+      }
+      if (tronBal > highestBal) {
+        highestChain = 'TRON';
+        highestBal = tronBal;
+      }
+      if (ethBal > highestBal) {
+        highestChain = 'ETHEREUM';
+        highestBal = ethBal;
+      }
+
+      setChain(highestChain);
+      setToken('USDT');
+    }
+  }, [isOpen, userWallet]);
+
+  // Responsive font size for numeral crypto inputs
+  const amountFontSize = amount.length > 8 ? '36px' : amount.length > 6 ? '48px' : amount.length > 4 ? '58px' : '72px';
+
   const handleChainAndTokenChange = (newChain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM', newToken: 'USDT' | 'TRX' | 'SOL' | 'ETH') => {
+    const chainChanged = newChain !== chain;
     setChain(newChain);
     setToken(newToken);
-    setRecipient('');
-    setRecipientError('');
+    if (chainChanged) {
+      setRecipient('');
+      setRecipientError('');
+    }
     
     // Validate amount with new chain/token balance
     const currentBal = 
@@ -540,7 +575,7 @@ export const SendModal: React.FC<SendModalProps> = ({
       `}</style>
 
       {/* 3-STEP ANIMATED FLOW FORM */}
-      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ minHeight: '520px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '24px', position: 'relative' }}>
+      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '24px', position: 'relative', height: '100%' }}>
         
         {step === 1 && (
           <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px', animationDuration: '0.3s', flex: 1, justifyContent: 'space-between' }}>
@@ -551,6 +586,57 @@ export const SendModal: React.FC<SendModalProps> = ({
                 <span style={{ fontSize: '11.5px', color: 'var(--color-text-muted)' }}>
                   Enviando de sua carteira digital segura
                 </span>
+              </div>
+
+              {/* CURRENCY SEGMENTED SELECTOR */}
+              <div style={{ display: 'flex', justifyContent: 'center', marginTop: '16px', marginBottom: '-25px' }}>
+                <div style={{ 
+                  display: 'inline-flex', 
+                  background: 'rgba(255, 255, 255, 0.02)', 
+                  border: '1px solid rgba(255, 255, 255, 0.06)', 
+                  borderRadius: '20px', 
+                  padding: '4px',
+                  alignItems: 'center',
+                  backdropFilter: 'blur(10px)'
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => handleChainAndTokenChange(chain, 'USDT')}
+                    style={{
+                      background: token === 'USDT' ? 'var(--color-mint)' : 'transparent',
+                      border: 'none',
+                      borderRadius: '16px',
+                      padding: '8px 20px',
+                      color: token === 'USDT' ? '#06060c' : '#888',
+                      fontWeight: 800,
+                      fontSize: '12px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                    }}
+                  >
+                    USDT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const native = chain === 'SOLANA' ? 'SOL' : chain === 'TRON' ? 'TRX' : 'ETH';
+                      handleChainAndTokenChange(chain, native);
+                    }}
+                    style={{
+                      background: token !== 'USDT' ? 'var(--color-mint)' : 'transparent',
+                      border: 'none',
+                      borderRadius: '16px',
+                      padding: '8px 20px',
+                      color: token !== 'USDT' ? '#06060c' : '#888',
+                      fontWeight: 800,
+                      fontSize: '12px',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
+                    }}
+                  >
+                    {chain === 'SOLANA' ? 'SOL' : chain === 'TRON' ? 'TRX' : 'ETH'} (Nativo)
+                  </button>
+                </div>
               </div>
 
               {/* INPUT DE QUANTIA ULTRA GIGANTE */}
@@ -567,13 +653,14 @@ export const SendModal: React.FC<SendModalProps> = ({
                       border: 'none',
                       outline: 'none',
                       textAlign: 'center',
-                      fontSize: '72px',
+                      fontSize: amountFontSize,
                       fontWeight: 900,
                       color: 'white',
                       fontFamily: 'var(--font-display)',
-                      width: '220px',
+                      width: '240px',
                       caretColor: 'var(--color-mint)',
-                      padding: 0
+                      padding: 0,
+                      transition: 'font-size 0.15s ease'
                     }}
                   />
                   <span style={{ fontSize: '28px', fontWeight: 900, color: 'var(--color-mint)' }}>{token}</span>
@@ -696,7 +783,7 @@ export const SendModal: React.FC<SendModalProps> = ({
                   </div>
 
                   <p style={{ fontSize: '11.5px', color: 'var(--color-text-muted)', marginBottom: '20px', lineHeight: '1.4' }}>
-                    Selecione a rede blockchain e o token correspondente para pagar pelo envio.
+                    Selecione a rede blockchain de origem para pagar pelo envio. O USDT sempre será selecionado por padrão.
                   </p>
 
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
@@ -705,57 +792,45 @@ export const SendModal: React.FC<SendModalProps> = ({
                         id: 'SOLANA' as const, 
                         name: 'Solana', 
                         icon: <SolanaIcon size={20} />, 
-                        color: 'rgba(230, 255, 45, 0.10)', 
-                        borderColor: 'rgba(230, 255, 45, 0.3)',
+                        color: 'rgba(0, 229, 163, 0.08)', 
+                        borderColor: 'rgba(0, 229, 163, 0.3)',
                         feeInfo: 'Grátis (Gasless) ✨',
                         speedInfo: '~2s',
                         recommendation: 'Recomendado',
-                        tokens: [
-                          { name: 'USDT', balance: userWallet.usdtSolBalance || 0 },
-                          { name: 'SOL', balance: userWallet.solBalance }
-                        ]
+                        usdtBalance: userWallet.usdtSolBalance || 0
                       },
                       { 
                         id: 'TRON' as const, 
                         name: 'TRON', 
                         icon: <TronIcon size={20} />, 
-                        color: 'rgba(255, 51, 68, 0.10)', 
+                        color: 'rgba(255, 51, 68, 0.08)', 
                         borderColor: 'rgba(255, 51, 68, 0.3)',
                         feeInfo: 'Taxa: ~$0.60',
                         speedInfo: '~3s',
                         recommendation: 'Veloz',
-                        tokens: [
-                          { name: 'USDT', balance: userWallet.usdtBalance },
-                          { name: 'TRX', balance: userWallet.trxBalance }
-                        ]
+                        usdtBalance: userWallet.usdtBalance || 0
                       },
                       { 
                         id: 'BASE' as const, 
                         name: 'Base L2', 
                         icon: <BaseIcon size={20} />, 
-                        color: 'rgba(0, 82, 255, 0.10)', 
+                        color: 'rgba(0, 82, 255, 0.08)', 
                         borderColor: 'rgba(0, 82, 255, 0.3)',
                         feeInfo: 'Taxa: ~$0.50',
                         speedInfo: '~5s',
                         recommendation: 'Barato L2',
-                        tokens: [
-                          { name: 'USDT', balance: userWallet.usdtBaseBalance || 0 },
-                          { name: 'ETH', balance: userWallet.ethBalance }
-                        ]
+                        usdtBalance: userWallet.usdtBaseBalance || 0
                       },
                       { 
                         id: 'ETHEREUM' as const, 
                         name: 'Ethereum L1', 
                         icon: <EthereumIcon size={20} />, 
-                        color: 'rgba(98, 126, 234, 0.10)', 
+                        color: 'rgba(98, 126, 234, 0.08)', 
                         borderColor: 'rgba(98, 126, 234, 0.3)',
                         feeInfo: 'Taxa: ~$1.50',
                         speedInfo: '~12s',
                         recommendation: 'Caro L1',
-                        tokens: [
-                          { name: 'USDT', balance: userWallet.usdtEthBalance || 0 },
-                          { name: 'ETH', balance: userWallet.ethMainnetBalance || 0 }
-                        ]
+                        usdtBalance: userWallet.usdtEthBalance || 0
                       }
                     ].map((item) => {
                       const isSelectedChain = chain === item.id;
@@ -763,63 +838,61 @@ export const SendModal: React.FC<SendModalProps> = ({
                       return (
                         <div
                           key={item.id}
+                          onClick={() => {
+                            handleChainAndTokenChange(item.id, 'USDT');
+                            setShowNetworkSelector(false);
+                          }}
                           style={{
                             borderRadius: '20px',
                             background: isSelectedChain ? item.color : 'rgba(255, 255, 255, 0.01)',
-                            border: isSelectedChain ? `1px solid ${item.borderColor}` : '1px solid rgba(255, 255, 255, 0.04)',
-                            padding: '12px',
-                            transition: 'all 0.2s ease',
+                            border: isSelectedChain ? `1.5px solid var(--color-mint)` : '1px solid rgba(255, 255, 255, 0.06)',
+                            padding: '16px',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'space-between',
+                            height: '135px',
+                            textAlign: 'left',
+                            boxShadow: isSelectedChain ? '0 8px 24px rgba(0, 229, 163, 0.1)' : 'none'
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              {item.icon}
-                              <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'white' }}>{item.name}</span>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                {item.icon}
+                                <span style={{ fontSize: '13px', fontWeight: 800, color: 'white' }}>{item.name}</span>
+                              </div>
                             </div>
-                            <span style={{ fontSize: '8px', color: item.id === 'SOLANA' ? 'var(--color-mint)' : 'rgba(255,255,255,0.4)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', background: 'rgba(255,255,255,0.03)', padding: '2px 6px', borderRadius: '6px' }}>
-                              {item.recommendation}
-                            </span>
+
+                            {item.recommendation && (
+                              <span style={{ 
+                                fontSize: '8px', 
+                                color: isSelectedChain ? 'var(--color-mint)' : 'rgba(255,255,255,0.5)', 
+                                fontWeight: 900, 
+                                textTransform: 'uppercase', 
+                                letterSpacing: '0.05em', 
+                                background: isSelectedChain ? 'rgba(0, 229, 163, 0.15)' : 'rgba(255,255,255,0.04)', 
+                                padding: '2px 6px', 
+                                borderRadius: '6px',
+                                display: 'inline-block',
+                                marginBottom: '8px'
+                              }}>
+                                {item.recommendation}
+                              </span>
+                            )}
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '4px' }}>
+                              <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Saldo USDT</span>
+                              <span style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-mono)' }}>
+                                {item.usdtBalance.toFixed(2)} <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)', fontWeight: 800 }}>USDT</span>
+                              </span>
+                            </div>
                           </div>
 
-                          <div style={{ fontSize: '9px', color: 'var(--color-text-gray)', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
+                          <div style={{ borderTop: '1px solid rgba(255,255,255,0.04)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', color: 'var(--color-text-gray)', fontWeight: 700 }}>
                             <span>{item.feeInfo}</span>
-                            <span>{item.speedInfo}</span>
-                          </div>
-
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            {item.tokens.map((tok) => {
-                              const isSelectedToken = isSelectedChain && token === tok.name;
-                              return (
-                                <button
-                                  type="button"
-                                  key={tok.name}
-                                  onClick={() => {
-                                    handleChainAndTokenChange(item.id, tok.name as any);
-                                    setShowNetworkSelector(false);
-                                  }}
-                                  style={{
-                                    background: isSelectedToken ? 'var(--color-mint)' : 'rgba(255, 255, 255, 0.03)',
-                                    border: 'none',
-                                    borderRadius: '10px',
-                                    padding: '6px 10px',
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                    color: isSelectedToken ? '#06060c' : '#ccc',
-                                    fontWeight: 800,
-                                    fontSize: '11px',
-                                    cursor: 'pointer',
-                                    width: '100%',
-                                    textAlign: 'left'
-                                  }}
-                                >
-                                  <span>{tok.name}</span>
-                                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px' }}>
-                                    {tok.balance.toFixed(tok.name === 'ETH' ? 4 : 2)}
-                                  </span>
-                                </button>
-                              );
-                            })}
+                            <span style={{ color: 'var(--color-mint)' }}>{item.speedInfo}</span>
                           </div>
                         </div>
                       );
@@ -842,7 +915,7 @@ export const SendModal: React.FC<SendModalProps> = ({
             <button
               type="button"
               className="kast-btn-primary"
-              style={{ width: '100%', padding: '18px', cursor: 'pointer', fontSize: '15px', fontWeight: 'bold' }}
+              style={{ width: '100%', padding: '18px', cursor: 'pointer', fontSize: '15px', fontWeight: 'bold', marginTop: 'auto' }}
               disabled={!amount || parseFloat(amount) <= 0 || !!amountError}
               onClick={() => setStep(2)}
             >
@@ -1046,7 +1119,7 @@ export const SendModal: React.FC<SendModalProps> = ({
             <button
               type="button"
               className="kast-btn-primary"
-              style={{ width: '100%', padding: '18px', cursor: 'pointer', fontSize: '15px', fontWeight: 'bold' }}
+              style={{ width: '100%', padding: '18px', cursor: 'pointer', fontSize: '15px', fontWeight: 'bold', marginTop: 'auto' }}
               disabled={!recipient || !!recipientError}
               onClick={() => setStep(3)}
             >
@@ -1181,7 +1254,7 @@ export const SendModal: React.FC<SendModalProps> = ({
             <button
               type="submit"
               className="kast-btn-primary"
-              style={{ width: '100%', padding: '18px', cursor: 'pointer', marginTop: '10px', fontSize: '15px', fontWeight: 'bold', boxShadow: '0 8px 25px var(--color-mint-glow)' }}
+              style={{ width: '100%', padding: '18px', cursor: 'pointer', marginTop: 'auto', fontSize: '15px', fontWeight: 'bold', boxShadow: '0 8px 25px var(--color-mint-glow)' }}
             >
               <span>Assinar com Privy e Enviar</span>
               <ChevronRight size={18} />

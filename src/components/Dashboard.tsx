@@ -325,11 +325,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                     <span className="karta-grid-action-text">Ponte/Bridge</span>
                   </button>
-                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('settings')}>
+                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('accounts')}>
                     <div className="karta-grid-action-icon">
-                      <SettingsIcon size={20} />
+                      <CreditCard size={20} />
                     </div>
-                    <span className="karta-grid-action-text">Ajustes</span>
+                    <span className="karta-grid-action-text">Cartão Visa</span>
                   </button>
                 </div>
 
@@ -845,12 +845,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {currentTab === 'swap' && <div className="kast-nav-dot" />}
           </button>
           */}
-
-          <button className={`kast-nav-item ${currentTab === 'settings' ? 'active' : ''}`} onClick={() => setCurrentTab('settings')}>
-            <SettingsIcon size={20} />
-            <span className="kast-nav-text">Ajustes</span>
-            {currentTab === 'settings' && <div className="kast-nav-dot" />}
-          </button>
         </nav>
 
         {/* DRAWER 1: DEPOSIT / RECEIVE DRAWER */}
