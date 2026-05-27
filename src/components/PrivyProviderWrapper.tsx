@@ -17,7 +17,7 @@ export const PrivyProviderWrapper: React.FC<PrivyWrapperProps> = ({ children, ap
     <PrivyProvider
       appId={appId}
       config={{
-        loginMethods: ['email', 'google', 'wallet'],
+        loginMethods: ['email', 'google', 'wallet', 'telegram'],
         appearance: {
           theme: 'dark',
           accentColor: '#E6FF2D', // Veloce Neon Lime
