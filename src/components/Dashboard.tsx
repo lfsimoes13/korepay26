@@ -743,6 +743,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 inline={true}
                 baseRpc={baseRpc}
                 baseUsdtContract={baseUsdtContract}
+                ethereumRpc={ethereumRpc}
+                ethereumUsdtContract={ethereumUsdtContract}
               />
             </div>
           )}

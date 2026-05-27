@@ -4,7 +4,7 @@ import confetti from 'canvas-confetti';
 import type { MockWallet } from '../utils/tronSim';
 import { BaseIcon, SolanaIcon } from './NetworkIcons';
 import { createPublicClient, createWalletClient, http, custom, getAddress } from 'viem';
-import { base, baseSepolia } from 'viem/chains';
+import { base, baseSepolia, mainnet } from 'viem/chains';
 
 import { useWallets } from '@privy-io/react-auth';
 
@@ -16,6 +16,8 @@ interface BridgePanelProps {
   inline?: boolean;
   baseRpc: string;
   baseUsdtContract: string;
+  ethereumRpc?: string;
+  ethereumUsdtContract?: string;
 }
 
 type BridgeStatus = 'IDLE' | 'FETCHING_QUOTE' | 'NEEDS_APPROVAL' | 'APPROVING' | 'AWAITING_BRIDGE_SIGNATURE' | 'BROADCASTING' | 'SUCCESS' | 'ERROR';
@@ -57,9 +59,12 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
   logAction,
   inline = false,
   baseRpc,
-  baseUsdtContract
+  baseUsdtContract,
+  ethereumRpc,
+  ethereumUsdtContract
 }) => {
   const { wallets } = useWallets();
+  const [sourceChain, setSourceChain] = useState<'BASE' | 'ETHEREUM'>('BASE');
   const [fromAmount, setFromAmount] = useState('');
   const [toAmount, setToAmount] = useState('');
   const [status, setStatus] = useState<BridgeStatus>('IDLE');
@@ -74,6 +79,12 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
 
   // Hover states for premium custom buttons
   const [isHoveredAction, setIsHoveredAction] = useState(false);
+
+  const isBase = sourceChain === 'BASE';
+  const fromChainId = isBase ? '8453' : '1';
+  const fromTokenContract = isBase ? baseUsdtContract : (ethereumUsdtContract || '0xdAC17F958D2ee523a2206206994597C13d831ec7');
+  const currentRpc = isBase ? baseRpc : (ethereumRpc || 'https://ethereum-rpc.publicnode.com');
+  const currentBalance = isBase ? (userWallet.usdtBaseBalance || 0) : (userWallet.usdtEthBalance || 0);
 
   useEffect(() => {
     setFromAmount('');
@@ -100,10 +111,10 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
 
       try {
         const amountVal = parseFloat(fromAmount);
-        const amountInDecimals = Math.round(amountVal * 1_000_000); // 6 decimals for Base USDT
+        const amountInDecimals = Math.round(amountVal * 1_000_000); // 6 decimals for EVM USDT
 
         // Query official Li.Fi Quote API
-        const url = `https://li.quest/v1/quote?fromChain=8453&toChain=1151111081099710&fromToken=${baseUsdtContract}&toToken=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&fromAddress=${userWallet.baseAddress}&toAddress=${userWallet.solAddress}&fromAmount=${amountInDecimals}&slippage=0.005`;
+        const url = `https://li.quest/v1/quote?fromChain=${fromChainId}&toChain=1151111081099710&fromToken=${fromTokenContract}&toToken=Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB&fromAddress=${userWallet.baseAddress}&toAddress=${userWallet.solAddress}&fromAmount=${amountInDecimals}&slippage=0.005`;
         
         const lifiKey = import.meta.env.VITE_LIFI_API_KEY || '';
         const headers: Record<string, string> = {
@@ -129,11 +140,11 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
         
         // Check allowance programmatically
         const publicClient = createPublicClient({
-          transport: http(baseRpc),
+          transport: http(currentRpc),
         });
         const owner = getAddress(userWallet.baseAddress);
         const spender = getAddress(quote.transactionRequest.to);
-        const usdtAddress = getAddress(baseUsdtContract);
+        const usdtAddress = getAddress(fromTokenContract);
 
         const currentAllowance = await publicClient.readContract({
           address: usdtAddress,
@@ -164,7 +175,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
       active = false;
       clearTimeout(timer);
     };
-  }, [fromAmount, isOpen, inline, baseRpc, baseUsdtContract, userWallet.baseAddress, userWallet.solAddress]);
+  }, [fromAmount, isOpen, inline, baseRpc, baseUsdtContract, ethereumRpc, ethereumUsdtContract, sourceChain, userWallet.baseAddress, userWallet.solAddress]);
 
   if (!isOpen && !inline) return null;
 
@@ -172,14 +183,14 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
     const val = e.target.value;
     setFromAmount(val);
     const num = parseFloat(val);
-    const available = userWallet.usdtBaseBalance || 0;
+    const available = currentBalance;
 
     if (!val) {
       setAmountError('Quantia é obrigatória.');
     } else if (isNaN(num) || num <= 0) {
       setAmountError('Digite um valor maior do que zero.');
     } else if (num > available) {
-      setAmountError(`Saldo insuficiente. Você tem ${available.toFixed(2)} USDT no Base.`);
+      setAmountError(`Saldo insuficiente. Você tem ${available.toFixed(2)} USDT no ${isBase ? 'Base' : 'Ethereum'}.`);
     } else {
       setAmountError('');
     }
@@ -198,19 +209,19 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
       const amountVal = parseFloat(fromAmount);
       const amountInDecimals = Math.round(amountVal * 1_000_000);
 
-      let chain = baseRpc.includes('sepolia') ? baseSepolia : base;
+      let chainObj = !isBase ? mainnet : (baseRpc.includes('sepolia') ? baseSepolia : base);
       const owner = getAddress(userWallet.baseAddress);
       const spender = getAddress(quoteResponse.transactionRequest.to);
-      const usdtAddress = getAddress(baseUsdtContract);
+      const usdtAddress = getAddress(fromTokenContract);
 
       const walletClient = createWalletClient({
         account: owner,
-        chain,
+        chain: chainObj,
         transport: custom(provider),
       });
 
       const publicClient = createPublicClient({
-        transport: http(baseRpc),
+        transport: http(currentRpc),
       });
 
       // Step 1: Execute ERC-20 Approve if needed
@@ -225,7 +236,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
           args: [spender, BigInt(amountInDecimals)],
         });
 
-        logAction('info', `Transação de aprovação enviada. Aguardando confirmação no bloco L2...`);
+        logAction('info', `Transação de aprovação enviada. Aguardando confirmação no bloco de origem...`);
         
         // Wait for tx confirmation
         const receipt = await publicClient.waitForTransactionReceipt({ hash: approveTx });
@@ -255,7 +266,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
       
       const receipt = await publicClient.waitForTransactionReceipt({ hash: bridgeTx });
       if (receipt.status !== 'success') {
-        throw new Error('A transação da ponte falhou na L2.');
+        throw new Error('A transação da ponte falhou na rede de origem.');
       }
 
       setTxHashResult(bridgeTx);
@@ -365,24 +376,99 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
         <ArrowLeftRight size={24} style={{ color: '#0052FF', flexShrink: 0, marginTop: '2px' }} />
         <span>
           <strong>Transferência de Rede (Ponte Cross-Chain)</strong>:
-          Mova seus dólares de forma segura entre a rede <strong>Base Sepolia L2</strong> e a <strong>Solana Devnet</strong> usando o roteamento otimizado inteligente do <strong>Li.Fi</strong>.
+          Mova seus dólares de forma segura de redes EVM (<strong>Base L2</strong> ou <strong>Ethereum Mainnet</strong>) para a rede <strong>Solana</strong> usando o roteamento otimizado inteligente da <strong>Li.Fi</strong>.
         </span>
       </div>
 
       <div className="kast-campaign-container">
         
-        {/* ORIGIN BALANCE (USDT BASE L2) */}
+        {/* NETWORK SELECTOR (Base vs Ethereum) */}
+        <div className="kast-form-group" style={{ marginBottom: '20px' }}>
+          <label className="kast-label" style={{ marginBottom: '8px', display: 'block' }}>Rede de Origem</label>
+          <div style={{ display: 'flex', gap: '10px' }}>
+            {/* Base Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setSourceChain('BASE');
+                setFromAmount('');
+                setAmountError('');
+                setQuoteError(null);
+                setQuoteResponse(null);
+                setToAmount('');
+              }}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '12px',
+                borderRadius: '16px',
+                background: sourceChain === 'BASE' ? 'rgba(0, 82, 255, 0.15)' : 'rgba(255, 255, 255, 0.02)',
+                border: sourceChain === 'BASE' ? '1px solid rgba(0, 82, 255, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                color: sourceChain === 'BASE' ? 'white' : '#888'
+              }}
+            >
+              <BaseIcon size={16} />
+              <span style={{ fontSize: '12px', fontWeight: 700 }}>Base L2</span>
+            </button>
+
+            {/* Ethereum Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setSourceChain('ETHEREUM');
+                setFromAmount('');
+                setAmountError('');
+                setQuoteError(null);
+                setQuoteResponse(null);
+                setToAmount('');
+              }}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '12px',
+                borderRadius: '16px',
+                background: sourceChain === 'ETHEREUM' ? 'rgba(98, 126, 234, 0.15)' : 'rgba(255, 255, 255, 0.02)',
+                border: sourceChain === 'ETHEREUM' ? '1px solid rgba(98, 126, 234, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                color: sourceChain === 'ETHEREUM' ? 'white' : '#888'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', color: '#627eea' }}>
+                <svg width="14" height="14" viewBox="0 0 784 1277" fill="currentColor">
+                  <path d="M392 0L383 31v836l9 9 392-232z" fill="#627EEA"/>
+                  <path d="M392 0L0 643l392 232V0z" fill="#39519F"/>
+                  <path d="M392 906l-5 6v354l5 11 392-550z" fill="#627EEA"/>
+                  <path d="M392 1277V906L0 727z" fill="#39519F"/>
+                  <path d="M392 836l392-232-392-181z" fill="#C0CBF6"/>
+                  <path d="M0 604l392 232V423z" fill="#8C9FDB"/>
+                </svg>
+              </div>
+              <span style={{ fontSize: '12px', fontWeight: 700 }}>Ethereum</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ORIGIN BALANCE */}
         <div className="kast-form-group">
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
             <label className="kast-label" style={{ margin: 0 }}>De (Origem)</label>
             <span 
               style={{ fontSize: '11px', color: '#0052FF', cursor: 'pointer', fontWeight: 700 }}
               onClick={() => {
-                setFromAmount((userWallet.usdtBaseBalance || 0).toString());
+                setFromAmount(currentBalance.toString());
                 setAmountError('');
               }}
             >
-              Saldo Base: {(userWallet.usdtBaseBalance || 0).toFixed(2)} USDT
+              Saldo {isBase ? 'Base' : 'Ethereum'}: {currentBalance.toFixed(2)} USDT
             </span>
           </div>
 
@@ -398,9 +484,22 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
                 disabled={status === 'FETCHING_QUOTE'}
                 style={{ flex: 1 }}
               />
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0, 82, 255, 0.08)', padding: '6px 12px', borderRadius: '14px', border: '1px solid rgba(0, 82, 255, 0.15)' }}>
-                <BaseIcon size={14} />
-                <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT Base</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: isBase ? 'rgba(0, 82, 255, 0.08)' : 'rgba(98, 126, 234, 0.08)', padding: '6px 12px', borderRadius: '14px', border: isBase ? '1px solid rgba(0, 82, 255, 0.15)' : '1px solid rgba(98, 126, 234, 0.15)' }}>
+                {isBase ? (
+                  <BaseIcon size={14} />
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', color: '#627eea' }}>
+                    <svg width="12" height="12" viewBox="0 0 784 1277" fill="currentColor">
+                      <path d="M392 0L383 31v836l9 9 392-232z" fill="#627EEA"/>
+                      <path d="M392 0L0 643l392 232V0z" fill="#39519F"/>
+                      <path d="M392 906l-5 6v354l5 11 392-550z" fill="#627EEA"/>
+                      <path d="M392 1277V906L0 727z" fill="#39519F"/>
+                      <path d="M392 836l392-232-392-181z" fill="#C0CBF6"/>
+                      <path d="M0 604l392 232V423z" fill="#8C9FDB"/>
+                    </svg>
+                  </div>
+                )}
+                <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT {isBase ? 'Base' : 'Ethereum'}</span>
               </div>
             </div>
           </div>
@@ -505,14 +604,14 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>Taxa de Câmbio Bridge:</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'white' }}>
-                1 USDT Base ≈ {(Number(quoteResponse.estimate.toAmount) / Number(quoteResponse.action.fromAmount)).toFixed(5)} USDT Solana
+                1 USDT {isBase ? 'Base' : 'Ethereum'} ≈ {(Number(quoteResponse.estimate.toAmount) / Number(quoteResponse.action.fromAmount)).toFixed(5)} USDT Solana
               </span>
             </div>
             
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>Taxa de Rede (Est. Gas):</span>
               <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--color-mint)' }}>
-                ${quoteResponse.estimate.gasCosts?.[0]?.amountUsd ? parseFloat(quoteResponse.estimate.gasCosts[0].amountUsd).toFixed(2) : '0.05'} L2 Gas
+                ${quoteResponse.estimate.gasCosts?.[0]?.amountUsd ? parseFloat(quoteResponse.estimate.gasCosts[0].amountUsd).toFixed(2) : '0.05'} {isBase ? 'L2 Gas' : 'Mainnet Gas'}
               </span>
             </div>
 
