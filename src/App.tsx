@@ -63,7 +63,7 @@ export const App: React.FC = () => {
   const [rpcUrl, setRpcUrl] = useState<string>(() => localStorage.getItem('veloce_config_rpc_url') || INITIAL_RPC_URL);
 
   // Solana & Base EVM States
-  const [solanaRpc, setSolanaRpc] = useState<string>(() => localStorage.getItem('veloce_config_solana_rpc') || 'https://solana-mainnet.rpc.extrnode.com');
+  const [solanaRpc, setSolanaRpc] = useState<string>(() => localStorage.getItem('veloce_config_solana_rpc') || 'https://solana-rpc.publicnode.com');
   const [solanaUsdtMint, setSolanaUsdtMint] = useState<string>(() => localStorage.getItem('veloce_config_solana_usdt_mint') || 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB');
   const [baseRpc, setBaseRpc] = useState<string>(() => localStorage.getItem('veloce_config_base_rpc') || 'https://mainnet.base.org');
   const [baseUsdtContract, setBaseUsdtContract] = useState<string>(() => localStorage.getItem('veloce_config_base_usdt_contract') || '0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea');
