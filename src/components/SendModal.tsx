@@ -318,47 +318,53 @@ export const SendModal: React.FC<SendModalProps> = ({
       return;
     }
 
-    const requiredAmount = token === 'USDT' ? numAmount + 0.50 : numAmount;
+    // Balance check — when paymaster is active, total = amount + appFee + paymasterFee
+    const appFeeLocal = token === 'USDT' ? 0.50 : 0;
+    const paymasterFeeLocal = payGasWithUsdt ? paymasterFeeUsdt : 0;
+    const requiredAmount = numAmount + appFeeLocal + paymasterFeeLocal;
     if (requiredAmount > currentBalance) {
-      setAmountError(token === 'USDT' 
-        ? `Saldo insuficiente. Envio + Taxa requer ${requiredAmount.toFixed(2)} USDT.`
+      setAmountError(token === 'USDT'
+        ? `Saldo insuficiente. Total necessário: ${requiredAmount.toFixed(2)} USDT (Saldo: ${currentBalance.toFixed(2)} USDT).`
         : 'Saldo insuficiente.'
       );
       return;
     }
 
-    // Gas fuel fee checking
-    if (chain === 'TRON') {
-      const fee = token === 'USDT' ? 5.2 : 0.1;
-      const isGasless = isGaslessEnabled && token === 'USDT';
-      if (!isGasless && token === 'USDT' && userWallet.trxBalance < fee) {
-        setAmountError(`Saldo de TRX insuficiente para pagar taxas de gas (${fee} TRX necessários).`);
-        return;
-      }
-    } else if (chain === 'SOLANA') {
-      const fee = 0.00005;
-      const isGasless = isGaslessEnabled && token === 'USDT';
-      if (!isGasless && userWallet.solBalance < fee) {
-        setAmountError(`Saldo de SOL insuficiente para pagar taxas de gas (${fee} SOL necessários).`);
-        return;
-      }
-    } else if (chain === 'BASE') {
-      const fee = 0.00015;
-      if (token === 'USDT' && userWallet.ethBalance < fee) {
-        setAmountError(`Saldo de ETH insuficiente para pagar taxas de gas (${fee} ETH necessários).`);
-        return;
-      }
-    } else if (chain === 'ETHEREUM') {
-      const fee = 0.0015;
-      if (token === 'USDT' && (userWallet.ethMainnetBalance || 0) < fee) {
-        setAmountError(`Saldo de ETH insuficiente para pagar taxas de gas (${fee} ETH necessários).`);
-        return;
+    // Gas fuel fee check — SKIP entirely when Paymaster is handling gas via USDT
+    if (!payGasWithUsdt) {
+      if (chain === 'TRON') {
+        const fee = token === 'USDT' ? 5.2 : 0.1;
+        const isGaslessLocal = isGaslessEnabled && token === 'USDT';
+        if (!isGaslessLocal && token === 'USDT' && userWallet.trxBalance < fee) {
+          setAmountError(`Saldo de TRX insuficiente para pagar taxas de gas (${fee} TRX necessários).`);
+          return;
+        }
+      } else if (chain === 'SOLANA') {
+        const fee = 0.00005;
+        const isGaslessLocal = isGaslessEnabled && token === 'USDT';
+        if (!isGaslessLocal && userWallet.solBalance < fee) {
+          setAmountError(`Saldo de SOL insuficiente para pagar taxas de gas (${fee} SOL necessários).`);
+          return;
+        }
+      } else if (chain === 'BASE') {
+        const fee = 0.00015;
+        if (token === 'USDT' && userWallet.ethBalance < fee) {
+          setAmountError(`Saldo de ETH insuficiente para pagar taxas de gas (${fee} ETH necessários).`);
+          return;
+        }
+      } else if (chain === 'ETHEREUM') {
+        const fee = 0.0015;
+        if (token === 'USDT' && (userWallet.ethMainnetBalance || 0) < fee) {
+          setAmountError(`Saldo de ETH insuficiente para pagar taxas de gas (${fee} ETH necessários).`);
+          return;
+        }
       }
     }
 
-    // Open Privy Waas Signature Panel
+    // All checks passed — open Privy WaaS Signature Panel
+    setAmountError('');
     setSigningStatus('AWAITING_PRIVY_SIGNATURE');
-    logAction('info', `[${chain}] Iniciando transação: Enviar ${amount} ${token} de ${senderAddress} para ${recipient}`);
+    logAction('info', `[${chain}] Iniciando transação: Enviar ${amount} ${token} de ${senderAddress} para ${recipient}${payGasWithUsdt ? ` (Paymaster ativo — taxa de gás: ${paymasterFeeUsdt.toFixed(2)} USDT)` : ''}`);
   };
 
   const handleConfirmSignature = async () => {
