@@ -15,7 +15,6 @@ import {
   Eye,
   X,
   Lock,
-  User,
   ArrowLeftRight,
   CreditCard
 } from 'lucide-react';
@@ -28,7 +27,7 @@ import { SendModal } from './SendModal';
 import { ReceiveModal } from './ReceiveModal';
 import { BridgePanel } from './BridgePanel';
 import { RainCardPanel } from './RainCardPanel';
-import { TronIcon, SolanaIcon, BaseIcon, UsdtIcon, EthereumIcon } from './NetworkIcons';
+import { TronIcon, SolanaIcon, BaseIcon, EthereumIcon } from './NetworkIcons';
 
 interface DashboardProps {
   userWallet: MockWallet;
@@ -242,11 +241,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {/* Desktop Sidebar (Visible on screens > 1024px) */}
         <aside className="desktop-sidebar">
           {/* Brand Logo */}
-          <div className="sidebar-brand">
-            <div className="sidebar-brand-logo">
-              <UsdtIcon size={20} />
-            </div>
-            <span className="sidebar-brand-name">VELOCE BANK</span>
+          <div className="sidebar-brand" style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', borderBottom: '1px solid rgba(255, 255, 255, 0.03)', marginBottom: '16px', gap: '8px' }}>
+            <img src="/logo.png" alt="ShiftPay Logo" style={{ height: '28px', objectFit: 'contain' }} />
           </div>
 
           {/* Mini-Widget Profile */}
@@ -338,9 +334,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {/* Header section matching Karta.social */}
           <header className="karta-header">
             {currentTab === 'home' || currentTab === 'accounts' ? (
-              <div className="karta-avatar-btn" onClick={() => setShowAvatarDrawer(true)}>
-                <User size={20} style={{ color: '#000' }} />
-                <div className="karta-avatar-badge">
+              <div 
+                className="karta-avatar-btn" 
+                onClick={() => setShowAvatarDrawer(true)}
+                style={{ background: 'transparent', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}
+              >
+                <img src="/icon.png" alt="ShiftPay Icon" style={{ width: '40px', height: '40px', borderRadius: '12px', objectFit: 'contain' }} />
+                <div className="karta-avatar-badge" style={{ bottom: '-4px', right: '-4px' }}>
                   <SettingsIcon size={8} />
                 </div>
               </div>
@@ -355,7 +355,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             )}
 
             <div className="karta-header-title">
-              {currentTab === 'home' || currentTab === 'accounts' ? 'SALDO VELOCE (USDT)' : 
+              {currentTab === 'home' || currentTab === 'accounts' ? 'SALDO SHIFTPAY (USDT)' : 
                currentTab === 'pay' ? 'ENVIAR CRIPTO' : 
                currentTab === 'swap' ? 'CÂMBIO / SWAP' : 
                currentTab === 'bridge' ? 'PONTE / BRIDGE' : 

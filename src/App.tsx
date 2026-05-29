@@ -223,21 +223,17 @@ export const App: React.FC = () => {
                   width: '64px', 
                   height: '64px', 
                   borderRadius: '18px', 
-                  background: 'linear-gradient(135deg, #03242e 0%, #E6FF2D 100%)', 
-                  color: '#fff', 
+                  background: 'transparent', 
                   display: 'flex', 
                   alignItems: 'center', 
                   justifyContent: 'center', 
-                  fontSize: '28px', 
-                  fontWeight: 900, 
-                  fontFamily: 'var(--font-display)', 
                   marginBottom: '24px',
-                  boxShadow: '0 8px 24px rgba(230, 255, 45, 0.15)'
+                  boxShadow: '0 8px 24px rgba(255, 255, 255, 0.05)'
                 }}>
-                  V
+                  <img src="/icon.png" alt="ShiftPay Icon" style={{ width: '64px', height: '64px', borderRadius: '18px', objectFit: 'contain' }} />
                 </div>
                 <h1 style={{ fontSize: '26px', fontWeight: 900, fontFamily: 'var(--font-display)', color: '#fff', letterSpacing: '-0.5px', marginBottom: '12px' }}>
-                  Veloce Bank
+                  ShiftPay
                 </h1>
                 <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: '24px', lineHeight: '1.5' }}>
                   Crypto Fintech Banking

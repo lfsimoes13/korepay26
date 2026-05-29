@@ -662,7 +662,7 @@ export const SendModal: React.FC<SendModalProps> = ({
       {/* 3-STEP ANIMATED FLOW FORM */}
       <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0, overflow: 'hidden' }}>
         
-        {step === 1 && (
+        {step === 1 && !showNetworkSelector && (
           <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
             <div>
               {/* Premium Title */}
