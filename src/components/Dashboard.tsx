@@ -61,9 +61,7 @@ interface DashboardProps {
   setEthereumUsdtContract: (val: string) => void;
   isGaslessEnabled: boolean;
   setIsGaslessEnabled: (val: boolean) => void;
-  solanaFeePayerAddress: string;
-  solanaFeePayerBalance: number;
-  regenerateFeePayer: () => string;
+
   onSwap: (
     chain: 'TRON' | 'SOLANA' | 'BASE',
     fromToken: 'USDT' | 'TRX' | 'SOL' | 'ETH',
@@ -177,9 +175,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   setEthereumUsdtContract,
   isGaslessEnabled,
   setIsGaslessEnabled,
-  solanaFeePayerAddress,
-  solanaFeePayerBalance,
-  regenerateFeePayer,
+
   onSwap,
   logAction,
   onTransfer,
@@ -856,8 +852,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 baseRpc={baseRpc}
                 baseUsdtContract={baseUsdtContract}
                 isGaslessEnabled={isGaslessEnabled}
-                solanaFeePayerAddress={solanaFeePayerAddress}
-                solanaFeePayerBalance={solanaFeePayerBalance}
                 initialChain={payChain}
                 initialToken={payToken}
                 onChainChange={(c, t) => { setPayChain(c); setPayToken(t); }}
@@ -924,9 +918,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 setEthereumUsdtContract={setEthereumUsdtContract}
                 isGaslessEnabled={isGaslessEnabled}
                 setIsGaslessEnabled={setIsGaslessEnabled}
-                solanaFeePayerAddress={solanaFeePayerAddress}
-                solanaFeePayerBalance={solanaFeePayerBalance}
-                regenerateFeePayer={regenerateFeePayer}
                 inline={true}
               />
             </div>

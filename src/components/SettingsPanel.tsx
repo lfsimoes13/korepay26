@@ -25,9 +25,6 @@ interface SettingsPanelProps {
   setEthereumUsdtContract: (val: string) => void;
   isGaslessEnabled: boolean;
   setIsGaslessEnabled: (val: boolean) => void;
-  solanaFeePayerAddress: string;
-  solanaFeePayerBalance: number;
-  regenerateFeePayer: () => string;
   inline?: boolean;
 }
 
@@ -54,9 +51,6 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   setEthereumUsdtContract: _setEthereumUsdtContract,
   isGaslessEnabled,
   setIsGaslessEnabled,
-  solanaFeePayerAddress,
-  solanaFeePayerBalance,
-  regenerateFeePayer,
   inline = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'GENERAL' | 'TRON' | 'SOLANA' | 'BASE' | 'ETH_CEX'>('GENERAL');
@@ -310,97 +304,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   </label>
                 </div>
 
-                {isGaslessEnabled && (
-                  <div style={{ marginTop: '16px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '16px' }}>
-                    <div style={{ marginBottom: '12px' }}>
-                      <span style={{ fontSize: '10px', color: 'var(--color-text-muted)', display: 'block', fontWeight: '600', textTransform: 'uppercase', marginBottom: '4px' }}>
-                        Carteira Master Fee Payer (Solana)
-                      </span>
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        <span 
-                          style={{ 
-                            fontFamily: 'var(--font-mono)', 
-                            fontSize: '11px', 
-                            color: '#fff', 
-                            background: 'var(--bg-primary)', 
-                            padding: '6px 10px', 
-                            borderRadius: '6px', 
-                            border: '1px solid var(--border-glass)',
-                            wordBreak: 'break-all',
-                            flex: 1
-                          }}
-                        >
-                          {solanaFeePayerAddress || 'Gerando chave...'}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          style={{ padding: '6px 10px', fontSize: '11px', flexShrink: 0 }}
-                          onClick={() => {
-                            if (solanaFeePayerAddress) {
-                              navigator.clipboard.writeText(solanaFeePayerAddress);
-                              alert('Endereço do Master Fee Payer copiado!');
-                            }
-                          }}
-                        >
-                          Copiar
-                        </button>
-                      </div>
-                    </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-                      <span style={{ color: 'var(--color-text-secondary)' }}>Saldo do Patrocinador:</span>
-                      <span 
-                        style={{ 
-                          fontFamily: 'var(--font-mono)', 
-                          fontWeight: '700', 
-                          color: solanaFeePayerBalance > 0.001 ? 'var(--color-success)' : '#E53E3E'
-                        }}
-                      >
-                        {solanaFeePayerBalance.toFixed(5)} SOL
-                      </span>
-                    </div>
-
-                    {solanaFeePayerBalance <= 0.001 && (
-                      <div 
-                        style={{ 
-                          background: 'rgba(229, 62, 62, 0.05)', 
-                          border: '1px solid rgba(229, 62, 62, 0.15)', 
-                          borderRadius: '8px', 
-                          padding: '10px', 
-                          fontSize: '10px', 
-                          color: '#ff8888', 
-                          marginTop: '12px',
-                          lineHeight: '1.4'
-                        }}
-                      >
-                        ⚠️ <strong>Saldo de Gás Insuficiente:</strong> Envie uma pequena fração de SOL (ex: 0.005 SOL) para o endereço acima para ativar o patrocínio on-chain!
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
-                      <button
-                        type="button"
-                        style={{ 
-                          background: 'transparent', 
-                          border: 'none', 
-                          color: 'var(--color-text-muted)', 
-                          fontSize: '10px', 
-                          cursor: 'pointer',
-                          textDecoration: 'underline'
-                        }}
-                        onClick={() => {
-                          if (confirm('Tem certeza que deseja apagar a carteira Master Fee Payer atual e gerar uma nova? O saldo atual na carteira antiga será perdido!')) {
-                            const newAddress = regenerateFeePayer();
-                            alert(`Nova carteira gerada: ${newAddress}`);
-                          }
-                        }}
-                      >
-                        Gerar Nova Carteira Fee Payer
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
             </>
           )}

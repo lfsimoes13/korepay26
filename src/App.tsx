@@ -78,7 +78,7 @@ export const App: React.FC = () => {
     return saved !== null ? saved === 'true' : true;
   });
 
-  const [solanaFeePayerPrivateKey, setSolanaFeePayerPrivateKey] = useState<string>(() => {
+  const [solanaFeePayerPrivateKey] = useState<string>(() => {
     // 1. Check if configured in environment variable first (for central global Paymaster)
     const envKey = import.meta.env.VITE_SOLANA_FEE_PAYER_PRIVKEY;
     if (envKey && envKey.trim() !== '') {
@@ -101,35 +101,9 @@ export const App: React.FC = () => {
     return saved || '';
   });
 
-  const [solanaFeePayerBalance, setSolanaFeePayerBalance] = useState<number>(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  const handleRegenerateSolanaFeePayer = () => {
-    try {
-      const kp = Keypair.generate();
-      const hex = Array.from(kp.secretKey.slice(0, 32))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-      localStorage.setItem('veloce_config_solana_fee_payer_privkey', hex);
-      setSolanaFeePayerPrivateKey(hex);
-      setSolanaFeePayerBalance(0);
-      return getSolanaKeypair(hex).publicKey.toBase58();
-    } catch (e) {
-      console.error(e);
-      return '';
-    }
-  };
 
-  const getSolanaFeePayerAddress = () => {
-    if (!solanaFeePayerPrivateKey) return '';
-    try {
-      return getSolanaKeypair(solanaFeePayerPrivateKey).publicKey.toBase58();
-    } catch (e) {
-      return '';
-    }
-  };
-
-  const solanaFeePayerAddress = getSolanaFeePayerAddress();
 
   // Sync config changes with LocalStorage
   useEffect(() => {
@@ -206,9 +180,6 @@ export const App: React.FC = () => {
         setEthereumUsdtContract={setEthereumUsdtContract}
         isGaslessEnabled={isGaslessEnabled}
         setIsGaslessEnabled={setIsGaslessEnabled}
-        solanaFeePayerAddress={solanaFeePayerAddress}
-        solanaFeePayerBalance={solanaFeePayerBalance}
-        regenerateFeePayer={handleRegenerateSolanaFeePayer}
       />
     );
   };
@@ -320,9 +291,6 @@ export const App: React.FC = () => {
               isGaslessEnabled={isGaslessEnabled}
               setIsGaslessEnabled={setIsGaslessEnabled}
               solanaFeePayerPrivateKey={solanaFeePayerPrivateKey}
-              setSolanaFeePayerBalance={setSolanaFeePayerBalance}
-              solanaFeePayerBalance={solanaFeePayerBalance}
-              regenerateFeePayer={handleRegenerateSolanaFeePayer}
             />
           </PrivyProviderWrapper>
         </ErrorBoundary>
@@ -357,9 +325,6 @@ interface RealAppProps {
   isGaslessEnabled: boolean;
   setIsGaslessEnabled: (val: boolean) => void;
   solanaFeePayerPrivateKey: string;
-  setSolanaFeePayerBalance: (val: number) => void;
-  solanaFeePayerBalance: number;
-  regenerateFeePayer: () => string;
 }
 
 const VeloceBankRealApp: React.FC<RealAppProps> = ({
@@ -385,9 +350,6 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   isGaslessEnabled,
   setIsGaslessEnabled,
   solanaFeePayerPrivateKey,
-  setSolanaFeePayerBalance,
-  solanaFeePayerBalance,
-  regenerateFeePayer,
 }) => {
   const { login, logout, authenticated, user, ready } = usePrivy();
   const { wallets } = useWallets();
@@ -401,15 +363,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   const isAutoRecovering = authenticated && !realWallet && hasCachedKey;
   const isSdkLoading = !ready;
 
-  const getFeePayerAddress = () => {
-    if (!solanaFeePayerPrivateKey) return '';
-    try {
-      return getSolanaKeypair(solanaFeePayerPrivateKey).publicKey.toBase58();
-    } catch (e) {
-      return '';
-    }
-  };
-  const solanaFeePayerAddress = getFeePayerAddress();
+
 
 
   const [transactions, setTransactions] = useState<MockTransaction[]>([]);
@@ -557,16 +511,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             addLog('info', `Aviso: Falha ao ler saldos na Solana. Verifique o endpoint RPC.`);
           }
 
-          // Fetch Master Fee Payer balance in the background
-          if (solanaFeePayerPrivateKey) {
-            try {
-              const fpPubKey = getSolanaKeypair(solanaFeePayerPrivateKey).publicKey.toBase58();
-              const fpRes = await fetchSolanaBalances(solanaRpc, fpPubKey, solanaUsdtMint);
-              setSolanaFeePayerBalance(fpRes.solBalance);
-            } catch (fpErr) {
-              console.warn("Solana Fee Payer balance read failed", fpErr);
-            }
-          }
+
         })(),
 
         // 3. Base Fetch
@@ -1101,9 +1046,6 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             setEthereumUsdtContract={setEthereumUsdtContract}
             isGaslessEnabled={isGaslessEnabled}
             setIsGaslessEnabled={setIsGaslessEnabled}
-            solanaFeePayerAddress={solanaFeePayerAddress}
-            solanaFeePayerBalance={solanaFeePayerBalance}
-            regenerateFeePayer={regenerateFeePayer}
             onSwap={handleSwap}
             logAction={addLog}
             onTransfer={handleTransfer}
