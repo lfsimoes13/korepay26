@@ -4,25 +4,25 @@
 
 :root {
   --bg-dark-absolute: #030303;
-  --bg-dark-app: #050605;
-  --bg-dark-card: rgba(255, 255, 255, 0.03);
+  --bg-dark-app: #030303;
+  --bg-dark-card: rgba(255, 255, 255, 0.02);
   --bg-dark-input: rgba(255, 255, 255, 0.02);
   
-  --color-mint: #E6FF2D;
-  --color-mint-glow: rgba(230, 255, 45, 0.15);
+  --color-mint: #FF6600;
+  --color-mint-glow: rgba(255, 102, 0, 0.15);
   --color-gold: #f0b83f;
   --color-gold-glow: rgba(240, 184, 63, 0.1);
   --color-red: #ff3344;
   --color-blue: #0052ff;
   
   --color-primary: var(--color-mint);
-  --color-primary-hover: #e0f91a;
+  --color-primary-hover: #E05500;
   --color-text-white: #ffffff;
   --color-text-gray: #8c8e8d;
   --color-text-secondary: var(--color-text-gray);
   --color-text-muted: #535554;
   
-  --border-fine: rgba(255, 255, 255, 0.05);
+  --border-fine: rgba(255, 255, 255, 0.04);
   --border-fine-active: rgba(255, 255, 255, 0.15);
   --border-glass: rgba(255, 255, 255, 0.08);
   
@@ -2491,9 +2491,200 @@ input.kast-amount-input[type=number] {
   }
 }
 
-.skeleton-loading {
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.02) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.02) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite linear;
-  display: inline-block;
+/* SHIFTPAY PREMIUM REBRANDING & HIGH FIDELITY CLASSES */
+
+/* Carbon Fiber textured card */
+.shift-carbon-card {
+  background-color: #0b0b0b;
+  background-image: 
+    linear-gradient(45deg, #151515 25%, transparent 25%), 
+    linear-gradient(-45deg, #151515 25%, transparent 25%), 
+    linear-gradient(45deg, transparent 75%, #151515 75%), 
+    linear-gradient(-45deg, transparent 75%, #151515 75%);
+  background-size: 8px 8px;
+  background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
+  border: 1px solid rgba(255,255,255,0.06);
+  box-shadow: 0 15px 35px rgba(0,0,0,0.8), inset 0 0 12px rgba(255,255,255,0.02);
+  border-radius: 24px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
 }
+
+.shift-carbon-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 150px;
+  font-weight: 900;
+  color: rgba(255, 102, 0, 0.03);
+  font-family: var(--font-display);
+  pointer-events: none;
+  z-index: 1;
+  letter-spacing: -0.05em;
+  user-select: none;
+}
+
+/* Diagonal orange card gradient */
+.card-preview-orange {
+  background: linear-gradient(135deg, #ff6600 0%, #ff3300 100%) !important;
+  box-shadow: 0 8px 24px rgba(255, 102, 0, 0.2);
+}
+
+.card-preview-gray {
+  background: linear-gradient(135deg, #2c2c2e 0%, #1c1c1e 100%) !important;
+  border: 1px solid rgba(255,255,255,0.05);
+}
+
+.card-preview-black {
+  background: linear-gradient(135deg, #0f0f0f 0%, #000000 100%) !important;
+  border: 1px solid rgba(255,255,255,0.08);
+}
+
+.card-preview-silver {
+  background: linear-gradient(135deg, #e5e5ea 0%, #aeaeb2 100%) !important;
+  color: #000;
+}
+
+/* Premium Navigation Active Outline Box state */
+.shift-nav-active-box {
+  border: 1.5px solid rgba(255, 102, 0, 0.6) !important;
+  background: rgba(255, 102, 0, 0.05) !important;
+  box-shadow: 0 0 10px rgba(255, 102, 0, 0.08);
+}
+
+/* Active tab style in bottom nav */
+.kast-bottom-nav .kast-nav-item.active {
+  color: #ff6600 !important;
+}
+
+/* Overlapping Swap arrows circle button */
+.swap-overlap-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #ff6600;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px solid #030303;
+  cursor: pointer;
+  z-index: 10;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 12px rgba(255, 102, 0, 0.3);
+}
+.swap-overlap-btn:hover {
+  transform: scale(1.08) rotate(180deg);
+  background: #ff5500;
+  box-shadow: 0 6px 16px rgba(255, 102, 0, 0.45);
+}
+.swap-overlap-btn:active {
+  transform: scale(0.95);
+}
+
+/* Premium visual adjustments for dashboard assets list */
+.ativos-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 24px;
+  margin-bottom: 14px;
+  padding: 0 4px;
+}
+
+.ativos-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #8c8e8d;
+  letter-spacing: 0.12em;
+}
+
+.ativos-view-all {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ff6600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.ativos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ativo-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 18px;
+  padding: 16px;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+.ativo-card:hover {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.08);
+  transform: translateY(-1px);
+}
+
+.ativo-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.ativo-logo-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ativo-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  font-family: var(--font-display);
+}
+
+.ativo-symbol {
+  font-size: 11px;
+  color: #8c8e8d;
+  margin-top: 2px;
+  display: block;
+}
+
+.ativo-right {
+  text-align: right;
+}
+
+.ativo-price {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  font-family: var(--font-display);
+}
+
+.ativo-change {
+  font-size: 11px;
+  margin-top: 2px;
+  display: block;
+  font-weight: 700;
+}
+.ativo-change.up {
+  color: #34c759;
+}
+.ativo-change.down {
+  color: #ff3b30;
+}
+

@@ -463,7 +463,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
         particleCount: 120,
         spread: 80,
         origin: { y: 0.6 },
-        colors: ['#ffffff', '#E6FF2D', 'rgba(230, 255, 45, 0.8)', '#0052FF']
+        colors: ['#ffffff', '#FF6600', 'rgba(255, 102, 0, 0.8)', '#0052FF']
       });
     } catch (err: any) {
       console.error(err);
@@ -1026,7 +1026,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
               cursor: 'pointer',
               background: isHoveredAction ? 'var(--color-primary-hover)' : 'var(--color-primary)',
               color: 'black',
-              boxShadow: '0 8px 24px rgba(230, 255, 45, 0.15)',
+              boxShadow: '0 8px 24px rgba(255, 102, 0, 0.15)',
               fontSize: '15px',
               fontWeight: 'bold',
               height: '52px',

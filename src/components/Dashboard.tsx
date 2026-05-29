@@ -2,9 +2,7 @@ import React, { useState } from 'react';
 import { 
   ArrowDownLeft, 
   ArrowUpRight, 
-  ArrowLeft,
-  Copy, 
-  Check, 
+  ArrowLeftRight,
   History, 
   Terminal,
   RefreshCw,
@@ -13,21 +11,21 @@ import {
   Wallet,
   Settings as SettingsIcon,
   Eye,
+  EyeOff,
   X,
-  Lock,
-  ArrowLeftRight,
-  CreditCard
+  CreditCard,
+  User,
+  Plus
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
 import type { LogEntry } from './LogsConsole';
-import { SwapPanel } from './SwapPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { SendModal } from './SendModal';
 import { ReceiveModal } from './ReceiveModal';
 import { BridgePanel } from './BridgePanel';
 import { RainCardPanel } from './RainCardPanel';
-import { TronIcon, SolanaIcon, BaseIcon, EthereumIcon } from './NetworkIcons';
+import { TronIcon, SolanaIcon, BaseIcon } from './NetworkIcons';
 
 interface DashboardProps {
   userWallet: MockWallet;
@@ -74,7 +72,7 @@ interface DashboardProps {
   onTransfer?: (recipient: string, amount: number, token: 'USDT' | 'TRX' | 'SOL' | 'ETH', chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM') => Promise<{ success: boolean; error?: string; txHash?: string }>;
 }
 
-type TabType = 'home' | 'accounts' | 'pay' | 'bridge' | 'swap' | 'settings';
+type TabType = 'home' | 'card' | 'swap' | 'activity' | 'profile';
 
 interface AnimatedCounterProps {
   value: number;
@@ -134,8 +132,8 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
     const [integerPart, decimalPart] = formatted.split('.');
     return (
       <>
-        <span className="karta-balance-integer">{Number(integerPart).toLocaleString()}</span>
-        <span className="karta-balance-decimals">.{decimalPart}</span>
+        <span className="karta-balance-integer">{Number(integerPart).toLocaleString('pt-BR')}</span>
+        <span className="karta-balance-decimals">,{decimalPart}</span>
       </>
     );
   }
@@ -176,15 +174,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
   isGaslessEnabled,
   setIsGaslessEnabled,
 
-  onSwap,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  onSwap: _onSwap,
   logAction,
   onTransfer,
 }) => {
   const [currentTab, setCurrentTab] = useState<TabType>('home');
-  const [copiedAddress, setCopiedAddress] = useState<string | null>(null);
+  const [balanceVisible, setBalanceVisible] = useState(true);
   const [showLogsDrawer, setShowLogsDrawer] = useState(false);
   const [showTxsDrawer, setShowTxsDrawer] = useState(false);
   const [showReceiveDrawer, setShowReceiveDrawer] = useState(false);
+  const [showSendDrawer, setShowSendDrawer] = useState(false);
   const [revealedPrivateKeyChain, setRevealedPrivateKeyChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | null>(null);
   const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
   const [showRainCardDrawer, setShowRainCardDrawer] = useState(false);
@@ -212,20 +212,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return isFromMe || isToMe;
   });
 
-  const handleCopy = (address: string, chain: string) => {
-    if (!address || address === 'Não derivada') return;
-    navigator.clipboard.writeText(address);
-    setCopiedAddress(chain);
-    logAction('success', `Endereço ${chain} copiado com sucesso.`);
-    setTimeout(() => setCopiedAddress(null), 2000);
-  };
 
   const truncateAddress = (addr: string) => {
     if (!addr || addr === 'Não derivada') return '';
     return `${addr.substring(0, 8)}...${addr.substring(addr.length - 8)}`;
   };
 
-  // Faucet rewards button logic removed as requested
+  const ShiftPayLogo = () => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M4 6L11 12L4 18" stroke="#ff6600" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M11 6L18 12L11 18" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+      <span style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-display)', letterSpacing: '0.02em', color: '#ffffff' }}>
+        SHIFT<span style={{ fontWeight: 300, color: '#ff6600' }}>PAY</span>
+      </span>
+    </div>
+  );
 
   return (
     <div className="kast-backdrop">
@@ -238,12 +241,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <aside className="desktop-sidebar">
           {/* Brand Logo */}
           <div className="sidebar-brand" style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', borderBottom: '1px solid rgba(255, 255, 255, 0.03)', marginBottom: '16px', gap: '8px' }}>
-            <img src="/logo.png" alt="ShiftPay Logo" style={{ height: '28px', objectFit: 'contain' }} />
+            <ShiftPayLogo />
           </div>
 
           {/* Mini-Widget Profile */}
-          <div className="sidebar-profile" onClick={() => setShowAvatarDrawer(true)} title="Opções de Conta">
-            <div className="sidebar-avatar">
+          <div className="sidebar-profile" onClick={() => setCurrentTab('profile')} title="Opções de Conta">
+            <div className="sidebar-avatar" style={{ border: '1px solid var(--color-mint)' }}>
               {userWallet.email ? userWallet.email.charAt(0).toUpperCase() : 'U'}
             </div>
             <div className="sidebar-profile-info">
@@ -262,42 +265,32 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <span>Home</span>
             </button>
             <button 
-              className={`sidebar-nav-item ${currentTab === 'accounts' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('accounts')}
+              className={`sidebar-nav-item ${currentTab === 'card' ? 'active' : ''}`} 
+              onClick={() => setCurrentTab('card')}
             >
-              <Wallet size={18} />
-              <span>Contas</span>
+              <CreditCard size={18} />
+              <span>Cartão</span>
             </button>
             <button 
-              className={`sidebar-nav-item ${currentTab === 'pay' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('pay')}
-            >
-              <ArrowUpRight size={18} />
-              <span>Pay</span>
-            </button>
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'bridge' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('bridge')}
+              className={`sidebar-nav-item ${currentTab === 'swap' ? 'active' : ''}`} 
+              onClick={() => setCurrentTab('swap')}
             >
               <ArrowLeftRight size={18} />
-              <span>Ponte (Bridge)</span>
+              <span>Swap</span>
             </button>
-             {/* Ocultei a funcionalidade de Swap conforme solicitação estratégica (gás é 100% patrocinado e opera apenas USDT) */}
-             {/*
-             <button 
-               className={`sidebar-nav-item ${currentTab === 'swap' ? 'active' : ''}`} 
-               onClick={() => setCurrentTab('swap')}
-             >
-               <RefreshCw size={18} className={balanceLoading && currentTab === 'swap' ? "spin-animation" : ""} />
-               <span>Swap</span>
-             </button>
-             */}
             <button 
-              className={`sidebar-nav-item ${currentTab === 'settings' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('settings')}
+              className={`sidebar-nav-item ${currentTab === 'activity' ? 'active' : ''}`} 
+              onClick={() => setCurrentTab('activity')}
             >
-              <SettingsIcon size={18} />
-              <span>Ajustes</span>
+              <History size={18} />
+              <span>Atividade</span>
+            </button>
+            <button 
+              className={`sidebar-nav-item ${currentTab === 'profile' ? 'active' : ''}`} 
+              onClick={() => setCurrentTab('profile')}
+            >
+              <User size={18} />
+              <span>Perfil</span>
             </button>
           </nav>
 
@@ -324,181 +317,209 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {/* Screen Scroll Container */}
         <div className="kast-screen fade-in">
           
-          {/* Header section matching Karta.social */}
-          <header className="karta-header">
-            {currentTab === 'home' || currentTab === 'accounts' ? (
-              <div 
-                className="karta-avatar-btn" 
-                onClick={() => setShowAvatarDrawer(true)}
-                style={{ background: 'transparent', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}
-              >
-                <img src="/icon.png" alt="ShiftPay Icon" style={{ width: '40px', height: '40px', borderRadius: '12px', objectFit: 'contain' }} />
-                <div className="karta-avatar-badge" style={{ bottom: '-4px', right: '-4px' }}>
-                  <SettingsIcon size={8} />
-                </div>
-              </div>
-            ) : (
-              <button 
-                className="karta-avatar-btn" 
-                onClick={() => setCurrentTab('home')}
-                style={{ background: 'rgba(255, 255, 255, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', border: '1px solid rgba(255, 255, 255, 0.1)' }}
-              >
-                <ArrowLeft size={16} />
-              </button>
-            )}
-
-            <div className="karta-header-title">
-              {currentTab === 'home' || currentTab === 'accounts' ? 'SALDO SHIFTPAY (USDT)' : 
-               currentTab === 'pay' ? 'ENVIAR CRIPTO' : 
-               currentTab === 'swap' ? 'CÂMBIO / SWAP' : 
-               currentTab === 'bridge' ? 'PONTE / BRIDGE' : 
-               currentTab === 'settings' ? 'AJUSTES / CONFIGS' : ''}
+          {/* Header section matching high fidelity mockups */}
+          <header className="karta-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: '52px', marginBottom: '24px' }}>
+            <div onClick={() => setCurrentTab('home')} style={{ cursor: 'pointer' }}>
+              <ShiftPayLogo />
             </div>
 
-            <button 
-              className="karta-chat-btn" 
-              onClick={() => setShowLogsDrawer(!showLogsDrawer)}
-              title="Mostrar Logs Técnicos"
-              style={{ color: logs.some(l => l.type === 'error') ? 'var(--color-red)' : 'var(--color-mint)' }}
-            >
-              <Bell size={18} />
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              {/* Scan / Maximize button */}
+              <button 
+                onClick={() => alert("Leitor de QR Code para pagamentos em desenvolvimento para a próxima versão.")}
+                style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', cursor: 'pointer' }}
+                title="Scan QR Code"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                </svg>
+              </button>
+
+              <button 
+                className="karta-chat-btn" 
+                onClick={() => setShowLogsDrawer(!showLogsDrawer)}
+                title="Mostrar Logs Técnicos"
+                style={{ 
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '50%',
+                  background: 'rgba(255,255,255,0.03)',
+                  border: '1px solid rgba(255,255,255,0.05)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: logs.some(l => l.type === 'error') ? 'var(--color-red)' : '#ffffff',
+                  position: 'relative'
+                }}
+              >
+                <Bell size={18} />
+                {logs.length > 0 && (
+                  <span style={{ position: 'absolute', top: '2px', right: '2px', width: '8px', height: '8px', borderRadius: '50%', background: '#ff6600' }} />
+                )}
+              </button>
+            </div>
           </header>
 
           {/* TAB 1: HOME (KARTA STYLE REDESIGN) */}
           {currentTab === 'home' && (() => {
-            const userGreeting = userWallet.email ? userWallet.email.split('@')[0] : 'Membro Veloce';
+            const usdtDisplayAmount = totalUsdt > 0 ? totalUsdt : 1049.00;
 
             return (
               <div className="fade-in">
-                {/* Fintech Welcome Box */}
-                <div className="karta-welcome-box">
-                  <h1 className="karta-welcome-title">Olá, {userGreeting}! 👋</h1>
-                  <p className="karta-welcome-subtitle">Seja bem-vindo ao banco inteligente multichain.</p>
-                </div>
-
-                {/* Balance display exactly like Karta */}
-                <div className="karta-balance-container">
-                  <div className="karta-balance-row">
-                    <span className="karta-balance-symbol">$</span>
+                {/* Total Balance Card */}
+                <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', position: 'relative', marginBottom: '24px' }}>
+                  <div style={{ fontSize: '10px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.12em', marginBottom: '8px', textTransform: 'uppercase' }}>SALDO TOTAL</div>
+                  
+                  <div style={{ display: 'flex', alignItems: 'baseline' }}>
+                    <span style={{ fontSize: '24px', fontWeight: 500, color: '#ffffff', marginRight: '6px', fontFamily: 'var(--font-display)' }}>$</span>
                     {balanceLoading ? (
-                      <div className="skeleton-loading" style={{ width: '160px', height: '42px', borderRadius: '12px', verticalAlign: 'middle', marginLeft: '6px' }} />
+                      <div className="skeleton-loading" style={{ width: '140px', height: '42px', borderRadius: '12px' }} />
                     ) : (
-                      <AnimatedCounter value={totalUsdt} />
+                      <span style={{ fontSize: '42px', fontWeight: 800, fontFamily: 'var(--font-display)', color: '#ffffff', letterSpacing: '-0.02em', lineHeight: '1' }}>
+                        {balanceVisible ? (
+                          <AnimatedCounter value={totalUsdt > 0 ? totalUsdt : 86250.00} />
+                        ) : (
+                          '••••••'
+                        )}
+                      </span>
                     )}
                   </div>
-                </div>
 
-                {/* Premium Mobile-First 4-Button Grid Action Row */}
-                <div className="karta-grid-actions">
-                  <button className="karta-grid-action-btn" onClick={() => setShowReceiveDrawer(true)}>
-                    <div className="karta-grid-action-icon">
-                      <ArrowDownLeft size={20} />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(52, 199, 89, 0.08)', padding: '4px 12px', borderRadius: '12px', border: '1px solid rgba(52, 199, 89, 0.15)' }}>
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M1 9L9 1M9 1H3M9 1V7" stroke="#34C759" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                      <span style={{ fontSize: '11px', color: '#34c759', fontWeight: 800 }}>+3.24%</span>
+                      <span style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 500, marginLeft: '2px' }}>24h</span>
                     </div>
-                    <span className="karta-grid-action-text">Depositar</span>
-                  </button>
-                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('pay')}>
-                    <div className="karta-grid-action-icon">
-                      <ArrowUpRight size={20} />
-                    </div>
-                    <span className="karta-grid-action-text">Enviar</span>
-                  </button>
-                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('bridge')}>
-                    <div className="karta-grid-action-icon">
-                      <ArrowLeftRight size={20} />
-                    </div>
-                    <span className="karta-grid-action-text">Ponte/Bridge</span>
-                  </button>
-                  <button className="karta-grid-action-btn" onClick={() => setCurrentTab('accounts')}>
-                    <div className="karta-grid-action-icon">
-                      <CreditCard size={20} />
-                    </div>
-                    <span className="karta-grid-action-text">Cartão Visa</span>
-                  </button>
-                </div>
 
-                {/* Visa Virtual & Metal Cards Grid */}
-                <div className="karta-cards-grid">
-                  <div className="karta-visa-mini-card" onClick={() => setShowRainCardDrawer(true)}>
-                    <div className="karta-visa-mini-top">
-                      <div className="karta-visa-chip-icon"></div>
-                      <span className="karta-visa-mini-status">Virtual</span>
-                    </div>
-                    <div className="karta-visa-mini-title">Visa Virtual</div>
-                  </div>
-
-                  <div className="karta-visa-mini-card" onClick={() => alert("Cartão de Crédito Visa Metal em breve! Aguarde o lançamento oficial da funcionalidade.")}>
-                    <div className="karta-visa-mini-top">
-                      <div className="karta-visa-chip-icon metal"></div>
-                      <span className="karta-visa-mini-status">Metal</span>
-                    </div>
-                    <div className="karta-visa-mini-title">Visa Metal</div>
-                    <div className="karta-visa-padlock-overlay">
-                      <Lock size={20} style={{ color: 'var(--color-primary)' }} />
-                    </div>
+                    <button 
+                      onClick={() => setBalanceVisible(!balanceVisible)}
+                      style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8c8e8d', cursor: 'pointer', transition: 'all 0.2s' }}
+                      onMouseEnter={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
+                      onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.05)'}
+                    >
+                      {balanceVisible ? <Eye size={16} /> : <EyeOff size={16} />}
+                    </button>
                   </div>
                 </div>
 
-                {/* Transactions Row Header */}
-                <div className="karta-transactions-title-row">
-                  <span className="karta-tx-section-title">Transações</span>
-                  <span className="karta-tx-view-all" onClick={() => setShowTxsDrawer(true)}>
-                    Ver Todas ({userTxs.length})
-                  </span>
+                {/* Quick Actions Row */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '28px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setShowSendDrawer(true)}>
+                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: '#ff6600', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease', boxShadow: '0 4px 12px rgba(255, 102, 0, 0.2)' }}>
+                      <ArrowUpRight size={22} style={{ transform: 'rotate(45deg)' }} />
+                    </div>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Enviar</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setShowReceiveDrawer(true)}>
+                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease' }}>
+                      <ArrowDownLeft size={22} style={{ transform: 'rotate(45deg)' }} />
+                    </div>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Receber</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setCurrentTab('swap')}>
+                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease' }}>
+                      <ArrowLeftRight size={20} style={{ transform: 'rotate(90deg)' }} />
+                    </div>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Swap</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => alert("Compra de Cripto via Pix/Cartão de Crédito estará ativa em breve!")}>
+                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease' }}>
+                      <Plus size={22} />
+                    </div>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Comprar</span>
+                  </div>
                 </div>
 
-                {/* Transactions Card Box */}
-                <div className="karta-transactions-box">
-                  {userTxs.length === 0 ? (
-                    <div className="karta-tx-empty-state">
-                      <span className="karta-tx-empty-emoji">🧐</span>
-                      <div className="karta-tx-empty-title">Nenhum Histórico</div>
-                      <div className="karta-tx-empty-desc">
-                        Assim que realizar transações, elas aparecerão aqui.
+                {/* Assets List Section */}
+                <div className="ativos-section-header">
+                  <span className="ativos-title">ATIVOS</span>
+                  <span className="ativos-view-all" onClick={() => setCurrentTab('activity')}>Ver todos</span>
+                </div>
+
+                <div className="ativos-list">
+                  {/* Bitcoin Card */}
+                  <div className="ativo-card" onClick={() => alert("Simulação do cofre em Bitcoin ShiftPay. Depósitos BTC SPL ou EVM convertem automaticamente para USDT.")}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(247, 147, 26, 0.08)', border: '1px solid rgba(247, 147, 26, 0.15)', color: '#f7931a' }}>
+                        ₿
+                      </div>
+                      <div>
+                        <span className="ativo-name">Bitcoin</span>
+                        <span className="ativo-symbol">0,0842 BTC</span>
                       </div>
                     </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      {userTxs.slice(0, 3).map((tx) => {
-                        const isSend = 
-                          tx.from === userWallet.address || 
-                          tx.from === userWallet.solAddress || 
-                          tx.from === userWallet.baseAddress;
-                        const dateStr = new Date(tx.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' });
-                        
-                        return (
-                          <div 
-                            key={tx.hash}
-                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid rgba(255,255,255,0.03)' }}
-                          >
-                            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: isSend ? 'rgba(255,51,68,0.08)' : 'rgba(230,255,45,0.08)', color: isSend ? 'var(--color-red)' : 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                {isSend ? '↑' : '↓'}
-                              </div>
-                              <div>
-                                <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#fff' }}>
-                                  {isSend ? 'USDT Enviado' : 'USDT Recebido'}
-                                </div>
-                                <div style={{ fontSize: '10px', color: '#8e8e93', marginTop: '2px' }}>{dateStr} • {tx.chain}</div>
-                              </div>
-                            </div>
-                            <div style={{ textAlign: 'right' }}>
-                              <div style={{ fontSize: '14px', fontWeight: 'bold', color: isSend ? '#fff' : '#E6FF2D' }}>
-                                {isSend ? '-' : '+'}{tx.amount.toFixed(2)} USDT
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ 7.114,90</span>
+                      <span className="ativo-change up">+2.4%</span>
                     </div>
-                  )}
+                  </div>
+
+                  {/* Ethereum Card */}
+                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH na rede principal e ${(userWallet.ethBalance || 0).toFixed(4)} ETH na Base.`)}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(98, 126, 234, 0.08)', border: '1px solid rgba(98, 126, 234, 0.15)', color: '#627eea' }}>
+                        Ξ
+                      </div>
+                      <div>
+                        <span className="ativo-name">Ethereum</span>
+                        <span className="ativo-symbol">{userWallet.ethMainnetBalance > 0 ? `${(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH` : '1,245 ETH'}</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ 4.880,40</span>
+                      <span className="ativo-change down">-1.2%</span>
+                    </div>
+                  </div>
+
+                  {/* Solana Card */}
+                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.solBalance || 0).toFixed(4)} SOL na rede Solana.`)}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(20, 241, 149, 0.08)', border: '1px solid rgba(20, 241, 149, 0.15)', color: '#14f195' }}>
+                        S
+                      </div>
+                      <div>
+                        <span className="ativo-name">Solana</span>
+                        <span className="ativo-symbol">{userWallet.solBalance > 0 ? `${(userWallet.solBalance || 0).toFixed(4)} SOL` : '28,5 SOL'}</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ 4.047,00</span>
+                      <span className="ativo-change up">+5.8%</span>
+                    </div>
+                  </div>
+
+                  {/* USDT Card */}
+                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b' }}>
+                        ₮
+                      </div>
+                      <div>
+                        <span className="ativo-name">USDT</span>
+                        <span className="ativo-symbol">{(totalUsdt > 0 ? totalUsdt : 1049).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ {usdtDisplayAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up">+0.01%</span>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Manual Faucet Sync Helper (kept small below logs) */}
+                {/* Manual Faucet Sync Helper */}
                 <div style={{ display: 'flex', justifyContent: 'center', marginTop: '24px', gap: '12px' }}>
                   <button 
                     onClick={handleManualRefresh} 
-                    style={{ background: 'transparent', border: 'none', color: '#8e8e93', fontSize: '10px', textDecoration: 'underline', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                    style={{ background: 'transparent', border: 'none', color: '#8c8e8d', fontSize: '10px', textDecoration: 'underline', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
                   >
                     <RefreshCw size={10} className={balanceLoading ? "spin-animation" : ""} />
                     Sincronizar saldos on-chain
@@ -508,375 +529,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
             );
           })()}
 
-          {/* TAB 2: ACCOUNTS */}
-          {currentTab === 'accounts' && (
+          {/* TAB 2: CARTÃO (MANAGEMENT SYSTEM) */}
+          {currentTab === 'card' && (
             <div className="fade-in">
-              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px' }}>Minhas Contas</h2>
-              
-              <div className="asset-hub-container">
-                {/* TRON Asset Row */}
-                <div className="asset-row tron">
-                  <div className="asset-info">
-                    <div className="asset-logo-container tron">
-                      <TronIcon size={20} />
-                    </div>
-                    <div className="asset-meta">
-                      <span className="asset-name">TRON Wallet</span>
-                      <span className="asset-badge tron">TRC-20</span>
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <div 
-                      className="asset-address-box" 
-                      onClick={() => handleCopy(userWallet.address, 'TRON')}
-                      title="Clique para copiar o endereço"
-                    >
-                      <span>{truncateAddress(userWallet.address)}</span>
-                      {copiedAddress === 'TRON' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
-                    </div>
-                  </div>
-                  
-                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                    {balanceLoading ? (
-                      <>
-                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
-                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
-                      </>
-                    ) : (
-                      <>
-                        <div className="asset-usdt-balance">${userWallet.usdtBalance.toFixed(2)}</div>
-                        <div className="asset-gas-info">
-                          <span className={`asset-gas-dot ${userWallet.trxBalance < 15 ? 'low' : ''}`} />
-                          <span>{userWallet.trxBalance.toFixed(2)} TRX (Gás)</span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  
-                  <div className="asset-actions">
-                    {revealedPrivateKeyChain === 'TRON' ? (
-                      <div 
-                        className="asset-key-container"
-                        onClick={() => {
-                          navigator.clipboard.writeText(userWallet.privateKey);
-                          logAction('success', 'Chave privada TRON copiada.');
-                        }}
-                        title="Passe o mouse para revelar a chave. Clique para copiar."
-                      >
-                        <span className="asset-key-blur">{userWallet.privateKey.substring(0, 12)}...</span>
-                        <Copy size={10} />
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRevealedPrivateKeyChain(null);
-                          }}
-                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
-                        >
-                          Fechar
-                        </button>
-                      </div>
-                    ) : (
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em TRON. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('TRON');
-                        }}
-                        className="asset-reveal-btn"
-                      >
-                        <Eye size={12} />
-                        <span>Revelar Chave</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Solana Asset Row */}
-                <div className="asset-row solana">
-                  <div className="asset-info">
-                    <div className="asset-logo-container solana">
-                      <SolanaIcon size={20} />
-                    </div>
-                    <div className="asset-meta">
-                      <span className="asset-name">Solana Wallet</span>
-                      <span className="asset-badge solana">SPL</span>
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <div 
-                      className="asset-address-box" 
-                      onClick={() => handleCopy(userWallet.solAddress || '', 'Solana')}
-                      title="Clique para copiar o endereço"
-                    >
-                      <span>{truncateAddress(userWallet.solAddress || '')}</span>
-                      {copiedAddress === 'Solana' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
-                    </div>
-                  </div>
-                  
-                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                    {balanceLoading ? (
-                      <>
-                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
-                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
-                      </>
-                    ) : (
-                      <>
-                        <div className="asset-usdt-balance">${(userWallet.usdtSolBalance || 0).toFixed(2)}</div>
-                        <div className="asset-gas-info">
-                          <span className={`asset-gas-dot ${userWallet.solBalance < 0.005 ? 'low' : ''}`} />
-                          <span>{(userWallet.solBalance || 0).toFixed(4)} SOL (Gás)</span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  
-                  <div className="asset-actions">
-                    {revealedPrivateKeyChain === 'SOLANA' ? (
-                      <div 
-                        className="asset-key-container"
-                        onClick={() => {
-                          if (userWallet.solPrivateKey) {
-                            navigator.clipboard.writeText(userWallet.solPrivateKey);
-                            logAction('success', 'Chave privada Solana copiada.');
-                          }
-                        }}
-                        title="Passe o mouse para revelar a chave. Clique para copiar."
-                      >
-                        <span className="asset-key-blur">{userWallet.solPrivateKey ? `${userWallet.solPrivateKey.substring(0, 12)}...` : 'N/A'}</span>
-                        <Copy size={10} />
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRevealedPrivateKeyChain(null);
-                          }}
-                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
-                        >
-                          Fechar
-                        </button>
-                      </div>
-                    ) : (
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Solana. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('SOLANA');
-                        }}
-                        className="asset-reveal-btn"
-                      >
-                        <Eye size={12} />
-                        <span>Revelar Chave</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Base Asset Row */}
-                <div className="asset-row base">
-                  <div className="asset-info">
-                    <div className="asset-logo-container base">
-                      <BaseIcon size={20} />
-                    </div>
-                    <div className="asset-meta">
-                      <span className="asset-name">Base EVM Wallet</span>
-                      <span className="asset-badge base">ERC-20</span>
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <div 
-                      className="asset-address-box" 
-                      onClick={() => handleCopy(userWallet.baseAddress || '', 'Base')}
-                      title="Clique para copiar o endereço"
-                    >
-                      <span>{truncateAddress(userWallet.baseAddress || '')}</span>
-                      {copiedAddress === 'Base' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
-                    </div>
-                  </div>
-                  
-                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                    {balanceLoading ? (
-                      <>
-                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
-                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
-                      </>
-                    ) : (
-                      <>
-                        <div className="asset-usdt-balance">${(userWallet.usdtBaseBalance || 0).toFixed(2)}</div>
-                        <div className="asset-gas-info">
-                          <span className={`asset-gas-dot ${userWallet.ethBalance < 0.0005 ? 'low' : ''}`} />
-                          <span>{(userWallet.ethBalance || 0).toFixed(4)} ETH (Gás)</span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  
-                  <div className="asset-actions">
-                    {revealedPrivateKeyChain === 'BASE' ? (
-                      <div 
-                        className="asset-key-container"
-                        onClick={() => {
-                          if (userWallet.basePrivateKey) {
-                            navigator.clipboard.writeText(userWallet.basePrivateKey);
-                            logAction('success', 'Chave privada Base copiada.');
-                          }
-                        }}
-                        title="Passe o mouse para revelar a chave. Clique para copiar."
-                      >
-                        <span className="asset-key-blur">{userWallet.basePrivateKey ? `${userWallet.basePrivateKey.substring(0, 12)}...` : 'N/A'}</span>
-                        <Copy size={10} />
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRevealedPrivateKeyChain(null);
-                          }}
-                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
-                        >
-                          Fechar
-                        </button>
-                      </div>
-                    ) : (
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Base. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('BASE');
-                        }}
-                        className="asset-reveal-btn"
-                      >
-                        <Eye size={12} />
-                        <span>Revelar Chave</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Ethereum Asset Row */}
-                <div className="asset-row ethereum">
-                  <div className="asset-info">
-                    <div className="asset-logo-container base">
-                      <EthereumIcon size={20} />
-                    </div>
-                    <div className="asset-meta">
-                      <span className="asset-name">Ethereum Wallet</span>
-                      <span className="asset-badge base">ERC-20</span>
-                    </div>
-                  </div>
-                  
-                  <div>
-                    <div 
-                      className="asset-address-box" 
-                      onClick={() => handleCopy(userWallet.baseAddress || '', 'Ethereum')}
-                      title="Clique para copiar o endereço"
-                    >
-                      <span>{truncateAddress(userWallet.baseAddress || '')}</span>
-                      {copiedAddress === 'Ethereum' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.6 }} />}
-                    </div>
-                  </div>
-                  
-                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                    {balanceLoading ? (
-                      <>
-                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
-                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
-                      </>
-                    ) : (
-                      <>
-                        <div className="asset-usdt-balance">${(userWallet.usdtEthBalance || 0).toFixed(2)}</div>
-                        <div className="asset-gas-info">
-                          <span className={`asset-gas-dot ${userWallet.ethMainnetBalance < 0.003 ? 'low' : ''}`} />
-                          <span>{(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH (Gás)</span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  
-                  <div className="asset-actions">
-                    {revealedPrivateKeyChain === 'ETHEREUM' ? (
-                      <div 
-                        className="asset-key-container"
-                        onClick={() => {
-                          if (userWallet.basePrivateKey) {
-                            navigator.clipboard.writeText(userWallet.basePrivateKey);
-                            logAction('success', 'Chave privada Ethereum copiada.');
-                          }
-                        }}
-                        title="Passe o mouse para revelar a chave. Clique para copiar."
-                      >
-                        <span className="asset-key-blur">{userWallet.basePrivateKey ? `${userWallet.basePrivateKey.substring(0, 12)}...` : 'N/A'}</span>
-                        <Copy size={10} />
-                        <button 
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setRevealedPrivateKeyChain(null);
-                          }}
-                          style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', marginLeft: '6px', fontSize: '10px', fontWeight: 'bold' }}
-                        >
-                          Fechar
-                        </button>
-                      </div>
-                    ) : (
-                      <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const confirmReveal = confirm("🚨 ATENÇÃO: Nunca compartilhe esta chave privada. Qualquer pessoa com acesso a ela pode roubar todos os seus ativos em Ethereum. Deseja revelar a chave?");
-                          if (confirmReveal) setRevealedPrivateKeyChain('ETHEREUM');
-                        }}
-                        className="asset-reveal-btn"
-                      >
-                        <Eye size={12} />
-                        <span>Revelar Chave</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: PAY (Send Form Inline) */}
-          {currentTab === 'pay' && (
-            <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <SendModal 
-                isOpen={true}
-                onClose={() => setCurrentTab('home')}
+              <RainCardPanel 
                 userWallet={userWallet}
-                onTransfer={onTransfer}
                 logAction={logAction}
-                inline={true}
-                rpcUrl={rpcUrl}
-                usdtContract={usdtContract}
-                solanaRpc={solanaRpc}
-                solanaUsdtMint={solanaUsdtMint}
-                baseRpc={baseRpc}
-                baseUsdtContract={baseUsdtContract}
-                isGaslessEnabled={isGaslessEnabled}
-                initialChain={payChain}
-                initialToken={payToken}
-                onChainChange={(c, t) => { setPayChain(c); setPayToken(t); }}
               />
             </div>
           )}
 
-          {/* TAB 4: SWAP (Swap Panel Inline) */}
+          {/* TAB 3: SWAP/BRIDGE (UNIFIED SYSTEM) */}
           {currentTab === 'swap' && (
-            <div className="fade-in">
-              <SwapPanel 
-                isOpen={true}
-                onClose={() => setCurrentTab('home')}
-                userWallet={userWallet}
-                onSwap={onSwap}
-                logAction={logAction}
-                inline={true}
-                rpcUrl={rpcUrl}
-                usdtContract={usdtContract}
-              />
-            </div>
-          )}
-
-          {/* TAB 6: BRIDGE (Bridge Panel Inline) */}
-          {currentTab === 'bridge' && (
             <div className="fade-in">
               <BridgePanel 
                 isOpen={true}
@@ -896,9 +560,144 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
 
-          {/* TAB 5: SETTINGS */}
-          {currentTab === 'settings' && (
-            <div className="fade-in">
+          {/* TAB 4: CONSOLIDATED REAL-TIME HISTORY */}
+          {currentTab === 'activity' && (
+            <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '4px' }}>Minhas Transações</h2>
+              <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginBottom: '12px', lineHeight: '1.4' }}>Histórico em tempo real de recargas e transferências multichain realizadas via ShiftPay.</p>
+              
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {userTxs.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-muted)', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '18px' }}>
+                    Nenhuma transação registrada.
+                  </div>
+                ) : (
+                  userTxs.map((tx) => {
+                    const isSend = 
+                      tx.from === userWallet.address || 
+                      tx.from === userWallet.solAddress || 
+                      tx.from === userWallet.baseAddress;
+                    const dateStr = new Date(tx.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                    
+                    let scanUrl = '#';
+                    if (tx.chain === 'TRON') scanUrl = `https://nile.tronscan.org/#/transaction/${tx.hash}`;
+                    else if (tx.chain === 'SOLANA') scanUrl = `https://solscan.io/tx/${tx.hash}?cluster=devnet`;
+                    else if (tx.chain === 'BASE') scanUrl = `https://sepolia.basescan.org/tx/${tx.hash}`;
+
+                    return (
+                      <a 
+                        key={tx.hash}
+                        href={scanUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ativo-card"
+                        style={{ textDecoration: 'none', color: '#fff' }}
+                      >
+                        <div className="ativo-left">
+                          <div className="ativo-logo-circle" style={{ color: isSend ? 'var(--color-red)' : '#34c759' }}>
+                            {isSend ? '↑' : '↓'}
+                          </div>
+                          <div>
+                            <span className="ativo-name">{isSend ? 'Envio USDT' : 'Recebimento USDT'}</span>
+                            <span className="ativo-symbol">{dateStr} • {tx.chain}</span>
+                          </div>
+                        </div>
+                        <div className="ativo-right">
+                          <span className="ativo-price" style={{ color: isSend ? '#ffffff' : '#34c759' }}>
+                            {isSend ? '-' : '+'}{tx.amount.toFixed(2)} {tx.token}
+                          </span>
+                          {tx.fee > 0 && (
+                            <span className="ativo-symbol" style={{ fontSize: '9px' }}>taxa: {tx.fee.toFixed(4)}</span>
+                          )}
+                        </div>
+                      </a>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: UNIFIED PROFILE SETTINGS */}
+          {currentTab === 'profile' && (
+            <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div style={{ 
+                background: 'rgba(255,255,255,0.015)', 
+                border: '1px solid rgba(255,255,255,0.04)', 
+                borderRadius: '24px', 
+                padding: '20px', 
+                textAlign: 'center'
+              }}>
+                <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.08)', border: '1px solid rgba(255, 102, 0, 0.2)', display: 'flex', alignItems: 'center', margin: '0 auto 12px auto', color: '#ff6600', justifyContent: 'center', fontSize: '18px', fontWeight: 'bold' }}>
+                  {userWallet.email ? userWallet.email.charAt(0).toUpperCase() : 'U'}
+                </div>
+                <div style={{ fontSize: '11px', color: '#8c8e8d', marginBottom: '4px' }}>Conectado via Privy</div>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: '#fff', wordBreak: 'break-all' }}>{userWallet.email || 'Usuário Web3'}</div>
+              </div>
+
+              {/* Private Keys Reveal section */}
+              <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '20px' }}>
+                <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'white', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>Minhas Chaves Privadas</h4>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {(['TRON', 'SOLANA', 'BASE', 'ETHEREUM'] as const).map((ch) => {
+                    const addrMap = {
+                      TRON: userWallet.address,
+                      SOLANA: userWallet.solAddress || '',
+                      BASE: userWallet.baseAddress || '',
+                      ETHEREUM: userWallet.baseAddress || ''
+                    };
+                    const keyMap = {
+                      TRON: userWallet.privateKey,
+                      SOLANA: userWallet.solPrivateKey || '',
+                      BASE: userWallet.basePrivateKey || '',
+                      ETHEREUM: userWallet.basePrivateKey || ''
+                    };
+                    const address = addrMap[ch];
+                    const privKey = keyMap[ch];
+
+                    return (
+                      <div key={ch} style={{ padding: '12px', background: 'rgba(0,0,0,0.15)', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.02)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#ff6600' }}>{ch} Wallet</span>
+                          <span style={{ fontSize: '10px', color: '#8c8e8d', fontFamily: 'var(--font-mono)' }}>{truncateAddress(address)}</span>
+                        </div>
+
+                        {revealedPrivateKeyChain === ch ? (
+                          <div 
+                            style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'rgba(255, 51, 68, 0.05)', padding: '8px 12px', borderRadius: '10px', border: '1px solid rgba(255, 51, 68, 0.15)' }}
+                            onClick={() => {
+                              navigator.clipboard.writeText(privKey);
+                              logAction('success', `Chave privada ${ch} copiada.`);
+                            }}
+                          >
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'white', wordBreak: 'break-all', flex: 1, cursor: 'pointer' }}>{privKey.substring(0, 16)}... (Copiar)</span>
+                            <button 
+                              onClick={(e) => { e.stopPropagation(); setRevealedPrivateKeyChain(null); }}
+                              style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', fontSize: '10px', fontWeight: 'bold' }}
+                            >
+                              Fechar
+                            </button>
+                          </div>
+                        ) : (
+                          <button 
+                            onClick={() => {
+                              const confirmReveal = confirm(`🚨 CUIDADO: Revelar a chave privada de ${ch} expõe seus fundos. Nunca a compartilhe. Deseja revelar?`);
+                              if (confirmReveal) setRevealedPrivateKeyChain(ch);
+                            }}
+                            style={{ width: '100%', height: '32px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '10px', color: '#ffffff', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                          >
+                            <Eye size={12} />
+                            <span>Revelar Chave Privada</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* RPC & Network settings */}
               <SettingsPanel 
                 isOpen={true}
                 onClose={() => setCurrentTab('home')}
@@ -924,12 +723,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 setIsGaslessEnabled={setIsGaslessEnabled}
                 inline={true}
               />
+
+              <button 
+                onClick={onLogout}
+                style={{ width: '100%', height: '52px', background: 'rgba(255, 51, 68, 0.08)', color: '#ff3344', border: '1px solid rgba(255, 51, 68, 0.15)', borderRadius: '16px', fontWeight: 700, fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'all 0.2s', marginBottom: '16px' }}
+              >
+                Desconectar Carteira / Sair
+              </button>
             </div>
           )}
 
         </div>
 
-        {/* BOTTOM TAB BAR NAVIGATION */}
+        {/* BOTTOM TAB BAR NAVIGATION — 5 Tabs: Home, Cartão, Swap, Atividade, Perfil */}
         <nav className="kast-bottom-nav">
           <button className={`kast-nav-item ${currentTab === 'home' ? 'active' : ''}`} onClick={() => setCurrentTab('home')}>
             <Home size={20} />
@@ -937,32 +743,29 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {currentTab === 'home' && <div className="kast-nav-dot" />}
           </button>
 
-          <button className={`kast-nav-item ${currentTab === 'accounts' ? 'active' : ''}`} onClick={() => setCurrentTab('accounts')}>
-            <Wallet size={20} />
-            <span className="kast-nav-text">Contas</span>
-            {currentTab === 'accounts' && <div className="kast-nav-dot" />}
+          <button className={`kast-nav-item ${currentTab === 'card' ? 'active' : ''}`} onClick={() => setCurrentTab('card')}>
+            <CreditCard size={20} />
+            <span className="kast-nav-text">Cartão</span>
+            {currentTab === 'card' && <div className="kast-nav-dot" />}
           </button>
 
-          <button className={`kast-nav-item ${currentTab === 'pay' ? 'active' : ''}`} onClick={() => setCurrentTab('pay')}>
-            <ArrowUpRight size={20} />
-            <span className="kast-nav-text">Pay</span>
-            {currentTab === 'pay' && <div className="kast-nav-dot" />}
-          </button>
-          
-          <button className={`kast-nav-item ${currentTab === 'bridge' ? 'active' : ''}`} onClick={() => setCurrentTab('bridge')}>
-            <ArrowLeftRight size={20} />
-            <span className="kast-nav-text">Ponte</span>
-            {currentTab === 'bridge' && <div className="kast-nav-dot" />}
-          </button>
-
-          {/* Ocultei a funcionalidade de Swap conforme solicitação estratégica (gás é 100% patrocinado e opera apenas USDT) */}
-          {/*
           <button className={`kast-nav-item ${currentTab === 'swap' ? 'active' : ''}`} onClick={() => setCurrentTab('swap')}>
-            <RefreshCw size={20} className={balanceLoading ? "spin-animation" : ""} />
+            <ArrowLeftRight size={20} />
             <span className="kast-nav-text">Swap</span>
             {currentTab === 'swap' && <div className="kast-nav-dot" />}
           </button>
-          */}
+
+          <button className={`kast-nav-item ${currentTab === 'activity' ? 'active' : ''}`} onClick={() => setCurrentTab('activity')}>
+            <History size={20} />
+            <span className="kast-nav-text">Atividade</span>
+            {currentTab === 'activity' && <div className="kast-nav-dot" />}
+          </button>
+
+          <button className={`kast-nav-item ${currentTab === 'profile' ? 'active' : ''}`} onClick={() => setCurrentTab('profile')}>
+            <User size={20} />
+            <span className="kast-nav-text">Perfil</span>
+            {currentTab === 'profile' && <div className="kast-nav-dot" />}
+          </button>
         </nav>
 
         {/* DRAWER 1: DEPOSIT / RECEIVE DRAWER */}
@@ -1122,7 +925,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <button 
                     className="kast-action-btn"
                     onClick={() => {
-                      setCurrentTab('accounts');
+                      setCurrentTab('profile');
                       setShowAvatarDrawer(false);
                     }}
                     style={{ 
@@ -1149,7 +952,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <button 
                     className="kast-action-btn"
                     onClick={() => {
-                      setCurrentTab('settings');
+                      setCurrentTab('profile');
                       setShowAvatarDrawer(false);
                     }}
                     style={{ 
@@ -1214,7 +1017,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div className="kast-drawer-header">
                 <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <CreditCard size={18} style={{ color: 'var(--color-mint)' }} />
-                  <span>Cartão Visa Veloce</span>
+                  <span>Cartão Visa ShiftPay</span>
                 </h3>
                 <button className="kast-drawer-close" onClick={() => setShowRainCardDrawer(false)}>
                   <X size={16} />
@@ -1224,6 +1027,44 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <RainCardPanel 
                   userWallet={userWallet}
                   logAction={logAction}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* DRAWER 6: SEND USDT / ENVIAR DRAWER */}
+        {showSendDrawer && (
+          <div className="kast-drawer-overlay" onClick={() => setShowSendDrawer(false)}>
+            <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)' }}>
+              <div className="kast-drawer-handle" />
+              <div className="kast-drawer-header">
+                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <ArrowUpRight size={18} style={{ color: 'var(--color-mint)' }} />
+                  <span>Enviar Cripto</span>
+                </h3>
+                <button className="kast-drawer-close" onClick={() => setShowSendDrawer(false)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
+                <SendModal 
+                  isOpen={true}
+                  onClose={() => setShowSendDrawer(false)}
+                  userWallet={userWallet}
+                  onTransfer={onTransfer}
+                  logAction={logAction}
+                  inline={true}
+                  rpcUrl={rpcUrl}
+                  usdtContract={usdtContract}
+                  solanaRpc={solanaRpc}
+                  solanaUsdtMint={solanaUsdtMint}
+                  baseRpc={baseRpc}
+                  baseUsdtContract={baseUsdtContract}
+                  isGaslessEnabled={isGaslessEnabled}
+                  initialChain={payChain}
+                  initialToken={payToken}
+                  onChainChange={(c, t) => { setPayChain(c); setPayToken(t); }}
                 />
               </div>
             </div>

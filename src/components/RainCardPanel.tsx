@@ -8,7 +8,6 @@ import {
   QrCode, 
   RefreshCw, 
   AlertCircle, 
-  FileText, 
   ShieldCheck,
   CheckCircle2
 } from 'lucide-react';
@@ -59,7 +58,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const [revealSensitive, setRevealSensitive] = useState(false);
   const [copiedText, setCopiedText] = useState<'NUMBER' | 'ADDRESS' | null>(null);
   const [togglingStatus, setTogglingStatus] = useState(false);
-  const [cardTransactions, setCardTransactions] = useState<any[]>([]);
+  const [_cardTransactions, setCardTransactions] = useState<any[]>([]);
 
   // Fetch cards on mount
   useEffect(() => {
@@ -139,7 +138,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       const userData = {
         firstName,
         lastName,
-        email: userWallet.email || 'usuario@veloce.bank',
+        email: userWallet.email || 'usuario@shiftpay.io',
         phone,
         dateOfBirth: '1995-01-01', // Placeholder exigido
         address: {
@@ -179,7 +178,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           currency: 'USD',
           interval: 'MONTHLY'
         },
-        displayName: `${firstName.toUpperCase()} ${lastName.toUpperCase()} (VELOCE)`
+        displayName: `${firstName.toUpperCase()} ${lastName.toUpperCase()} (SHIFTPAY)`
       };
 
       const cardRes = await fetch('/api/rain-gateway', {
@@ -266,7 +265,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.06)', border: '1px solid rgba(230, 255, 45, 0.15)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
             <ShieldCheck size={28} />
           </div>
-          <h4 style={{ fontSize: '17px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Cartão Corporativo Visa Veloce</h4>
+          <h4 style={{ fontSize: '17px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Cartão Corporativo Visa ShiftPay</h4>
           <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: 0 }}>
             Sua solicitação de infraestrutura empresarial está ativa. A parceria com a <strong>Rain Technologies</strong> e a bandeira <strong>Visa</strong> está em fase final de conformidade regulatória.
           </p>
@@ -451,46 +450,39 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
   // ACTIVE CARD DASHBOARD VIEW
   return (
-    <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '24px' }}>
       
-      {/* 1. Premium Glassmorphic Virtual Card Display */}
+      <div style={{ fontSize: '11px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.12em', textTransform: 'uppercase', paddingLeft: '4px' }}>
+        SEU CARTÃO
+      </div>
+
+      {/* 1. Shift Carbon Mesh Card Texture */}
       <div 
+        className="shift-carbon-card"
         style={{ 
-          background: 'linear-gradient(135deg, rgba(230, 255, 45, 0.05) 0%, rgba(230, 255, 45, 0.01) 100%)', 
-          border: '1px solid rgba(255,255,255,0.06)', 
-          borderRadius: '24px', 
           padding: '24px', 
           position: 'relative',
           overflow: 'hidden',
-          boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
-          aspectRatio: '1.586/1'
+          aspectRatio: '1.586/1',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between'
         }}
       >
-        {/* Glow effect */}
-        <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '140px', height: '140px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.15)', filter: 'blur(30px)', pointerEvents: 'none' }} />
+        {/* Subtle geometric watermark */}
+        <div className="shift-carbon-watermark">S</div>
         
-        {/* Top bar: Chip & Status */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '28px' }}>
+        {/* Glow effect */}
+        <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '140px', height: '140px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.12)', filter: 'blur(30px)', pointerEvents: 'none' }} />
+        
+        {/* Top bar: Chip & Brand */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', zIndex: 2 }}>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <div style={{ width: '36px', height: '26px', borderRadius: '6px', background: 'rgba(255, 255, 255, 0.08)', border: '1px solid rgba(255,255,255,0.12)', position: 'relative' }}>
-              <div style={{ position: 'absolute', width: '14px', height: '10px', background: 'rgba(230, 255, 45, 0.2)', top: '8px', left: '11px', borderRadius: '2px' }} />
+              <div style={{ position: 'absolute', width: '14px', height: '10px', background: 'rgba(255, 102, 0, 0.2)', top: '8px', left: '11px', borderRadius: '2px' }} />
             </div>
-            <span style={{ fontSize: '11px', fontWeight: 800, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>VELOCE VISA</span>
+            <span style={{ fontSize: '10px', fontWeight: 800, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>SHIFT CARBON</span>
           </div>
-          <span 
-            style={{ 
-              fontSize: '10px', 
-              fontWeight: 800, 
-              color: card.status === 'ACTIVE' ? 'var(--color-mint)' : 'var(--color-red)', 
-              background: card.status === 'ACTIVE' ? 'rgba(230, 255, 45, 0.08)' : 'rgba(255, 51, 68, 0.08)', 
-              border: card.status === 'ACTIVE' ? '1px solid rgba(230, 255, 45, 0.15)' : '1px solid rgba(255, 51, 68, 0.15)', 
-              borderRadius: '8px', 
-              padding: '4px 10px',
-              textTransform: 'uppercase'
-            }}
-          >
-            {card.status === 'ACTIVE' ? 'Ativo' : 'Bloqueado'}
-          </span>
         </div>
 
         {/* Card Number */}
@@ -498,141 +490,194 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           onClick={() => copyToClipboard(card.cardNumber, 'NUMBER')}
           title="Clique para copiar"
           style={{ 
-            fontSize: '19px', 
+            fontSize: '18px', 
             fontWeight: 'bold', 
             color: '#fff', 
             fontFamily: 'var(--font-mono)', 
             letterSpacing: '0.12em', 
-            marginBottom: '28px',
+            margin: '20px 0',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            gap: '8px'
+            gap: '8px',
+            zIndex: 2
           }}
         >
           <span>{revealSensitive ? card.cardNumber : `•••• •••• •••• ${card.cardNumber.slice(-4)}`}</span>
           {copiedText === 'NUMBER' ? <Check size={14} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.4 }} />}
         </div>
 
-        {/* Bottom Metadata */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        {/* Bottom Metadata & Visa Silver Logo */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', zIndex: 2 }}>
           <div>
-            <span style={{ fontSize: '8px', color: 'rgba(255,255,255,0.3)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Titular</span>
-            <span style={{ fontSize: '13px', fontWeight: 700, color: '#fff', textTransform: 'uppercase' }}>{card.displayName}</span>
+            <span style={{ fontSize: '7px', color: 'rgba(255,255,255,0.3)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Titular</span>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#fff', textTransform: 'uppercase' }}>{card.displayName}</span>
           </div>
-          <div style={{ display: 'flex', gap: '20px' }}>
+          <div style={{ display: 'flex', gap: '16px' }}>
             <div>
-              <span style={{ fontSize: '8px', color: 'rgba(255,255,255,0.3)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Validade</span>
-              <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#fff', fontFamily: 'var(--font-mono)' }}>{card.expiryDate}</span>
+              <span style={{ fontSize: '7px', color: 'rgba(255,255,255,0.3)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Validade</span>
+              <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#fff', fontFamily: 'var(--font-mono)' }}>{card.expiryDate}</span>
             </div>
             <div>
-              <span style={{ fontSize: '8px', color: 'rgba(255,255,255,0.3)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em' }}>CVV</span>
+              <span style={{ fontSize: '7px', color: 'rgba(255,255,255,0.3)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em' }}>CVV</span>
               <span 
                 onClick={() => setRevealSensitive(!revealSensitive)}
-                style={{ fontSize: '12px', fontWeight: 'bold', color: '#fff', fontFamily: 'var(--font-mono)', cursor: 'pointer', borderBottom: '1px dotted rgba(255,255,255,0.4)' }}
+                style={{ fontSize: '11px', fontWeight: 'bold', color: '#fff', fontFamily: 'var(--font-mono)', cursor: 'pointer', borderBottom: '1px dotted rgba(255,255,255,0.4)' }}
               >
                 {revealSensitive ? card.cvv : '•••'}
               </span>
             </div>
           </div>
+          <div style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '20px', color: '#e5e5ea', opacity: 0.8, letterSpacing: '-0.05em', lineHeight: 1 }}>
+            VISA
+          </div>
         </div>
       </div>
 
-      {/* 2. Lock Card Switch Controller & Limit Tracker (Clean Side-by-Side Grid) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '14px' }}>
-        
-        {/* Toggle Freeze Switch (Sleek & borderless layout) */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '16px', padding: '16px' }}>
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: card.status === 'ACTIVE' ? 'rgba(230, 255, 45, 0.04)' : 'rgba(255, 51, 68, 0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: card.status === 'ACTIVE' ? 'var(--color-mint)' : 'var(--color-red)' }}>
-              {card.status === 'ACTIVE' ? <Unlock size={15} /> : <Lock size={15} />}
-            </div>
-            <div>
-              <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white', display: 'block' }}>Congelar Cartão</span>
-              <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', marginTop: '2px' }}>Pausa compras na rede Visa instantaneamente.</span>
-            </div>
-          </div>
-
-          <label style={{ position: 'relative', display: 'inline-block', width: '44px', height: '24px', flexShrink: 0 }}>
-            <input 
-              type="checkbox" 
-              checked={card.status === 'FROZEN'}
-              onChange={handleToggleFreeze}
-              disabled={togglingStatus}
-              style={{ opacity: 0, width: 0, height: 0 }}
-            />
-            <span 
-              style={{
-                position: 'absolute',
-                cursor: 'pointer',
-                top: 0, left: 0, right: 0, bottom: 0,
-                backgroundColor: card.status === 'FROZEN' ? 'var(--color-red)' : 'rgba(255,255,255,0.08)',
-                borderRadius: '20px',
-                transition: '0.3s',
-                display: 'block',
-                opacity: togglingStatus ? 0.6 : 1
-              }}
-            >
-              <span 
-                style={{
-                  position: 'absolute',
-                  content: '""',
-                  height: '18px', width: '18px',
-                  left: card.status === 'FROZEN' ? '22px' : '4px',
-                  bottom: '3px',
-                  backgroundColor: 'white',
-                  borderRadius: '50%',
-                  transition: '0.3s'
-                }}
-              />
-            </span>
-          </label>
+      {/* Card Info label row */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0 4px', marginTop: '-4px' }}>
+        <div>
+          <div style={{ fontSize: '16px', fontWeight: 800, color: '#ffffff', fontFamily: 'var(--font-display)' }}>Shift Carbon</div>
+          <div style={{ fontSize: '11px', color: '#8c8e8d', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>•••• •••• •••• {card.cardNumber.slice(-4)}</div>
         </div>
-
-        {/* Spend Limit Progress Tracker */}
-        <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '16px', padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', fontWeight: 600 }}>Limite de Crédito Disponível</span>
-            <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white' }}>
-              ${card.spentAmount.toFixed(2)} <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 500 }}>de ${card.spendingLimit.toFixed(2)}</span>
-            </span>
-          </div>
-          <div style={{ width: '100%', height: '5px', background: 'rgba(255,255,255,0.04)', borderRadius: '3px', overflow: 'hidden' }}>
-            <div 
-              style={{ 
-                width: `${Math.min((card.spentAmount / card.spendingLimit) * 100, 100)}%`, 
-                height: '100%', 
-                background: 'var(--color-mint)', 
-                boxShadow: '0 0 6px rgba(230, 255, 45, 0.1)',
-                borderRadius: '3px',
-                transition: 'width 0.4s ease'
-              }} 
-            />
-          </div>
-        </div>
-
+        <span 
+          style={{ 
+            fontSize: '9px', 
+            fontWeight: 800, 
+            color: card.status === 'ACTIVE' ? '#34c759' : '#ff3b30', 
+            background: card.status === 'ACTIVE' ? 'rgba(52, 199, 89, 0.08)' : 'rgba(255, 59, 48, 0.08)', 
+            border: card.status === 'ACTIVE' ? '1px solid rgba(52, 199, 89, 0.15)' : '1px solid rgba(255, 59, 48, 0.15)', 
+            borderRadius: '12px', 
+            padding: '4px 10px',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em'
+          }}
+        >
+          {card.status === 'ACTIVE' ? 'ATIVO' : 'BLOQUEADO'}
+        </span>
       </div>
 
-      {/* 3. On-Chain Stablecoin Recarga Box (Minimalist Clean Card) */}
+      {/* 2. Utility action buttons */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+        <button 
+          onClick={handleToggleFreeze}
+          disabled={togglingStatus}
+          style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center', 
+            gap: '8px', 
+            height: '46px', 
+            borderRadius: '14px', 
+            background: 'rgba(255,255,255,0.02)', 
+            border: '1px solid rgba(255,255,255,0.05)', 
+            color: '#ffffff', 
+            fontSize: '12px', 
+            fontWeight: 600, 
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
+          onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.05)'}
+        >
+          <Lock size={14} style={{ color: card.status === 'ACTIVE' ? '#ff3b30' : '#34c759' }} />
+          <span>{card.status === 'ACTIVE' ? 'Bloquear' : 'Desbloquear'}</span>
+        </button>
+
+        <button 
+          onClick={() => {
+            setRevealSensitive(!revealSensitive);
+            logAction('info', 'Exibindo dados sensíveis do cartão Visa.');
+          }}
+          style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center', 
+            gap: '8px', 
+            height: '46px', 
+            borderRadius: '14px', 
+            background: 'rgba(255,255,255,0.02)', 
+            border: '1px solid rgba(255,255,255,0.05)', 
+            color: '#ffffff', 
+            fontSize: '12px', 
+            fontWeight: 600, 
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
+          onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.05)'}
+        >
+          <Unlock size={14} />
+          <span>Detalhes</span>
+        </button>
+
+        <button 
+          onClick={() => alert(`Seu limite de crédito atual é de $${card.spendingLimit.toFixed(2)} USD mensais. Para aumentar o limite, recarregue saldo na carteira.`)}
+          style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center', 
+            gap: '8px', 
+            height: '46px', 
+            borderRadius: '14px', 
+            background: 'rgba(255,255,255,0.02)', 
+            border: '1px solid rgba(255,255,255,0.05)', 
+            color: '#ffffff', 
+            fontSize: '12px', 
+            fontWeight: 600, 
+            cursor: 'pointer',
+            transition: 'all 0.2s'
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
+          onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.05)'}
+        >
+          <CreditCard size={14} />
+          <span>Limites</span>
+        </button>
+      </div>
+
+      {/* Credit Limit Progress Indicator */}
+      <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '18px', padding: '16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <span style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 600 }}>LIMITE UTILIZADO</span>
+          <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>
+            ${card.spentAmount.toFixed(2)} <span style={{ fontSize: '10px', color: '#8c8e8d', fontWeight: 500 }}>de ${card.spendingLimit.toFixed(2)}</span>
+          </span>
+        </div>
+        <div style={{ width: '100%', height: '5px', background: 'rgba(255,255,255,0.04)', borderRadius: '3px', overflow: 'hidden' }}>
+          <div 
+            style={{ 
+              width: `${Math.min((card.spentAmount / card.spendingLimit) * 100, 100)}%`, 
+              height: '100%', 
+              background: '#ff6600', 
+              boxShadow: '0 0 6px rgba(255, 102, 0, 0.1)',
+              borderRadius: '3px',
+              transition: 'width 0.4s ease'
+            }} 
+          />
+        </div>
+      </div>
+
+      {/* Recarga box */}
       {card.depositAddress && (
-        <div style={{ background: 'rgba(255, 255, 255, 0.015)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '18px', padding: '16px' }}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
-            <QrCode size={15} style={{ color: 'var(--color-mint)' }} />
-            <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga com Cripto</span>
+        <div style={{ background: 'rgba(255, 255, 255, 0.01)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '18px', padding: '16px' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
+            <QrCode size={14} style={{ color: '#ff6600' }} />
+            <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga Imediata</span>
           </div>
-          <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'block', lineHeight: '1.4', marginBottom: '12px' }}>
-            Transfira USDT SPL (Solana) ou USDT ERC-20 (Base L2) para o endereço abaixo para aumentar o limite do seu cartão Visa instantaneamente:
+          <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4', marginBottom: '12px' }}>
+            Transfira USDT para o endereço do cartão para aumentar o limite on-chain instantaneamente:
           </span>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <span 
               style={{ 
                 fontFamily: 'var(--font-mono)', 
-                fontSize: '11px', 
+                fontSize: '10px', 
                 color: '#fff', 
                 background: 'rgba(0,0,0,0.2)', 
-                padding: '8px 12px', 
+                padding: '8px 10px', 
                 borderRadius: '10px', 
-                border: '1px solid rgba(255,255,255,0.04)',
+                border: '1px solid rgba(255,255,255,0.03)',
                 wordBreak: 'break-all',
                 flex: 1
               }}
@@ -642,7 +687,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             <button
               type="button"
               className="btn btn-secondary"
-              style={{ padding: '8px 12px', fontSize: '11.5px', flexShrink: 0, height: '34px', minHeight: '34px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
+              style={{ padding: '8px 10px', fontSize: '11px', flexShrink: 0, height: '32px', minHeight: '32px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
               onClick={() => copyToClipboard(card.depositAddress, 'ADDRESS')}
             >
               {copiedText === 'ADDRESS' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} />}
@@ -651,38 +696,82 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         </div>
       )}
 
-      {/* 4. Real-Time Purchases List (Elegant Separators, No Emojis) */}
+      {/* 3. Stack of other cards list */}
       <div>
-        <h5 style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '10px', paddingLeft: '4px' }}>Histórico do Cartão</h5>
-        <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {cardTransactions.length === 0 ? (
-            <div style={{ padding: '24px', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-fine)', borderRadius: '16px', color: 'var(--color-text-muted)', fontSize: '12.5px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'center' }}>
-              <FileText size={18} style={{ opacity: 0.4 }} />
-              <span>Nenhuma compra registrada ainda.</span>
-            </div>
-          ) : (
-            cardTransactions.map((tx: any, idx: number) => (
-              <div 
-                key={idx}
-                style={{ 
-                  display: 'flex', 
-                  justifyContent: 'space-between', 
-                  alignItems: 'center', 
-                  padding: '14px 4px', 
-                  borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
-                  animationDelay: `${idx * 0.05}s`
-                }}
-              >
-                <div>
-                  <span style={{ fontSize: '13px', fontWeight: 'bold', color: 'white', display: 'block' }}>{tx.merchantName || 'Estabelecimento Visa'}</span>
-                  <span style={{ fontSize: '10.5px', color: 'var(--color-text-muted)', display: 'block', marginTop: '2px' }}>{new Date(tx.timestamp).toLocaleDateString()}</span>
-                </div>
-                <span style={{ fontSize: '13.5px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-mono)' }}>
-                  -${parseFloat(tx.amount).toFixed(2)} USD
-                </span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', padding: '0 4px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.08em', textTransform: 'uppercase' }}>TODOS OS CARTÕES</span>
+          <span 
+            onClick={() => alert("Solicitação de novo cartão corporativo enviada para análise de conformidade de risco.")} 
+            style={{ fontSize: '12px', fontWeight: 700, color: '#ff6600', cursor: 'pointer' }}
+          >
+            + Solicitar novo
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {/* Shift Orange */}
+          <div className="ativo-card" onClick={() => alert("Cartão Shift Orange: 1% cashback ativado em todas as compras.")}>
+            <div className="ativo-left">
+              <div className="ativo-logo-circle card-preview-orange" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
+                <span style={{ fontSize: '8px', color: '#fff', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
               </div>
-            ))
-          )}
+              <div style={{ marginLeft: '4px' }}>
+                <span className="ativo-name">Shift Orange</span>
+                <span className="ativo-symbol">1% cashback • Grátis</span>
+              </div>
+            </div>
+            <div className="ativo-right">
+              <span className="ativo-price" style={{ color: '#ff6600' }}>→</span>
+            </div>
+          </div>
+
+          {/* Shift Gray */}
+          <div className="ativo-card" onClick={() => alert("Cartão Shift Gray: 2% cashback. Assinatura mensal de $9.90 USD.")}>
+            <div className="ativo-left">
+              <div className="ativo-logo-circle card-preview-gray" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
+                <span style={{ fontSize: '8px', color: '#fff', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
+              </div>
+              <div style={{ marginLeft: '4px' }}>
+                <span className="ativo-name">Shift Gray</span>
+                <span className="ativo-symbol">2% cashback • $9.90</span>
+              </div>
+            </div>
+            <div className="ativo-right">
+              <span className="ativo-price" style={{ color: '#8c8e8d' }}>→</span>
+            </div>
+          </div>
+
+          {/* Shift Black */}
+          <div className="ativo-card" onClick={() => alert("Cartão Shift Black: 3% cashback. Apenas para membros selecionados.")}>
+            <div className="ativo-left">
+              <div className="ativo-logo-circle card-preview-black" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
+                <span style={{ fontSize: '8px', color: '#fff', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
+              </div>
+              <div style={{ marginLeft: '4px' }}>
+                <span className="ativo-name">Shift Black</span>
+                <span className="ativo-symbol">3% cashback • $19.90</span>
+              </div>
+            </div>
+            <div className="ativo-right">
+              <span className="ativo-price" style={{ color: '#8c8e8d' }}>→</span>
+            </div>
+          </div>
+
+          {/* Shift Silver */}
+          <div className="ativo-card" onClick={() => alert("Cartão Shift Silver: 1.5% cashback. Disponível para recargas acima de $5.000 USD.")}>
+            <div className="ativo-left">
+              <div className="ativo-logo-circle card-preview-silver" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
+                <span style={{ fontSize: '8px', color: '#000', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
+              </div>
+              <div style={{ marginLeft: '4px' }}>
+                <span className="ativo-name">Shift Silver</span>
+                <span className="ativo-symbol">1.5% cashback • Grátis</span>
+              </div>
+            </div>
+            <div className="ativo-right">
+              <span className="ativo-price" style={{ color: '#8c8e8d' }}>→</span>
+            </div>
+          </div>
         </div>
       </div>
 
