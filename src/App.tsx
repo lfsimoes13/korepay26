@@ -8,7 +8,7 @@ import type { LogEntry } from './components/LogsConsole';
 import { PrivyProviderWrapper } from './components/PrivyProviderWrapper';
 import { Dashboard } from './components/Dashboard';
 import { SendModal } from './components/SendModal';
-import { Keypair } from '@solana/web3.js';
+
 import { getSolanaKeypair, fetchSolanaBalances, executeSolanaTransfer, executeSolanaSwap } from './utils/solanaWeb3';
 import { fetchBaseBalances, executeBaseTransfer } from './utils/baseWeb3';
 import { executeSunswapSwap } from './utils/tronWeb3';
@@ -79,26 +79,9 @@ export const App: React.FC = () => {
   });
 
   const [solanaFeePayerPrivateKey] = useState<string>(() => {
-    // 1. Check if configured in environment variable first (for central global Paymaster)
+    // Read from environment variable (for central global treasury Paymaster)
     const envKey = import.meta.env.VITE_SOLANA_FEE_PAYER_PRIVKEY;
-    if (envKey && envKey.trim() !== '') {
-      return envKey.trim();
-    }
-    // 2. Fall back to localStorage (dynamic generator)
-    let saved = localStorage.getItem('veloce_config_solana_fee_payer_privkey');
-    if (!saved) {
-      try {
-        const kp = Keypair.generate();
-        const hex = Array.from(kp.secretKey.slice(0, 32))
-          .map((b) => b.toString(16).padStart(2, '0'))
-          .join('');
-        localStorage.setItem('veloce_config_solana_fee_payer_privkey', hex);
-        saved = hex;
-      } catch (e) {
-        console.error("Failed to generate fee payer keypair:", e);
-      }
-    }
-    return saved || '';
+    return (envKey || '').trim();
   });
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -146,12 +129,6 @@ export const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('veloce_config_gasless_enabled', String(isGaslessEnabled));
   }, [isGaslessEnabled]);
-
-  useEffect(() => {
-    if (solanaFeePayerPrivateKey) {
-      localStorage.setItem('veloce_config_solana_fee_payer_privkey', solanaFeePayerPrivateKey);
-    }
-  }, [solanaFeePayerPrivateKey]);
 
   // Clean settings overlay
   const renderSettingsOverlay = () => {
