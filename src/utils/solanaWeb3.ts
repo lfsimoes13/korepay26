@@ -71,7 +71,7 @@ export const executeSolanaTransfer = async (
     // Rotate RPC endpoints on subsequent attempts to bypass node desync or rate limits
     const currentRpc = attempt === 1 
       ? rpcUrl 
-      : (attempt === 2 ? 'https://api.mainnet-beta.solana.com' : 'https://rpc.ankr.com/solana');
+      : (attempt === 2 ? 'https://solana-mainnet.rpc.extrnode.com' : 'https://api.blocto.app/solana');
     
     console.log(`[Solana Transfer] Tentativa ${attempt} de ${maxAttempts} usando RPC: ${currentRpc}`);
 
