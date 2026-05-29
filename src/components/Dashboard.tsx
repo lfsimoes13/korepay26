@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { 
   ArrowDownLeft, 
   ArrowUpRight, 
+  ArrowLeft,
   Copy, 
   Check, 
   History, 
@@ -264,29 +265,41 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <div className="kast-screen fade-in">
           
           {/* Header section matching Karta.social */}
-          {(currentTab === 'home' || currentTab === 'accounts') && (
-            <header className="karta-header">
+          <header className="karta-header">
+            {currentTab === 'home' || currentTab === 'accounts' ? (
               <div className="karta-avatar-btn" onClick={() => setShowAvatarDrawer(true)}>
                 <User size={20} style={{ color: '#000' }} />
                 <div className="karta-avatar-badge">
                   <SettingsIcon size={8} />
                 </div>
               </div>
-
-              <div className="karta-header-title">
-                SALDO VELOCE (USDT)
-              </div>
-
+            ) : (
               <button 
-                className="karta-chat-btn" 
-                onClick={() => setShowLogsDrawer(!showLogsDrawer)}
-                title="Mostrar Logs Técnicos"
-                style={{ color: logs.some(l => l.type === 'error') ? 'var(--color-red)' : 'var(--color-mint)' }}
+                className="karta-avatar-btn" 
+                onClick={() => setCurrentTab('home')}
+                style={{ background: 'rgba(255, 255, 255, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', border: '1px solid rgba(255, 255, 255, 0.1)' }}
               >
-                <Bell size={18} />
+                <ArrowLeft size={16} />
               </button>
-            </header>
-          )}
+            )}
+
+            <div className="karta-header-title">
+              {currentTab === 'home' || currentTab === 'accounts' ? 'SALDO VELOCE (USDT)' : 
+               currentTab === 'pay' ? 'ENVIAR CRIPTO' : 
+               currentTab === 'swap' ? 'CÂMBIO / SWAP' : 
+               currentTab === 'bridge' ? 'PONTE / BRIDGE' : 
+               currentTab === 'settings' ? 'AJUSTES / CONFIGS' : ''}
+            </div>
+
+            <button 
+              className="karta-chat-btn" 
+              onClick={() => setShowLogsDrawer(!showLogsDrawer)}
+              title="Mostrar Logs Técnicos"
+              style={{ color: logs.some(l => l.type === 'error') ? 'var(--color-red)' : 'var(--color-mint)' }}
+            >
+              <Bell size={18} />
+            </button>
+          </header>
 
           {/* TAB 1: HOME (KARTA STYLE REDESIGN) */}
           {currentTab === 'home' && (() => {
@@ -724,7 +737,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {/* TAB 3: PAY (Send Form Inline) */}
           {currentTab === 'pay' && (
             <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px', flexShrink: 0 }}>Enviar Cripto</h2>
               <SendModal 
                 isOpen={true}
                 onClose={() => setCurrentTab('home')}
@@ -751,7 +763,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {/* TAB 4: SWAP (Swap Panel Inline) */}
           {currentTab === 'swap' && (
             <div className="fade-in">
-              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px' }}>Realizar Swap</h2>
               <SwapPanel 
                 isOpen={true}
                 onClose={() => setCurrentTab('home')}
@@ -768,7 +779,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {/* TAB 6: BRIDGE (Bridge Panel Inline) */}
           {currentTab === 'bridge' && (
             <div className="fade-in">
-              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px' }}>Ponte entre Redes (Bridge)</h2>
               <BridgePanel 
                 isOpen={true}
                 onClose={() => setCurrentTab('home')}
@@ -786,7 +796,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {/* TAB 5: SETTINGS */}
           {currentTab === 'settings' && (
             <div className="fade-in">
-              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '18px' }}>Configurações</h2>
               <SettingsPanel 
                 isOpen={true}
                 onClose={() => setCurrentTab('home')}

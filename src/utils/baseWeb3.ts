@@ -25,7 +25,7 @@ export const erc20Abi = [
       { name: 'to', type: 'address' },
       { name: 'value', type: 'uint256' },
     ],
-    outputs: [{ name: 'success', type: 'boolean' }],
+    outputs: [],
   },
 ] as const;
 

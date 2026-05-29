@@ -125,8 +125,8 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
 
         {/* Networks list */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {(['SOLANA', 'TRON', 'BASE', 'ETHEREUM'] as const).map((ch) => {
-            const getChainDetails = (c: typeof ch) => {
+          {(['SOLANA', 'ETHEREUM'] as const).map((ch) => {
+            const getChainDetails = (c: 'SOLANA' | 'TRON' | 'BASE' | 'ETHEREUM') => {
               switch (c) {
                 case 'SOLANA': return { name: 'Solana (SPL)', desc: 'Instantâneo, estável e livre de taxas adicionais', icon: <SolanaIcon size={18} />, badge: 'Mais Rápida' };
                 case 'TRON': return { name: 'TRON (TRC-20)', desc: 'Rede global líder para liquidez e saques de USDT', icon: <TronIcon size={18} />, badge: 'Popular' };
