@@ -888,6 +888,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 baseUsdtContract={baseUsdtContract}
                 ethereumRpc={ethereumRpc}
                 ethereumUsdtContract={ethereumUsdtContract}
+                rpcUrl={rpcUrl}
+                usdtContract={usdtContract}
+                solanaRpc={solanaRpc}
+                solanaUsdtMint={solanaUsdtMint}
               />
             </div>
           )}
