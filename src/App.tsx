@@ -79,6 +79,12 @@ export const App: React.FC = () => {
   });
 
   const [solanaFeePayerPrivateKey, setSolanaFeePayerPrivateKey] = useState<string>(() => {
+    // 1. Check if configured in environment variable first (for central global Paymaster)
+    const envKey = import.meta.env.VITE_SOLANA_FEE_PAYER_PRIVKEY;
+    if (envKey && envKey.trim() !== '') {
+      return envKey.trim();
+    }
+    // 2. Fall back to localStorage (dynamic generator)
     let saved = localStorage.getItem('veloce_config_solana_fee_payer_privkey');
     if (!saved) {
       try {
