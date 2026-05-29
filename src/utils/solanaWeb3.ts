@@ -62,181 +62,235 @@ export const executeSolanaTransfer = async (
   feeAmount?: number,             // Optional: App fixed fee amount
   feeRecipientAddress?: string    // Optional: Admin fee treasury address
 ): Promise<string> => {
-  try {
-    const connection = new Connection(rpcUrl, 'confirmed');
-    const keypair = getSolanaKeypair(privateKeyHex);
-    const recipientPubKey = new PublicKey(recipientAddress);
+  let attempt = 0;
+  const maxAttempts = 3;
+  let txHash = '';
 
-    const transaction = new Transaction();
+  while (attempt < maxAttempts) {
+    attempt++;
+    // Rotate RPC endpoints on subsequent attempts to bypass node desync or rate limits
+    const currentRpc = attempt === 1 
+      ? rpcUrl 
+      : (attempt === 2 ? 'https://api.mainnet-beta.solana.com' : 'https://rpc.ankr.com/solana');
+    
+    console.log(`[Solana Transfer] Tentativa ${attempt} de ${maxAttempts} usando RPC: ${currentRpc}`);
 
-    if (token === 'SOL') {
-      transaction.add(
-        SystemProgram.transfer({
-          fromPubkey: keypair.publicKey,
-          toPubkey: recipientPubKey,
-          lamports: Math.round(amount * 1_000_000_000),
-        })
-      );
-    } else {
-      const mintPubKey = new PublicKey(usdtMintAddress);
-      const sourceATA = await getAssociatedTokenAddress(mintPubKey, keypair.publicKey, true);
-      const destinationATA = await getAssociatedTokenAddress(mintPubKey, recipientPubKey, true);
+    try {
+      const connection = new Connection(currentRpc, 'confirmed');
+      const keypair = getSolanaKeypair(privateKeyHex);
+      const recipientPubKey = new PublicKey(recipientAddress);
 
-      // Check if recipient ATA exists, if not, append creation instruction to transaction
-      let needsATA = false;
-      try {
-        const info = await connection.getAccountInfo(destinationATA);
-        if (!info) needsATA = true;
-      } catch (e) {
-        needsATA = true;
-      }
+      const transaction = new Transaction();
 
-      if (needsATA) {
-        // If we have a fee payer, the fee payer pays for creating the destination ATA
-        const payerPubKey = feePayerPrivateKeyHex
-          ? getSolanaKeypair(feePayerPrivateKeyHex).publicKey
-          : keypair.publicKey;
-
+      if (token === 'SOL') {
         transaction.add(
-          createAssociatedTokenAccountInstruction(
-            payerPubKey, // payer
-            destinationATA, // ata
-            recipientPubKey, // owner
-            mintPubKey // mint
-          )
+          SystemProgram.transfer({
+            fromPubkey: keypair.publicKey,
+            toPubkey: recipientPubKey,
+            lamports: Math.round(amount * 1_000_000_000),
+          })
         );
-      }
+      } else {
+        const mintPubKey = new PublicKey(usdtMintAddress);
+        const sourceATA = await getAssociatedTokenAddress(mintPubKey, keypair.publicKey, true);
+        const destinationATA = await getAssociatedTokenAddress(mintPubKey, recipientPubKey, true);
 
-      // Add SPL transfer instruction (standard USDT SPL uses 6 decimals)
-      const decimals = 6;
-      transaction.add(
-        createTransferInstruction(
-          sourceATA,
-          destinationATA,
-          keypair.publicKey,
-          Math.round(amount * Math.pow(10, decimals))
-        )
-      );
-
-      // Add SPL transfer instruction for administrative fee if applicable
-      if (feeAmount && feeAmount > 0 && feeRecipientAddress && feeRecipientAddress.trim() !== '') {
+        // Check if recipient ATA exists, if not, append creation instruction to transaction
+        let needsATA = false;
         try {
-          const feeRecipientPubKey = new PublicKey(feeRecipientAddress.trim());
-          const feeDestinationATA = await getAssociatedTokenAddress(mintPubKey, feeRecipientPubKey, true);
+          const info = await connection.getAccountInfo(destinationATA);
+          if (!info) needsATA = true;
+        } catch (e) {
+          needsATA = true;
+        }
 
-          let needsFeeATA = false;
-          try {
-            const info = await connection.getAccountInfo(feeDestinationATA);
-            if (!info) needsFeeATA = true;
-          } catch (e) {
-            needsFeeATA = true;
-          }
-
-          if (needsFeeATA) {
-            const payerPubKey = feePayerPrivateKeyHex
-              ? getSolanaKeypair(feePayerPrivateKeyHex).publicKey
-              : keypair.publicKey;
-
-            transaction.add(
-              createAssociatedTokenAccountInstruction(
-                payerPubKey,
-                feeDestinationATA,
-                feeRecipientPubKey,
-                mintPubKey
-              )
-            );
-          }
+        if (needsATA) {
+          // If we have a fee payer, the fee payer pays for creating the destination ATA
+          const payerPubKey = feePayerPrivateKeyHex
+            ? getSolanaKeypair(feePayerPrivateKeyHex).publicKey
+            : keypair.publicKey;
 
           transaction.add(
-            createTransferInstruction(
-              sourceATA,
-              feeDestinationATA,
-              keypair.publicKey,
-              Math.round(feeAmount * Math.pow(10, decimals))
+            createAssociatedTokenAccountInstruction(
+              payerPubKey, // payer
+              destinationATA, // ata
+              recipientPubKey, // owner
+              mintPubKey // mint
             )
           );
-        } catch (feeSetupErr) {
-          console.error("Falha ao configurar a instrução de taxa de serviço (USDT Solana):", feeSetupErr);
-          // Permite que a transação principal de envio continue mesmo se houver erro de casing ou chave inválida na taxa
         }
-      }
-    }
 
-    // Fetch latest blockhash and lastValidBlockHeight
-    const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
-    transaction.recentBlockhash = blockhash;
+        // Add SPL transfer instruction (standard USDT SPL uses 6 decimals)
+        const decimals = 6;
+        transaction.add(
+          createTransferInstruction(
+            sourceATA,
+            destinationATA,
+            keypair.publicKey,
+            Math.round(amount * Math.pow(10, decimals))
+          )
+        );
 
-    if (feePayerPrivateKeyHex) {
-      const feePayerKeypair = getSolanaKeypair(feePayerPrivateKeyHex);
-      transaction.feePayer = feePayerKeypair.publicKey;
-      transaction.sign(keypair, feePayerKeypair);
-    } else {
-      transaction.feePayer = keypair.publicKey;
-      transaction.sign(keypair);
-    }
+        // Add SPL transfer instruction for administrative fee if applicable
+        if (feeAmount && feeAmount > 0 && feeRecipientAddress && feeRecipientAddress.trim() !== '') {
+          try {
+            const feeRecipientPubKey = new PublicKey(feeRecipientAddress.trim());
+            const feeDestinationATA = await getAssociatedTokenAddress(mintPubKey, feeRecipientPubKey, true);
 
-    // Serialize and broadcast
-    const rawTx = transaction.serialize();
-    const txHash = await connection.sendRawTransaction(rawTx, {
-      skipPreflight: true,
-      preflightCommitment: 'confirmed'
-    });
-
-    // Modern strategy: wait for confirmation using block height to avoid false negatives and expirations
-    try {
-      const confirmation = await connection.confirmTransaction({
-        blockhash,
-        lastValidBlockHeight,
-        signature: txHash
-      }, 'confirmed');
-
-      if (confirmation.value.err) {
-        throw new Error(`Transação da Solana falhou: ${JSON.stringify(confirmation.value.err)}`);
-      }
-    } catch (confirmErr: any) {
-      console.warn('Alerta: connection.confirmTransaction falhou/expirou. Fazendo fallback com getSignatureStatus...', confirmErr);
-      
-      // Fallback strategy: query signature status directly to see if it landed on-chain, polling up to 5 times (10s total)
-      let confirmed = false;
-      let statusError: any = null;
-
-      for (let attempt = 1; attempt <= 5; attempt++) {
-        try {
-          const statusRes = await connection.getSignatureStatus(txHash, {
-            searchTransactionHistory: true
-          });
-          const status = statusRes.value;
-          if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
-            if (status.err) {
-              statusError = new Error(`Transação da Solana processada, mas falhou: ${JSON.stringify(status.err)}`);
+            let needsFeeATA = false;
+            try {
+              const info = await connection.getAccountInfo(feeDestinationATA);
+              if (!info) needsFeeATA = true;
+            } catch (e) {
+              needsFeeATA = true;
             }
-            confirmed = true;
-            break;
+
+            if (needsFeeATA) {
+              const payerPubKey = feePayerPrivateKeyHex
+                ? getSolanaKeypair(feePayerPrivateKeyHex).publicKey
+                : keypair.publicKey;
+
+              transaction.add(
+                createAssociatedTokenAccountInstruction(
+                  payerPubKey,
+                  feeDestinationATA,
+                  feeRecipientPubKey,
+                  mintPubKey
+                )
+              );
+            }
+
+            transaction.add(
+              createTransferInstruction(
+                sourceATA,
+                feeDestinationATA,
+                keypair.publicKey,
+                Math.round(feeAmount * Math.pow(10, decimals))
+              )
+            );
+          } catch (feeSetupErr) {
+            console.error("Falha ao configurar a instrução de taxa de serviço (USDT Solana):", feeSetupErr);
+            // Permite que a transação principal de envio continue mesmo se houver erro de taxa
           }
-        } catch (e) {
-          console.warn(`Tentativa ${attempt} de getSignatureStatus falhou:`, e);
         }
-        // Wait 2 seconds before retrying
-        await new Promise((resolve) => setTimeout(resolve, 2000));
       }
 
-      if (statusError) {
-        throw statusError;
-      }
+      // Fetch latest blockhash and lastValidBlockHeight immediately before signing
+      const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+      transaction.recentBlockhash = blockhash;
 
-      if (confirmed) {
-        console.log('Sucesso: Transação confirmada via fallback de assinatura!');
+      if (feePayerPrivateKeyHex) {
+        const feePayerKeypair = getSolanaKeypair(feePayerPrivateKeyHex);
+        transaction.feePayer = feePayerKeypair.publicKey;
+        transaction.sign(keypair, feePayerKeypair);
       } else {
-        // Re-throw the original error if we couldn't confirm it via fallback either
-        throw confirmErr;
+        transaction.feePayer = keypair.publicKey;
+        transaction.sign(keypair);
+      }
+
+      // Serialize and broadcast
+      const rawTx = transaction.serialize();
+      txHash = await connection.sendRawTransaction(rawTx, {
+        skipPreflight: true,
+        preflightCommitment: 'confirmed'
+      });
+
+      console.log(`[Solana Transfer] Transação transmitida. Hash: ${txHash}. Aguardando confirmação...`);
+
+      // Start background re-broadcasting loop every 1.5 seconds
+      let isFinished = false;
+      const broadcastInterval = setInterval(async () => {
+        if (isFinished) return;
+        try {
+          await connection.sendRawTransaction(rawTx, {
+            skipPreflight: true,
+            preflightCommitment: 'confirmed'
+          });
+          console.log(`[Solana Re-broadcast] Re-enviado hash ${txHash}`);
+        } catch (e) {
+          // Ignore background errors
+        }
+      }, 1500);
+
+      // Modern strategy: wait for confirmation using block height to avoid false negatives and expirations
+      try {
+        const confirmation = await connection.confirmTransaction({
+          blockhash,
+          lastValidBlockHeight,
+          signature: txHash
+        }, 'confirmed');
+
+        isFinished = true;
+        clearInterval(broadcastInterval);
+
+        if (confirmation.value.err) {
+          throw new Error(`Transação da Solana falhou: ${JSON.stringify(confirmation.value.err)}`);
+        }
+
+        console.log(`[Solana Transfer] Transação confirmada com sucesso!`);
+        return txHash;
+      } catch (confirmErr: any) {
+        isFinished = true;
+        clearInterval(broadcastInterval);
+        
+        console.warn('Alerta: connection.confirmTransaction falhou/expirou. Fazendo fallback com getSignatureStatus...', confirmErr);
+        
+        // Fallback strategy: query signature status directly to see if it landed on-chain, polling up to 5 times (10s total)
+        let confirmed = false;
+        let statusError: any = null;
+
+        for (let checkAttempt = 1; checkAttempt <= 5; checkAttempt++) {
+          try {
+            const statusRes = await connection.getSignatureStatus(txHash, {
+              searchTransactionHistory: true
+            });
+            const status = statusRes.value;
+            if (status && (status.confirmationStatus === 'confirmed' || status.confirmationStatus === 'finalized')) {
+              if (status.err) {
+                statusError = new Error(`Transação da Solana processada, mas falhou: ${JSON.stringify(status.err)}`);
+              }
+              confirmed = true;
+              break;
+            }
+          } catch (e) {
+            console.warn(`Tentativa ${checkAttempt} de getSignatureStatus falhou:`, e);
+          }
+          // Wait 2 seconds before retrying
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+
+        if (statusError) {
+          throw statusError;
+        }
+
+        if (confirmed) {
+          console.log('Sucesso: Transação confirmada via fallback de assinatura!');
+          return txHash;
+        } else {
+          // Re-throw the original error to trigger retry with new blockhash if it didn't land
+          throw confirmErr;
+        }
+      }
+    } catch (err: any) {
+      console.error(`[Solana Transfer] Falha na tentativa ${attempt}:`, err);
+      
+      const isExpired = err.message && (
+        err.message.includes('block height exceeded') || 
+        err.message.includes('expired') ||
+        err.name === 'TransactionExpiredBlockheightExceededError'
+      );
+
+      if (attempt < maxAttempts) {
+        const waitTime = isExpired ? 1000 : 2000;
+        console.log(`[Solana Transfer] Retentando transação em ${waitTime/1000}s com novo blockhash e RPC...`);
+        await new Promise((resolve) => setTimeout(resolve, waitTime));
+      } else {
+        throw err;
       }
     }
-
-    return txHash;
-  } catch (err: any) {
-    console.error('Solana transfer transaction failed:', err);
-    throw err;
   }
+
+  throw new Error('Falha ao executar transferência Solana após todas as tentativas.');
 };
 
 // Helper to convert Base64 string to Uint8Array safely in the browser
@@ -319,10 +373,31 @@ export const executeSolanaSwap = async (
       preflightCommitment: 'confirmed',
     });
 
+    console.log(`[Solana Swap] Transação enviada. Hash: ${txHash}. Aguardando confirmação...`);
+
+    // Start background re-broadcasting loop every 1.5 seconds
+    let isFinished = false;
+    const broadcastInterval = setInterval(async () => {
+      if (isFinished) return;
+      try {
+        await connection.sendRawTransaction(rawTx, {
+          skipPreflight: true,
+          preflightCommitment: 'confirmed'
+        });
+        console.log(`[Solana Swap Re-broadcast] Re-enviado hash ${txHash}`);
+      } catch (e) {
+        // Ignore background errors
+      }
+    }, 1500);
+
     // Confirm transaction on-chain
     try {
       await connection.confirmTransaction(txHash, 'confirmed');
+      isFinished = true;
+      clearInterval(broadcastInterval);
     } catch (confirmErr: any) {
+      isFinished = true;
+      clearInterval(broadcastInterval);
       console.warn('Alerta: confirmTransaction de swap falhou. Fazendo fallback com getSignatureStatus...', confirmErr);
       
       let confirmed = false;
