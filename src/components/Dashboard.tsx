@@ -79,6 +79,77 @@ interface DashboardProps {
 
 type TabType = 'home' | 'accounts' | 'pay' | 'bridge' | 'swap' | 'settings';
 
+interface AnimatedCounterProps {
+  value: number;
+  duration?: number;
+  decimals?: number;
+}
+
+export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
+  value,
+  duration = 800,
+  decimals = 2,
+}) => {
+  const [displayValue, setDisplayValue] = React.useState(value);
+  const previousValueRef = React.useRef(value);
+  const animationRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    const start = previousValueRef.current;
+    const end = value;
+    if (start === end) return;
+
+    const startTime = performance.now();
+
+    const animate = (currentTime: number) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+
+      // Easing function: easeOutQuad
+      const easeProgress = progress * (2 - progress);
+
+      const currentVal = start + (end - start) * easeProgress;
+      setDisplayValue(currentVal);
+
+      if (progress < 1) {
+        animationRef.current = requestAnimationFrame(animate);
+      } else {
+        previousValueRef.current = end;
+      }
+    };
+
+    if (animationRef.current) {
+      cancelAnimationFrame(animationRef.current);
+    }
+    
+    animationRef.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (animationRef.current) {
+        cancelAnimationFrame(animationRef.current);
+      }
+    };
+  }, [value, duration]);
+
+  const formatted = displayValue.toFixed(decimals);
+  
+  if (decimals === 2) {
+    const [integerPart, decimalPart] = formatted.split('.');
+    return (
+      <>
+        <span className="karta-balance-integer">{Number(integerPart).toLocaleString()}</span>
+        <span className="karta-balance-decimals">.{decimalPart}</span>
+      </>
+    );
+  }
+
+  return (
+    <span>
+      {displayValue.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
+    </span>
+  );
+};
+
 export const Dashboard: React.FC<DashboardProps> = ({
   userWallet,
   transactions,
@@ -303,8 +374,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* TAB 1: HOME (KARTA STYLE REDESIGN) */}
           {currentTab === 'home' && (() => {
-            const formattedBalance = totalUsdt.toFixed(2);
-            const [integerPart, decimalPart] = formattedBalance.split('.');
             const userGreeting = userWallet.email ? userWallet.email.split('@')[0] : 'Membro Veloce';
 
             return (
@@ -319,8 +388,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <div className="karta-balance-container">
                   <div className="karta-balance-row">
                     <span className="karta-balance-symbol">$</span>
-                    <span className="karta-balance-integer">{Number(integerPart).toLocaleString()}</span>
-                    <span className="karta-balance-decimals">.{decimalPart}</span>
+                    {balanceLoading ? (
+                      <div className="skeleton-loading" style={{ width: '160px', height: '42px', borderRadius: '12px', verticalAlign: 'middle', marginLeft: '6px' }} />
+                    ) : (
+                      <AnimatedCounter value={totalUsdt} />
+                    )}
                   </div>
                 </div>
 
@@ -472,12 +544,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                   </div>
                   
-                  <div className="asset-financials">
-                    <div className="asset-usdt-balance">${userWallet.usdtBalance.toFixed(2)}</div>
-                    <div className="asset-gas-info">
-                      <span className={`asset-gas-dot ${userWallet.trxBalance < 15 ? 'low' : ''}`} />
-                      <span>{userWallet.trxBalance.toFixed(2)} TRX (Gás)</span>
-                    </div>
+                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    {balanceLoading ? (
+                      <>
+                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
+                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
+                      </>
+                    ) : (
+                      <>
+                        <div className="asset-usdt-balance">${userWallet.usdtBalance.toFixed(2)}</div>
+                        <div className="asset-gas-info">
+                          <span className={`asset-gas-dot ${userWallet.trxBalance < 15 ? 'low' : ''}`} />
+                          <span>{userWallet.trxBalance.toFixed(2)} TRX (Gás)</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                   
                   <div className="asset-actions">
@@ -541,12 +622,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                   </div>
                   
-                  <div className="asset-financials">
-                    <div className="asset-usdt-balance">${(userWallet.usdtSolBalance || 0).toFixed(2)}</div>
-                    <div className="asset-gas-info">
-                      <span className={`asset-gas-dot ${userWallet.solBalance < 0.005 ? 'low' : ''}`} />
-                      <span>{(userWallet.solBalance || 0).toFixed(4)} SOL (Gás)</span>
-                    </div>
+                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    {balanceLoading ? (
+                      <>
+                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
+                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
+                      </>
+                    ) : (
+                      <>
+                        <div className="asset-usdt-balance">${(userWallet.usdtSolBalance || 0).toFixed(2)}</div>
+                        <div className="asset-gas-info">
+                          <span className={`asset-gas-dot ${userWallet.solBalance < 0.005 ? 'low' : ''}`} />
+                          <span>{(userWallet.solBalance || 0).toFixed(4)} SOL (Gás)</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                   
                   <div className="asset-actions">
@@ -612,12 +702,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                   </div>
                   
-                  <div className="asset-financials">
-                    <div className="asset-usdt-balance">${(userWallet.usdtBaseBalance || 0).toFixed(2)}</div>
-                    <div className="asset-gas-info">
-                      <span className={`asset-gas-dot ${userWallet.ethBalance < 0.0005 ? 'low' : ''}`} />
-                      <span>{(userWallet.ethBalance || 0).toFixed(4)} ETH (Gás)</span>
-                    </div>
+                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    {balanceLoading ? (
+                      <>
+                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
+                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
+                      </>
+                    ) : (
+                      <>
+                        <div className="asset-usdt-balance">${(userWallet.usdtBaseBalance || 0).toFixed(2)}</div>
+                        <div className="asset-gas-info">
+                          <span className={`asset-gas-dot ${userWallet.ethBalance < 0.0005 ? 'low' : ''}`} />
+                          <span>{(userWallet.ethBalance || 0).toFixed(4)} ETH (Gás)</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                   
                   <div className="asset-actions">
@@ -683,12 +782,21 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     </div>
                   </div>
                   
-                  <div className="asset-financials">
-                    <div className="asset-usdt-balance">${(userWallet.usdtEthBalance || 0).toFixed(2)}</div>
-                    <div className="asset-gas-info">
-                      <span className={`asset-gas-dot ${userWallet.ethMainnetBalance < 0.003 ? 'low' : ''}`} />
-                      <span>{(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH (Gás)</span>
-                    </div>
+                  <div className="asset-financials" style={{ minWidth: '100px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                    {balanceLoading ? (
+                      <>
+                        <div className="skeleton-loading" style={{ width: '60px', height: '18px', borderRadius: '6px', marginBottom: '4px' }} />
+                        <div className="skeleton-loading" style={{ width: '85px', height: '14px', borderRadius: '4px' }} />
+                      </>
+                    ) : (
+                      <>
+                        <div className="asset-usdt-balance">${(userWallet.usdtEthBalance || 0).toFixed(2)}</div>
+                        <div className="asset-gas-info">
+                          <span className={`asset-gas-dot ${userWallet.ethMainnetBalance < 0.003 ? 'low' : ''}`} />
+                          <span>{(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH (Gás)</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                   
                   <div className="asset-actions">
