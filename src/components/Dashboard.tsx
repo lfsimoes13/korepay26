@@ -267,13 +267,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <CreditCard size={18} />
               <span>Cartão</span>
             </button>
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'swap' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('swap')}
-            >
-              <ArrowLeftRight size={18} />
-              <span>Swap</span>
-            </button>
+
             <button 
               className={`sidebar-nav-item ${currentTab === 'activity' ? 'active' : ''}`} 
               onClick={() => setCurrentTab('activity')}
@@ -416,7 +410,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Receber</span>
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setCurrentTab('swap')}>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => alert("O Swap Real Multi-Chain está temporariamente em manutenção técnica para integração com a nossa custódia automatizada corporativa. Retornamos em breve!")}>
                     <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease' }}>
                       <ArrowLeftRight size={20} style={{ transform: 'rotate(90deg)' }} />
                     </div>
@@ -439,7 +433,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
                 <div className="ativos-list">
                   {/* TRON USDT Card */}
-                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                  <div className="ativo-card" style={{ cursor: 'default' }}>
                     <div className="ativo-left">
                       <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <UsdtIcon size={16} />
@@ -456,7 +450,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
 
                   {/* Solana USDT Card */}
-                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                  <div className="ativo-card" style={{ cursor: 'default' }}>
                     <div className="ativo-left">
                       <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <UsdtIcon size={16} />
@@ -473,7 +467,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
 
                   {/* Base USDT Card */}
-                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                  <div className="ativo-card" style={{ cursor: 'default' }}>
                     <div className="ativo-left">
                       <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <UsdtIcon size={16} />
@@ -490,7 +484,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
 
                   {/* Ethereum USDT Card */}
-                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                  <div className="ativo-card" style={{ cursor: 'default' }}>
                     <div className="ativo-left">
                       <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <UsdtIcon size={16} />
@@ -794,11 +788,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             {currentTab === 'card' && <div className="kast-nav-dot" />}
           </button>
 
-          <button className={`kast-nav-item ${currentTab === 'swap' ? 'active' : ''}`} onClick={() => setCurrentTab('swap')}>
-            <ArrowLeftRight size={20} />
-            <span className="kast-nav-text">Swap</span>
-            {currentTab === 'swap' && <div className="kast-nav-dot" />}
-          </button>
+
 
           <button className={`kast-nav-item ${currentTab === 'activity' ? 'active' : ''}`} onClick={() => setCurrentTab('activity')}>
             <History size={20} />
