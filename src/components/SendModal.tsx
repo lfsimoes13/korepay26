@@ -859,21 +859,15 @@ export const SendModal: React.FC<SendModalProps> = ({
 
         {/* PREMIUM NATIVE SELECTOR OVERLAY MODAL */}
         {showNetworkSelector && (
-          <div style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
+          <div className="mobile-step-transition" style={{
+            width: '100%',
             background: 'rgba(7, 7, 10, 0.97)',
-            backdropFilter: 'blur(20px)',
-            zIndex: 100,
+            borderRadius: '28px',
+            border: '1px solid rgba(255, 255, 255, 0.08)',
             padding: '24px',
             display: 'flex',
             flexDirection: 'column',
-            justifyContent: 'space-between',
-            borderRadius: '28px',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
+            gap: '20px',
             animation: 'fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
           }}>
             <div>

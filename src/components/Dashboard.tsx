@@ -59,6 +59,7 @@ interface DashboardProps {
   setEthereumUsdtContract: (val: string) => void;
   isGaslessEnabled: boolean;
   setIsGaslessEnabled: (val: boolean) => void;
+  solanaFeePayerPrivateKey?: string;
 
   onSwap: (
     chain: 'TRON' | 'SOLANA' | 'BASE',
@@ -173,6 +174,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   setEthereumUsdtContract,
   isGaslessEnabled,
   setIsGaslessEnabled,
+  solanaFeePayerPrivateKey,
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   onSwap: _onSwap,
@@ -597,6 +599,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 usdtContract={usdtContract}
                 solanaRpc={solanaRpc}
                 solanaUsdtMint={solanaUsdtMint}
+                solanaFeePayerPrivateKey={solanaFeePayerPrivateKey}
+                isGaslessEnabled={isGaslessEnabled}
               />
             </div>
           )}

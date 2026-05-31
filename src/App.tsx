@@ -723,7 +723,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
 
         const txHash = await executeSolanaTransfer(
           solanaRpc,
-          realWallet.privateKey,
+          realWallet.solPrivateKey,
           recipient,
           amount,
           token as 'USDT' | 'SOL',
@@ -927,7 +927,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
       }
 
       addLog('web3', `executeSolanaSwap(rpc, privateKey, quoteResponse)`);
-      const txHash = await executeSolanaSwap(solanaRpc, realWallet.privateKey, quoteResponse);
+      const txHash = await executeSolanaSwap(solanaRpc, realWallet.solPrivateKey, quoteResponse);
 
       addLog('success', `Swap real na Solana liquidado com sucesso! Hash: ${txHash}`);
 
@@ -1006,6 +1006,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             setActiveTab={setActiveTab}
             balanceLoading={balanceLoading}
             handleManualRefresh={handleManualRefresh}
+            solanaFeePayerPrivateKey={solanaFeePayerPrivateKey}
             // Inline panel sub-component hooks
             usdtContract={usdtContract}
             setUsdtContract={setUsdtContract}

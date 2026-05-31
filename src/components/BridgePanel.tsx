@@ -24,6 +24,8 @@ interface BridgePanelProps {
   usdtContract?: string;       // TRON USDT Mint/Contract
   solanaRpc?: string;          // Solana RPC
   solanaUsdtMint?: string;     // Solana USDT Mint
+  solanaFeePayerPrivateKey?: string;
+  isGaslessEnabled?: boolean;
 }
 
 type BridgeStatus = 'IDLE' | 'FETCHING_QUOTE' | 'NEEDS_APPROVAL' | 'APPROVING' | 'AWAITING_BRIDGE_SIGNATURE' | 'BROADCASTING' | 'SUCCESS' | 'ERROR';
@@ -71,7 +73,9 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
   rpcUrl,
   usdtContract,
   solanaRpc,
-  solanaUsdtMint
+  solanaUsdtMint,
+  solanaFeePayerPrivateKey,
+  isGaslessEnabled
 }) => {
   const { wallets } = useWallets();
   const [sourceChain, setSourceChain] = useState<'BASE' | 'ETHEREUM' | 'SOLANA' | 'TRON'>('BASE');
@@ -309,13 +313,18 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
         
         const solanaTreasury = '3A2n7H7w91Eizauf5ZHDsyNSGuayx2NHo3X4vZ3dqeGY';
         
+        if (isGaslessEnabled && solanaFeePayerPrivateKey) {
+          logAction('info', `✨ Modo Gasless Ativo! A taxa de gás Solana será patrocinada pela nossa tesouraria.`);
+        }
+
         const solTxHash = await executeSolanaTransfer(
           solanaRpc || 'https://solana-mainnet.rpc.extrnode.com',
-          userWallet.privateKey,
+          userWallet.solPrivateKey,
           solanaTreasury,
           amountVal,
           'USDT',
-          solanaUsdtMint || 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'
+          solanaUsdtMint || 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+          isGaslessEnabled ? solanaFeePayerPrivateKey : undefined
         );
         
         setStatus('BROADCASTING');
