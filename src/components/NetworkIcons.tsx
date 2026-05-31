@@ -7,18 +7,14 @@ interface IconProps {
 }
 
 export const UsdtIcon: React.FC<IconProps> = ({ size = 20, className = '', style = {} }) => (
-  <svg 
+  <img 
+    src="/usdt_icon.png"
+    alt="USDT"
     width={size} 
-    height={size} 
-    viewBox="0 0 32 32" 
-    fill="none" 
-    xmlns="http://www.w3.org/2000/svg"
+    height={size}
     className={className}
-    style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0, ...style }}
-  >
-    <circle cx="16" cy="16" r="16" fill="#26A17B"/>
-    <path d="M17.922 17.383v-1.636h3.693v-2.316h-3.693v-2.029h4.341V9.086h-9.924V11.4h4.341v2.029h-3.693v-2.316h3.693v1.636c-2.312.115-4.04.606-4.04 1.196s1.728 1.082 4.04 1.197v4.619h3.693v-4.619c2.311-.115 4.04-.606 4.04-1.197s-1.729-1.081-4.04-1.196zm0 1.942v-.004c-.035.002-.07.004-.106.006-.06.002-.122.003-.183.004-.15.003-.302.005-.458.005s-.308-.002-.458-.005c-.062-.001-.123-.002-.183-.004-.036-.002-.071-.004-.106-.006v.004c-1.895-.084-3.238-.433-3.238-.857s1.343-.773 3.238-.857v.004c.035-.002.071-.004.106-.006.06-.001.121-.003.183-.004.15-.003.302-.005.458-.005s.308.002.458.005c.061.001.123.003.183.004.036.002.071.004.106.006v-.004c1.895.084 3.238.433 3.238.857s-1.343.773-3.238.857z" fill="white"/>
-  </svg>
+    style={{ display: 'inline-block', verticalAlign: 'middle', borderRadius: '50%', flexShrink: 0, ...style }}
+  />
 );
 
 export const TronIcon: React.FC<IconProps> = ({ size = 20, className = '', style = {} }) => (
