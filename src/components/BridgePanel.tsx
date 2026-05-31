@@ -95,6 +95,7 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
   // Hover states for premium custom buttons
   const [isHoveredAction, setIsHoveredAction] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
+  const [showSourceDropdown, setShowSourceDropdown] = useState(false);
 
   // Helpers to get current source chain details
   const getChainDetails = () => {
@@ -648,117 +649,58 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
               </div>
             )}
 
-            {/* NETWORK SELECTOR (Base vs Ethereum vs Solana vs TRON) */}
-            <div className="kast-form-group" style={{ marginBottom: '4px', textAlign: 'left' }}>
-              <label className="kast-label" style={{ marginBottom: '8px', display: 'block' }}>Rede de Origem</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-                {/* Base Button */}
-                <button
-                  type="button"
-                  onClick={() => setSourceChain('BASE')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '12px',
-                    borderRadius: '16px',
-                    background: sourceChain === 'BASE' ? 'rgba(0, 82, 255, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                    border: sourceChain === 'BASE' ? '1px solid rgba(0, 82, 255, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    color: sourceChain === 'BASE' ? 'white' : '#888'
-                  }}
-                >
-                  <BaseIcon size={14} />
-                  <span style={{ fontSize: '12px', fontWeight: 700 }}>Base L2</span>
-                </button>
+            {/* NEW INTUITIVE SWAP / BRIDGE BOX */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', position: 'relative' }}>
+              
+              {/* SOURCE CARD "DE" */}
+              <div style={{
+                background: 'rgba(255, 255, 255, 0.02)',
+                border: '1px solid rgba(255, 255, 255, 0.05)',
+                borderRadius: '20px',
+                padding: '16px 20px',
+                textAlign: 'left',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                position: 'relative'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', fontWeight: 800 }}>DE (VENDER)</span>
+                  
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px' }}>
+                    <span style={{ color: 'var(--color-text-muted)' }}>Saldo:</span>
+                    <span 
+                      onClick={() => {
+                        setFromAmount(currentBalance.toString());
+                        setAmountError('');
+                      }}
+                      style={{ color: 'white', fontWeight: 800, cursor: 'pointer', fontFamily: 'var(--font-mono)' }}
+                    >
+                      {currentBalance.toFixed(2)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFromAmount(currentBalance.toString());
+                        setAmountError('');
+                      }}
+                      style={{
+                        background: 'rgba(255, 102, 0, 0.15)',
+                        border: 'none',
+                        color: 'var(--color-mint)',
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        fontSize: '9.5px',
+                        fontWeight: 900,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      MAX
+                    </button>
+                  </div>
+                </div>
 
-                {/* Ethereum Button */}
-                <button
-                  type="button"
-                  onClick={() => setSourceChain('ETHEREUM')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '12px',
-                    borderRadius: '16px',
-                    background: sourceChain === 'ETHEREUM' ? 'rgba(98, 126, 234, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                    border: sourceChain === 'ETHEREUM' ? '1px solid rgba(98, 126, 234, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    color: sourceChain === 'ETHEREUM' ? 'white' : '#888'
-                  }}
-                >
-                  <EthereumIcon size={14} />
-                  <span style={{ fontSize: '12px', fontWeight: 700 }}>Ethereum</span>
-                </button>
-
-                {/* Solana Button */}
-                <button
-                  type="button"
-                  onClick={() => setSourceChain('SOLANA')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '12px',
-                    borderRadius: '16px',
-                    background: sourceChain === 'SOLANA' ? 'rgba(20, 241, 149, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                    border: sourceChain === 'SOLANA' ? '1px solid rgba(20, 241, 149, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    color: sourceChain === 'SOLANA' ? 'white' : '#888'
-                  }}
-                >
-                  <SolanaIcon size={14} />
-                  <span style={{ fontSize: '12px', fontWeight: 700 }}>Solana</span>
-                </button>
-
-                {/* TRON Button */}
-                <button
-                  type="button"
-                  onClick={() => setSourceChain('TRON')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    padding: '12px',
-                    borderRadius: '16px',
-                    background: sourceChain === 'TRON' ? 'rgba(255, 51, 68, 0.15)' : 'rgba(255, 255, 255, 0.02)',
-                    border: sourceChain === 'TRON' ? '1px solid rgba(255, 51, 68, 0.4)' : '1px solid rgba(255, 255, 255, 0.05)',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                    color: sourceChain === 'TRON' ? 'white' : '#888'
-                  }}
-                >
-                  <TronIcon size={14} />
-                  <span style={{ fontSize: '12px', fontWeight: 700 }}>TRON</span>
-                </button>
-              </div>
-            </div>
-
-            {/* ORIGIN BALANCE */}
-            <div className="kast-form-group" style={{ textAlign: 'left' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <label className="kast-label" style={{ margin: 0 }}>De (Origem)</label>
-                <span 
-                  style={{ fontSize: '11px', color: 'var(--color-mint)', cursor: 'pointer', fontWeight: 700 }}
-                  onClick={() => {
-                    setFromAmount(currentBalance.toString());
-                    setAmountError('');
-                  }}
-                >
-                  Saldo {chainDetails.name}: {currentBalance.toFixed(2)} USDT
-                </span>
-              </div>
-
-              <div className="kast-huge-input-box" style={{ borderColor: amountError ? 'var(--color-red)' : 'rgba(0, 82, 255, 0.15)' }}>
-                <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '4px', position: 'relative' }}>
                   <input
                     type="number"
                     step="any"
@@ -767,78 +709,249 @@ export const BridgePanel: React.FC<BridgePanelProps> = ({
                     value={fromAmount}
                     onChange={handleAmountChange}
                     disabled={status === 'FETCHING_QUOTE'}
-                    style={{ flex: 1 }}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'white',
+                      fontSize: '32px',
+                      fontWeight: 900,
+                      fontFamily: 'var(--font-display)',
+                      padding: 0,
+                      width: '60%',
+                      outline: 'none',
+                      boxShadow: 'none'
+                    }}
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255, 255, 255, 0.04)', padding: '6px 12px', borderRadius: '14px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                    {sourceChain === 'BASE' && <BaseIcon size={14} />}
-                    {sourceChain === 'ETHEREUM' && <EthereumIcon size={14} />}
-                    {sourceChain === 'SOLANA' && <SolanaIcon size={14} />}
-                    {sourceChain === 'TRON' && <TronIcon size={14} />}
-                    <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT</span>
+
+                  {/* Sleek Custom Selector Dropdown */}
+                  <div style={{ position: 'relative' }}>
+                    <div
+                      onClick={() => setShowSourceDropdown(!showSourceDropdown)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        background: 'rgba(255, 255, 255, 0.04)',
+                        padding: '8px 14px',
+                        borderRadius: '16px',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        transition: 'all 0.2s ease',
+                        boxShadow: showSourceDropdown ? '0 0 10px var(--color-mint-glow)' : 'none'
+                      }}
+                    >
+                      {sourceChain === 'BASE' && <BaseIcon size={16} />}
+                      {sourceChain === 'ETHEREUM' && <EthereumIcon size={16} />}
+                      {sourceChain === 'SOLANA' && <SolanaIcon size={16} />}
+                      {sourceChain === 'TRON' && <TronIcon size={16} />}
+                      <span style={{ color: 'white', fontWeight: 800, fontSize: '13px' }}>USDT</span>
+                      <span style={{ fontSize: '9px', color: 'var(--color-text-muted)' }}>▼</span>
+                    </div>
+
+                    {showSourceDropdown && (
+                      <>
+                        {/* Overlay backdrop to close dropdown when clicked outside */}
+                        <div 
+                          onClick={() => setShowSourceDropdown(false)}
+                          style={{
+                            position: 'fixed',
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            zIndex: 90,
+                            background: 'transparent'
+                          }}
+                        />
+                        <div style={{
+                          position: 'absolute',
+                          top: 'calc(100% + 6px)',
+                          right: 0,
+                          background: '#090a0b',
+                          border: '1px solid rgba(255, 255, 255, 0.08)',
+                          borderRadius: '14px',
+                          width: '180px',
+                          zIndex: 100,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          padding: '6px',
+                          gap: '2px',
+                          boxShadow: '0 10px 30px rgba(0,0,0,0.8)'
+                        }}>
+                          {[
+                            { id: 'BASE' as const, name: 'Base L2', icon: <BaseIcon size={14} />, bal: userWallet.usdtBaseBalance || 0 },
+                            { id: 'ETHEREUM' as const, name: 'Ethereum', icon: <EthereumIcon size={14} />, bal: userWallet.usdtEthBalance || 0 },
+                            { id: 'SOLANA' as const, name: 'Solana', icon: <SolanaIcon size={14} />, bal: userWallet.usdtSolBalance || 0 },
+                            { id: 'TRON' as const, name: 'TRON Network', icon: <TronIcon size={14} />, bal: userWallet.usdtBalance || 0 }
+                          ].map((ch) => (
+                            <div
+                              key={ch.id}
+                              onClick={() => {
+                                setSourceChain(ch.id);
+                                setShowSourceDropdown(false);
+                              }}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '8px 12px',
+                                borderRadius: '8px',
+                                cursor: 'pointer',
+                                background: sourceChain === ch.id ? 'rgba(255, 102, 0, 0.1)' : 'transparent',
+                                color: sourceChain === ch.id ? 'white' : '#bbb',
+                                transition: 'all 0.15s ease'
+                              }}
+                              onMouseEnter={(e) => {
+                                if (sourceChain !== ch.id) {
+                                  e.currentTarget.style.background = 'rgba(255,255,255,0.03)';
+                                  e.currentTarget.style.color = 'white';
+                                }
+                              }}
+                              onMouseLeave={(e) => {
+                                if (sourceChain !== ch.id) {
+                                  e.currentTarget.style.background = 'transparent';
+                                  e.currentTarget.style.color = '#bbb';
+                                }
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                {ch.icon}
+                                <span style={{ fontSize: '11px', fontWeight: 700 }}>{ch.name}</span>
+                              </div>
+                              <span style={{ fontSize: '9.5px', fontFamily: 'var(--font-mono)', color: 'var(--color-text-muted)' }}>
+                                {ch.bal.toFixed(1)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </div>
                 </div>
+
+                {fromAmount && !isNaN(parseFloat(fromAmount)) && (
+                  <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 600, display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+                    <span>Equivalente em Fiat:</span>
+                    <span style={{ color: '#fff' }}>${parseFloat(fromAmount).toFixed(2)} USD</span>
+                  </div>
+                )}
               </div>
-              {fromAmount && !isNaN(parseFloat(fromAmount)) && (
-                <div style={{ textAlign: 'left', marginTop: '6px', paddingLeft: '4px', fontSize: '12px', color: 'var(--color-text-gray)' }}>
-                  Equivalente: <span style={{ color: 'white', fontWeight: 600 }}>${parseFloat(fromAmount).toFixed(2)} USD</span>
+
+              {/* OVERLAPPING ROTATING SWAP CONNECTOR BUTTON */}
+              <div style={{ margin: '-14px auto', zIndex: 10, display: 'flex', justifyContent: 'center', position: 'relative' }}>
+                <div 
+                  onClick={() => {
+                    // Let's swap source/dest chain if destination is TRON and source is SOLANA, or vice versa!
+                    if (sourceChain === 'SOLANA') {
+                      setSourceChain('TRON');
+                    } else if (sourceChain === 'TRON') {
+                      setSourceChain('SOLANA');
+                    } else {
+                      // Base or ETH -> toggle source to Solana
+                      setSourceChain('SOLANA');
+                    }
+                  }}
+                  style={{
+                    background: '#040505',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    color: 'var(--color-mint)',
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.6)',
+                    cursor: 'pointer',
+                    transition: 'all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'rotate(180deg) scale(1.1)';
+                    e.currentTarget.style.borderColor = 'var(--color-mint)';
+                    e.currentTarget.style.boxShadow = '0 0 12px var(--color-mint-glow)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'rotate(0deg) scale(1)';
+                    e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)';
+                    e.currentTarget.style.boxShadow = '0 4px 16px rgba(0,0,0,0.6)';
+                  }}
+                >
+                  <ArrowLeftRight size={14} style={{ transform: 'rotate(90deg)' }} />
                 </div>
-              )}
-            </div>
+              </div>
 
-            {/* BRIDGING PATH ARROW */}
-            <div style={{ margin: '-18px 0 -18px 0', zIndex: 10, position: 'relative', display: 'flex', justifyContent: 'center' }}>
+              {/* DESTINATION CARD "PARA" */}
               <div style={{
-                background: '#090a09',
-                border: '1px solid var(--border-glass)',
-                color: 'var(--color-mint)',
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
+                background: 'rgba(255, 255, 255, 0.015)',
+                border: '1px solid rgba(255, 255, 255, 0.03)',
+                borderRadius: '20px',
+                padding: '16px 20px',
+                textAlign: 'left',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.5)'
+                flexDirection: 'column',
+                gap: '8px'
               }}>
-                <ArrowRight size={16} />
-              </div>
-            </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '12.5px', color: 'var(--color-text-muted)', fontWeight: 800 }}>PARA (RECEBER)</span>
+                  <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', display: 'flex', gap: '4px', alignItems: 'center' }}>
+                    Saldo:
+                    <span style={{ color: '#aaa', fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
+                      {targetChainDetails.balance.toFixed(2)} USDT
+                    </span>
+                  </span>
+                </div>
 
-            {/* DESTINATION BALANCE */}
-            <div className="kast-form-group" style={{ marginTop: '0px', textAlign: 'left' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <label className="kast-label" style={{ margin: 0 }}>Para (Destino)</label>
-                <span style={{ fontSize: '11px', color: 'var(--color-text-gray)' }}>
-                  Saldo {targetChainDetails.name}: {targetChainDetails.balance.toFixed(2)} USDT
-                </span>
-              </div>
-
-              <div className="kast-huge-input-box" style={{ borderColor: 'rgba(230, 255, 45, 0.15)' }}>
-                <div className="kast-huge-input-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '4px' }}>
                   <input
                     type="text"
                     placeholder="0.00"
-                    className="kast-huge-input"
-                    style={{ flex: 1, color: priceLoading || status === 'FETCHING_QUOTE' ? 'var(--color-text-muted)' : 'var(--color-mint)' }}
                     value={status === 'FETCHING_QUOTE' ? 'Buscando Rota...' : toAmount}
                     readOnly
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'var(--color-mint)',
+                      fontSize: '32px',
+                      fontWeight: 900,
+                      fontFamily: 'var(--font-display)',
+                      padding: 0,
+                      width: '60%',
+                      outline: 'none',
+                      boxShadow: 'none'
+                    }}
                   />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(230, 255, 45, 0.08)', padding: '6px 12px', borderRadius: '14px', border: '1px solid rgba(230, 255, 45, 0.15)' }}>
-                    {targetChain === 'SOLANA' ? <SolanaIcon size={14} /> : <TronIcon size={14} />}
-                    <span style={{ color: 'white', fontWeight: 700, fontSize: '11px' }}>USDT</span>
+
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    padding: '8px 14px',
+                    borderRadius: '16px',
+                    border: '1px solid rgba(255, 255, 255, 0.06)',
+                    flexShrink: 0
+                  }}>
+                    {targetChain === 'SOLANA' && <SolanaIcon size={16} />}
+                    {targetChain === 'TRON' && <TronIcon size={16} />}
+                    <span style={{ color: 'white', fontWeight: 800, fontSize: '13px' }}>USDT</span>
                   </div>
                 </div>
+
+                {toAmount && !isNaN(parseFloat(toAmount)) && (
+                  <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 600, display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
+                    <span>Equivalente em Fiat:</span>
+                    <span style={{ color: 'var(--color-mint)', fontWeight: 700 }}>${parseFloat(toAmount).toFixed(2)} USD</span>
+                  </div>
+                )}
               </div>
-              {toAmount && !isNaN(parseFloat(toAmount)) && (
-                <div style={{ textAlign: 'left', marginTop: '6px', paddingLeft: '4px', fontSize: '12px', color: 'var(--color-text-gray)' }}>
-                  Equivalente: <span style={{ color: 'white', fontWeight: 600 }}>${parseFloat(toAmount).toFixed(2)} USD</span>
-                </div>
-              )}
-              {amountError && (
-                <span style={{ fontSize: '11px', color: 'var(--color-red)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 500 }}>
-                  <AlertTriangle size={10} /> {amountError}
-                </span>
-              )}
             </div>
+
+            {amountError && (
+              <span style={{ fontSize: '11.5px', color: 'var(--color-red)', marginTop: '4px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600, textAlign: 'left', paddingLeft: '4px' }}>
+                <AlertTriangle size={12} /> {amountError}
+              </span>
+            )}
 
             {quoteError && (
               <div 

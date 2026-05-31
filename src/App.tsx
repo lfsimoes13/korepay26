@@ -24,6 +24,8 @@ const ADMIN_FEE_ADDRESS_EVM = import.meta.env.VITE_ADMIN_FEE_ADDRESS_EVM || '';
 const ADMIN_FEE_ADDRESS_TRON = import.meta.env.VITE_ADMIN_FEE_ADDRESS_TRON || '';
 const ADMIN_FEE_ADDRESS_SOLANA = import.meta.env.VITE_ADMIN_FEE_ADDRESS_SOLANA || '';
 
+let lastFetchTime = 0;
+
 interface ErrorBoundaryProps {
   children: React.ReactNode;
   fallback: React.ReactNode;
@@ -85,8 +87,6 @@ export const App: React.FC = () => {
   });
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-
-
 
   // Sync config changes with LocalStorage
   useEffect(() => {
@@ -399,13 +399,13 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
     }
   }, [authenticated, wallets, user]);
 
-  // Periodic background balance polling (every 10 seconds)
+  // Periodic background balance polling (every 30 seconds)
   useEffect(() => {
     if (!realTronWeb || !realWallet) return;
     
     const interval = setInterval(() => {
-      fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey);
-    }, 10000);
+      fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, false);
+    }, 30000);
     
     return () => clearInterval(interval);
   }, [realTronWeb, realWallet?.address, usdtContract, solanaRpc, solanaUsdtMint, baseRpc, baseUsdtContract]);
@@ -423,32 +423,46 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         throw new Error('Falha ao obter endereço base58.');
       }
       addLog('success', `TronWeb instanciado on-chain para: ${address}`);
-      fetchRealBalances(tw, address, privateKeyHex);
+      fetchRealBalances(tw, address, privateKeyHex, true);
     } catch (err: any) {
       addLog('error', `Falha ao iniciar TronWeb: ${err.message || err}`);
     }
   };
 
-  const fetchRealBalances = async (tw: any, address: string, privateKey: string) => {
+  const fetchRealBalances = async (tw: any, address: string, privateKey: string, force = false) => {
     if (!tw || !address) return;
+    
+    const now = Date.now();
+    const timeSinceLastFetch = now - lastFetchTime;
+    if (!force && timeSinceLastFetch < 15000) {
+      console.log(`[App] Throttling balance fetch: using cached balances (last checked ${Math.round(timeSinceLastFetch / 1000)}s ago)`);
+      return;
+    }
+
+    lastFetchTime = now;
     setBalanceLoading(true);
     addLog('info', `Consultando saldos reais on-chain (TRON + Solana + Base)...`);
 
-    let trxBal = 0;
-    let usdtBal = 0;
-    let solBal = 0;
-    let usdtSolBal = 0;
-    let ethBal = 0;
-    let usdtBaseBal = 0;
-    let ethMainnetBal = 0;
-    let usdtEthBal = 0;
+    const walletsStore = getStoredWallets();
+    const localEntryExist = walletsStore.find(w => w.address === address);
 
-    let solAddr = '';
-    try {
-      const solPubKey = getSolanaKeypair(privateKey).publicKey;
-      solAddr = solPubKey.toBase58();
-    } catch (err) {
-      console.error('Failed to derive Solana address', err);
+    let trxBal = localEntryExist?.trxBalance || 0;
+    let usdtBal = localEntryExist?.usdtBalance || 0;
+    let solBal = localEntryExist?.solBalance || 0;
+    let usdtSolBal = localEntryExist?.usdtSolBalance || 0;
+    let ethBal = localEntryExist?.ethBalance || 0;
+    let usdtBaseBal = localEntryExist?.usdtBaseBalance || 0;
+    let ethMainnetBal = localEntryExist?.ethMainnetBalance || 0;
+    let usdtEthBal = localEntryExist?.usdtEthBalance || 0;
+
+    let solAddr = localEntryExist?.solAddress || '';
+    if (!solAddr) {
+      try {
+        const solPubKey = getSolanaKeypair(privateKey).publicKey;
+        solAddr = solPubKey.toBase58();
+      } catch (err) {
+        console.error('Failed to derive Solana address', err);
+      }
     }
 
     const embeddedWallet = wallets.find((w) => w.walletClientType === 'privy');
@@ -472,7 +486,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             }
           } catch (tronErr: any) {
             console.warn("TRON balance fetch failed on-chain", tronErr);
-            addLog('info', 'Aviso: Falha ao carregar saldos do TRON (Rate Limit / 429).');
+            addLog('info', 'Aviso: Falha ao carregar saldos do TRON (Rate Limit / 429). Mantendo saldos locais.');
           }
         })(),
 
@@ -485,10 +499,8 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             usdtSolBal = solRes.usdtSolBalance;
           } catch (solErr: any) {
             console.warn("Solana balance read failed on-chain", solErr);
-            addLog('info', `Aviso: Falha ao ler saldos na Solana. Verifique o endpoint RPC.`);
+            addLog('info', `Aviso: Falha ao ler saldos na Solana. Usando cache.`);
           }
-
-
         })(),
 
         // 3. Base Fetch
@@ -499,7 +511,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             usdtBaseBal = baseRes.usdtBaseBalance;
           } catch (baseErr: any) {
             console.warn("Base balance read failed on-chain", baseErr);
-            addLog('info', `Aviso: Falha ao ler saldos na Base. Verifique o endpoint RPC.`);
+            addLog('info', `Aviso: Falha ao ler saldos na Base. Usando cache.`);
           }
         })(),
 
@@ -511,12 +523,11 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             usdtEthBal = ethRes.usdtBaseBalance;
           } catch (ethErr: any) {
             console.warn("Ethereum balance read failed on-chain", ethErr);
-            addLog('info', `Aviso: Falha ao ler saldos no Ethereum. Verifique o endpoint RPC.`);
+            addLog('info', `Aviso: Falha ao ler saldos no Ethereum. Usando cache.`);
           }
         })()
       ]);
 
-      const walletsStore = getStoredWallets();
       let localEntry = walletsStore.find(w => w.address === address);
       
       if (!localEntry) {
@@ -705,7 +716,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         setTransactions(updatedList);
 
         setTimeout(() => {
-          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey);
+          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, true);
         }, 3000);
 
         return { success: true, txHash };
@@ -755,7 +766,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         setTransactions(updatedList);
 
         setTimeout(() => {
-          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey);
+          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, true);
         }, 3000);
 
         return { success: true, txHash };
@@ -836,7 +847,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         setTransactions(updatedList);
 
         setTimeout(() => {
-          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey);
+          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, true);
         }, 3000);
 
         return { success: true, txHash };
@@ -849,7 +860,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
 
   const handleManualRefresh = () => {
     if (realTronWeb && realWallet) {
-      fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey);
+      fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, true);
     }
   };
 
@@ -906,7 +917,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         setTransactions(updatedList);
         
         setTimeout(() => {
-          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey);
+          fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, true);
         }, 3000);
         
         return { success: true, txHash };
@@ -952,7 +963,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
       setTransactions(updatedList);
 
       setTimeout(() => {
-        fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey);
+        fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, true);
       }, 3000);
 
       return { success: true, txHash };

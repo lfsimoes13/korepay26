@@ -886,14 +886,14 @@ export const SendModal: React.FC<SendModalProps> = ({
                 Selecione a rede blockchain de origem para pagar pelo envio. O USDT sempre será selecionado por padrão.
               </p>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
                 {[
                   { 
                     id: 'SOLANA' as const, 
                     name: 'Solana', 
                     icon: <SolanaIcon size={20} />, 
-                    color: 'rgba(0, 229, 163, 0.08)', 
-                    borderColor: 'rgba(0, 229, 163, 0.3)',
+                    color: 'rgba(0, 229, 163, 0.06)', 
+                    borderColor: 'rgba(0, 229, 163, 0.25)',
                     feeInfo: 'Grátis (Gasless) ✨',
                     speedInfo: '~2s',
                     recommendation: 'Recomendado',
@@ -903,8 +903,8 @@ export const SendModal: React.FC<SendModalProps> = ({
                     id: 'TRON' as const, 
                     name: 'TRON Network', 
                     icon: <TronIcon size={20} />, 
-                    color: 'rgba(235, 0, 40, 0.08)', 
-                    borderColor: 'rgba(235, 0, 40, 0.3)',
+                    color: 'rgba(235, 0, 40, 0.06)', 
+                    borderColor: 'rgba(235, 0, 40, 0.25)',
                     feeInfo: 'Taxa: ~$1.00',
                     speedInfo: '~3s',
                     recommendation: 'Mais Usada',
@@ -914,8 +914,8 @@ export const SendModal: React.FC<SendModalProps> = ({
                     id: 'BASE' as const, 
                     name: 'Base Network', 
                     icon: <BaseIcon size={20} />, 
-                    color: 'rgba(0, 82, 255, 0.08)', 
-                    borderColor: 'rgba(0, 82, 255, 0.3)',
+                    color: 'rgba(0, 82, 255, 0.06)', 
+                    borderColor: 'rgba(0, 82, 255, 0.25)',
                     feeInfo: 'Taxa: ~$0.01',
                     speedInfo: '~2s',
                     recommendation: 'Ultra Barato L2',
@@ -925,8 +925,8 @@ export const SendModal: React.FC<SendModalProps> = ({
                     id: 'ETHEREUM' as const, 
                     name: 'Ethereum L1', 
                     icon: <EthereumIcon size={20} />, 
-                    color: 'rgba(98, 126, 234, 0.08)', 
-                    borderColor: 'rgba(98, 126, 234, 0.3)',
+                    color: 'rgba(98, 126, 234, 0.06)', 
+                    borderColor: 'rgba(98, 126, 234, 0.25)',
                     feeInfo: 'Taxa: ~$1.50',
                     speedInfo: '~12s',
                     recommendation: 'Caro L1',
@@ -943,56 +943,88 @@ export const SendModal: React.FC<SendModalProps> = ({
                         setShowNetworkSelector(false);
                       }}
                       style={{
-                        borderRadius: '20px',
-                        background: isSelectedChain ? item.color : 'rgba(255, 255, 255, 0.01)',
-                        border: isSelectedChain ? `1.5px solid var(--color-mint)` : '1px solid rgba(255, 255, 255, 0.06)',
-                        padding: '16px',
+                        borderRadius: '16px',
+                        background: isSelectedChain ? item.color : 'rgba(255, 255, 255, 0.02)',
+                        border: isSelectedChain ? `2px solid var(--color-mint)` : '1px solid rgba(255, 255, 255, 0.06)',
+                        padding: '12px 16px',
                         cursor: 'pointer',
                         transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
                         display: 'flex',
-                        flexDirection: 'column',
+                        flexDirection: 'row',
+                        alignItems: 'center',
                         justifyContent: 'space-between',
-                        height: '135px',
+                        gap: '12px',
                         textAlign: 'left',
-                        boxShadow: isSelectedChain ? '0 8px 24px rgba(0, 229, 163, 0.1)' : 'none'
+                        boxShadow: isSelectedChain ? '0 4px 16px var(--color-mint-glow)' : 'none'
                       }}
                     >
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            {item.icon}
-                            <span style={{ fontSize: '13px', fontWeight: 800, color: 'white' }}>{item.name}</span>
-                          </div>
+                      {/* Left Block: Icon + Name + Recommendation + Balance */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
+                        <div style={{
+                          width: '40px',
+                          height: '40px',
+                          borderRadius: '50%',
+                          background: isSelectedChain ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.03)',
+                          border: isSelectedChain ? `1px solid var(--color-mint)` : '1px solid rgba(255, 255, 255, 0.08)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0
+                        }}>
+                          {item.icon}
                         </div>
-
-                        {item.recommendation && (
-                          <span style={{ 
-                            fontSize: '8px', 
-                            color: isSelectedChain ? 'var(--color-mint)' : 'rgba(255,255,255,0.5)', 
-                            fontWeight: 900, 
-                            textTransform: 'uppercase', 
-                            letterSpacing: '0.05em', 
-                            background: isSelectedChain ? 'rgba(0, 229, 163, 0.15)' : 'rgba(255,255,255,0.04)', 
-                            padding: '2px 6px', 
-                            borderRadius: '6px',
-                            display: 'inline-block',
-                            marginBottom: '8px'
-                          }}>
-                            {item.recommendation}
-                          </span>
-                        )}
-
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '4px' }}>
-                          <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Saldo USDT</span>
-                          <span style={{ fontSize: '18px', fontWeight: 900, color: 'white', fontFamily: 'var(--font-mono)' }}>
-                            {item.usdtBalance.toFixed(2)} <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-sans)', fontWeight: 800 }}>USDT</span>
-                          </span>
+                        
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '14px', fontWeight: 800, color: 'white' }}>
+                              {item.name}
+                            </span>
+                            {item.recommendation && (
+                              <span style={{ 
+                                fontSize: '8px', 
+                                color: isSelectedChain ? 'var(--color-mint)' : 'rgba(255,255,255,0.6)', 
+                                fontWeight: 900, 
+                                textTransform: 'uppercase', 
+                                letterSpacing: '0.05em', 
+                                background: isSelectedChain ? 'rgba(255, 102, 0, 0.15)' : 'rgba(255,255,255,0.06)', 
+                                padding: '2px 6px', 
+                                borderRadius: '6px',
+                                display: 'inline-block',
+                                whiteSpace: 'nowrap'
+                              }}>
+                                {item.recommendation}
+                              </span>
+                            )}
+                          </div>
+                          
+                          <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+                            <span style={{ fontSize: '9px', color: 'var(--color-text-muted)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                              Saldo:
+                            </span>
+                            <span style={{ fontSize: '13px', fontWeight: 800, color: 'white', fontFamily: 'var(--font-mono)' }}>
+                              {item.usdtBalance.toFixed(2)}
+                            </span>
+                            <span style={{ fontSize: '9px', color: 'var(--color-text-gray)', fontWeight: 800 }}>USDT</span>
+                          </div>
                         </div>
                       </div>
 
-                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.04)', paddingTop: '8px', display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', color: 'var(--color-text-gray)', fontWeight: 700 }}>
-                        <span>{item.feeInfo}</span>
-                        <span style={{ color: 'var(--color-mint)' }}>{item.speedInfo}</span>
+                      {/* Right Block: Fees + Speed */}
+                      <div style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'flex-end',
+                        justifyContent: 'center',
+                        gap: '2px',
+                        textAlign: 'right',
+                        flexShrink: 0
+                      }}>
+                        <span style={{ fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 700 }}>
+                          {item.feeInfo}
+                        </span>
+                        <span style={{ fontSize: '11px', color: 'var(--color-mint)', fontWeight: 800 }}>
+                          {item.speedInfo}
+                        </span>
                       </div>
                     </div>
                   );
