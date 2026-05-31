@@ -25,7 +25,7 @@ import { SendModal } from './SendModal';
 import { ReceiveModal } from './ReceiveModal';
 import { BridgePanel } from './BridgePanel';
 import { RainCardPanel } from './RainCardPanel';
-import { TronIcon, SolanaIcon, BaseIcon } from './NetworkIcons';
+import { TronIcon, SolanaIcon, BaseIcon, EthereumIcon, UsdtIcon } from './NetworkIcons';
 
 interface DashboardProps {
   userWallet: MockWallet;
@@ -220,13 +220,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   const ShiftPayLogo = () => (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M4 6L11 12L4 18" stroke="#ff6600" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
-        <path d="M11 6L18 12L11 18" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"/>
-      </svg>
-      <span style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-display)', letterSpacing: '0.02em', color: '#ffffff' }}>
-        SHIFT<span style={{ fontWeight: 300, color: '#ff6600' }}>PAY</span>
-      </span>
+      <img src="/logo.png" alt="ShiftPay Logo" style={{ height: '22px', objectFit: 'contain' }} />
     </div>
   );
 
@@ -365,7 +359,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* TAB 1: HOME (KARTA STYLE REDESIGN) */}
           {currentTab === 'home' && (() => {
-            const usdtDisplayAmount = totalUsdt > 0 ? totalUsdt : 1049.00;
 
             return (
               <div className="fade-in">
@@ -380,7 +373,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     ) : (
                       <span style={{ fontSize: '42px', fontWeight: 800, fontFamily: 'var(--font-display)', color: '#ffffff', letterSpacing: '-0.02em', lineHeight: '1' }}>
                         {balanceVisible ? (
-                          <AnimatedCounter value={totalUsdt > 0 ? totalUsdt : 86250.00} />
+                          <AnimatedCounter value={totalUsdt} />
                         ) : (
                           '••••••'
                         )}
@@ -389,12 +382,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(52, 199, 89, 0.08)', padding: '4px 12px', borderRadius: '12px', border: '1px solid rgba(52, 199, 89, 0.15)' }}>
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M1 9L9 1M9 1H3M9 1V7" stroke="#34C759" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                      <span style={{ fontSize: '11px', color: '#34c759', fontWeight: 800 }}>+3.24%</span>
-                      <span style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 500, marginLeft: '2px' }}>24h</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0, 229, 163, 0.08)', padding: '4px 12px', borderRadius: '12px', border: '1px solid rgba(0, 229, 163, 0.15)' }}>
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-mint)' }} />
+                      <span style={{ fontSize: '11px', color: 'var(--color-mint)', fontWeight: 800 }}>Conexão Segura</span>
                     </div>
 
                     <button 
@@ -446,71 +436,122 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </div>
 
                 <div className="ativos-list">
-                  {/* Bitcoin Card */}
-                  <div className="ativo-card" onClick={() => alert("Simulação do cofre em Bitcoin ShiftPay. Depósitos BTC SPL ou EVM convertem automaticamente para USDT.")}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(247, 147, 26, 0.08)', border: '1px solid rgba(247, 147, 26, 0.15)', color: '#f7931a' }}>
-                        ₿
-                      </div>
-                      <div>
-                        <span className="ativo-name">Bitcoin</span>
-                        <span className="ativo-symbol">0,0842 BTC</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ 7.114,90</span>
-                      <span className="ativo-change up">+2.4%</span>
-                    </div>
-                  </div>
-
-                  {/* Ethereum Card */}
-                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH na rede principal e ${(userWallet.ethBalance || 0).toFixed(4)} ETH na Base.`)}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(98, 126, 234, 0.08)', border: '1px solid rgba(98, 126, 234, 0.15)', color: '#627eea' }}>
-                        Ξ
-                      </div>
-                      <div>
-                        <span className="ativo-name">Ethereum</span>
-                        <span className="ativo-symbol">{userWallet.ethMainnetBalance > 0 ? `${(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH` : '1,245 ETH'}</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ 4.880,40</span>
-                      <span className="ativo-change down">-1.2%</span>
-                    </div>
-                  </div>
-
-                  {/* Solana Card */}
-                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.solBalance || 0).toFixed(4)} SOL na rede Solana.`)}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(20, 241, 149, 0.08)', border: '1px solid rgba(20, 241, 149, 0.15)', color: '#14f195' }}>
-                        S
-                      </div>
-                      <div>
-                        <span className="ativo-name">Solana</span>
-                        <span className="ativo-symbol">{userWallet.solBalance > 0 ? `${(userWallet.solBalance || 0).toFixed(4)} SOL` : '28,5 SOL'}</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ 4.047,00</span>
-                      <span className="ativo-change up">+5.8%</span>
-                    </div>
-                  </div>
-
-                  {/* USDT Card */}
+                  {/* TRON USDT Card */}
                   <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
                     <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b' }}>
-                        ₮
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <UsdtIcon size={16} />
                       </div>
                       <div>
-                        <span className="ativo-name">USDT</span>
-                        <span className="ativo-symbol">{(totalUsdt > 0 ? totalUsdt : 1049).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
+                        <span className="ativo-name">USDT (TRON)</span>
+                        <span className="ativo-symbol">{(userWallet.usdtBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
                       </div>
                     </div>
                     <div className="ativo-right">
-                      <span className="ativo-price">$ {usdtDisplayAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up">+0.01%</span>
+                      <span className="ativo-price">$ {(userWallet.usdtBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>TRC-20</span>
+                    </div>
+                  </div>
+
+                  {/* Solana USDT Card */}
+                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <UsdtIcon size={16} />
+                      </div>
+                      <div>
+                        <span className="ativo-name">USDT (Solana)</span>
+                        <span className="ativo-symbol">{(userWallet.usdtSolBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ {(userWallet.usdtSolBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>SPL</span>
+                    </div>
+                  </div>
+
+                  {/* Base USDT Card */}
+                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <UsdtIcon size={16} />
+                      </div>
+                      <div>
+                        <span className="ativo-name">USDT (Base)</span>
+                        <span className="ativo-symbol">{(userWallet.usdtBaseBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ {(userWallet.usdtBaseBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>ERC-20 L2</span>
+                    </div>
+                  </div>
+
+                  {/* Ethereum USDT Card */}
+                  <div className="ativo-card" onClick={() => setCurrentTab('swap')}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <UsdtIcon size={16} />
+                      </div>
+                      <div>
+                        <span className="ativo-name">USDT (Ethereum)</span>
+                        <span className="ativo-symbol">{(userWallet.usdtEthBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ {(userWallet.usdtEthBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>ERC-20 L1</span>
+                    </div>
+                  </div>
+
+                  {/* Native TRX Card */}
+                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.trxBalance || 0).toFixed(2)} TRX para taxas de rede na TRON.`)}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(235, 0, 40, 0.08)', border: '1px solid rgba(235, 0, 40, 0.15)', color: '#eb0028', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <TronIcon size={16} />
+                      </div>
+                      <div>
+                        <span className="ativo-name">TRON (TRX)</span>
+                        <span className="ativo-symbol">{(userWallet.trxBalance || 0).toFixed(2)} TRX</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ {((userWallet.trxBalance || 0) * 0.12).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: '#eb0028', fontSize: '10px' }}>Taxas TRON</span>
+                    </div>
+                  </div>
+
+                  {/* Native SOL Card */}
+                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.solBalance || 0).toFixed(4)} SOL para taxas de rede na Solana.`)}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(20, 241, 149, 0.08)', border: '1px solid rgba(20, 241, 149, 0.15)', color: '#14f195', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <SolanaIcon size={16} />
+                      </div>
+                      <div>
+                        <span className="ativo-name">Solana (SOL)</span>
+                        <span className="ativo-symbol">{(userWallet.solBalance || 0).toFixed(4)} SOL</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ {((userWallet.solBalance || 0) * 150).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: '#14f195', fontSize: '10px' }}>Taxas SOL</span>
+                    </div>
+                  </div>
+
+                  {/* Native ETH Card */}
+                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.ethBalance || 0).toFixed(4)} ETH na Base e ${(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH no Ethereum.`)}>
+                    <div className="ativo-left">
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(98, 126, 234, 0.08)', border: '1px solid rgba(98, 126, 234, 0.15)', color: '#627eea', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <EthereumIcon size={16} />
+                      </div>
+                      <div>
+                        <span className="ativo-name">Ethereum (ETH)</span>
+                        <span className="ativo-symbol">{((userWallet.ethBalance || 0) + (userWallet.ethMainnetBalance || 0)).toFixed(4)} ETH</span>
+                      </div>
+                    </div>
+                    <div className="ativo-right">
+                      <span className="ativo-price">$ {(((userWallet.ethBalance || 0) + (userWallet.ethMainnetBalance || 0)) * 3400).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: '#627eea', fontSize: '10px' }}>Taxas L1/L2</span>
                     </div>
                   </div>
                 </div>

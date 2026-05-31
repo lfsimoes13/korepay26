@@ -125,7 +125,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
 
         {/* Networks list */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {(['SOLANA', 'ETHEREUM'] as const).map((ch) => {
+          {(['SOLANA', 'TRON', 'BASE', 'ETHEREUM'] as const).map((ch) => {
             const getChainDetails = (c: 'SOLANA' | 'TRON' | 'BASE' | 'ETHEREUM') => {
               switch (c) {
                 case 'SOLANA': return { name: 'Solana (SPL)', desc: 'Instantâneo, estável e livre de taxas adicionais', icon: <SolanaIcon size={18} />, badge: 'Mais Rápida' };
@@ -146,8 +146,8 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
                   setCopied(false);
                 }}
                 style={{
-                  background: isSelected ? 'rgba(230, 255, 45, 0.03)' : 'rgba(255, 255, 255, 0.01)',
-                  border: isSelected ? '1px solid var(--color-mint)' : '1px solid var(--border-glass)',
+                  background: isSelected ? 'rgba(255, 102, 0, 0.04)' : 'rgba(255, 255, 255, 0.01)',
+                  border: isSelected ? '1px solid var(--color-primary)' : '1px solid var(--border-glass)',
                   borderRadius: '20px',
                   padding: '16px',
                   display: 'flex',

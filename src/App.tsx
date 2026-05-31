@@ -1244,6 +1244,9 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
                     maxWidth: '320px'
                   }}
                 >
+                  {/* Brand logo image */}
+                  <img src="/logo.png" alt="ShiftPay Logo" style={{ height: '36px', objectFit: 'contain', marginBottom: '8px' }} />
+
                   {/* Animated Wallet container */}
                   <div 
                     style={{ 

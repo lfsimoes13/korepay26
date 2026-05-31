@@ -906,6 +906,28 @@ export const SendModal: React.FC<SendModalProps> = ({
                     usdtBalance: userWallet.usdtSolBalance || 0
                   },
                   { 
+                    id: 'TRON' as const, 
+                    name: 'TRON Network', 
+                    icon: <TronIcon size={20} />, 
+                    color: 'rgba(235, 0, 40, 0.08)', 
+                    borderColor: 'rgba(235, 0, 40, 0.3)',
+                    feeInfo: 'Taxa: ~$1.00',
+                    speedInfo: '~3s',
+                    recommendation: 'Mais Usada',
+                    usdtBalance: userWallet.usdtBalance || 0
+                  },
+                  { 
+                    id: 'BASE' as const, 
+                    name: 'Base Network', 
+                    icon: <BaseIcon size={20} />, 
+                    color: 'rgba(0, 82, 255, 0.08)', 
+                    borderColor: 'rgba(0, 82, 255, 0.3)',
+                    feeInfo: 'Taxa: ~$0.01',
+                    speedInfo: '~2s',
+                    recommendation: 'Ultra Barato L2',
+                    usdtBalance: userWallet.usdtBaseBalance || 0
+                  },
+                  { 
                     id: 'ETHEREUM' as const, 
                     name: 'Ethereum L1', 
                     icon: <EthereumIcon size={20} />, 
