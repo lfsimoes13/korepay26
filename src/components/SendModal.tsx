@@ -660,10 +660,10 @@ export const SendModal: React.FC<SendModalProps> = ({
       `}</style>
 
       {/* 3-STEP ANIMATED FLOW FORM */}
-      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ flex: 1, display: 'flex', flexDirection: 'column', position: 'relative', minHeight: 0, overflow: 'hidden' }}>
+      <form onSubmit={handleSubmit} className="kast-campaign-container" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%', position: 'relative' }}>
         
         {step === 1 && !showNetworkSelector && (
-          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
+          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
             <div>
               {/* Premium Title */}
               <div style={{ textAlign: 'center', marginBottom: '10px' }}>
@@ -1019,7 +1019,7 @@ export const SendModal: React.FC<SendModalProps> = ({
 
 
         {step === 2 && (
-          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1, justifyContent: 'flex-start' }}>
+          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
             <div>
               {/* iOS-STYLE BACK HEADER */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
@@ -1228,7 +1228,7 @@ export const SendModal: React.FC<SendModalProps> = ({
         )}
 
         {step === 3 && (
-          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div className="mobile-step-transition" style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
 
             {/* iOS-STYLE BACK HEADER — fixed, never scrolls */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexShrink: 0 }}>
@@ -1489,7 +1489,7 @@ export const SendModal: React.FC<SendModalProps> = ({
 
   if (inline) {
     return (
-      <div className="fade-in" style={{ width: '100%', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+      <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         {formContent}
       </div>
     );
