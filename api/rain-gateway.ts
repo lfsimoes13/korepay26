@@ -38,31 +38,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let payload: any = null;
 
     if (action === 'onboard-user') {
-      targetPath = '/users';
+      targetPath = '/issuing/users';
       method = 'POST';
       payload = req.body?.userData;
     } else if (action === 'create-card') {
       const userId = req.body?.userId;
       if (!userId) return res.status(400).json({ error: 'userId é obrigatório para criar cartão.' });
-      targetPath = `/users/${userId}/cards`;
+      targetPath = `/issuing/users/${userId}/cards`;
       method = 'POST';
       payload = req.body?.cardData;
     } else if (action === 'toggle-status') {
       const cardId = req.body?.cardId;
       const status = req.body?.status; // e.g. "ACTIVE" or "FROZEN"
       if (!cardId || !status) return res.status(400).json({ error: 'cardId e status são obrigatórios.' });
-      targetPath = `/cards/${cardId}/status`;
+      targetPath = `/issuing/cards/${cardId}/status`;
       method = 'PUT';
       payload = { status };
     } else if (action === 'get-cards') {
       const userId = req.query.userId;
       if (!userId) return res.status(400).json({ error: 'userId é obrigatório para buscar cartões.' });
-      targetPath = `/users/${userId}/cards`;
+      targetPath = `/issuing/users/${userId}/cards`;
       method = 'GET';
     } else if (action === 'get-transactions') {
       const cardId = req.query.cardId;
       if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório para buscar transações.' });
-      targetPath = `/cards/${cardId}/transactions`;
+      targetPath = `/issuing/cards/${cardId}/transactions`;
       method = 'GET';
     } else {
       return res.status(400).json({ error: `Ação não suportada: ${action}` });
@@ -75,7 +75,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       method,
       headers: {
         'Content-Type': 'application/json',
-        'X-API-KEY': apiKey
+        'Api-Key': apiKey,
+        'X-API-KEY': apiKey,
+        'Authorization': `Bearer ${apiKey}`
       },
       body: method !== 'GET' && payload ? JSON.stringify(payload) : undefined
     });
