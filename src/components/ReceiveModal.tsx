@@ -25,6 +25,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
   const [isHoveredNetwork, setIsHoveredNetwork] = useState(false);
   const [isHoveredCopy, setIsHoveredCopy] = useState(false);
   const [isHoveredShare, setIsHoveredShare] = useState(false);
+  const [isHoveredQr, setIsHoveredQr] = useState(false);
 
   if (!isOpen && !inline) return null;
 
@@ -218,19 +219,57 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       
       {/* 1. Large Rounded White QR Code Card */}
-      <div style={{
-        background: '#ffffff',
-        padding: '18px 18px 14px 18px',
-        borderRadius: '28px',
-        width: '210px',
-        margin: '0 auto 24px auto',
-        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(230, 255, 45, 0.06)',
-        border: '1px solid rgba(255, 255, 255, 0.95)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '12px'
-      }}>
+      <div 
+        onClick={handleCopy}
+        onMouseEnter={() => setIsHoveredQr(true)}
+        onMouseLeave={() => setIsHoveredQr(false)}
+        style={{
+          background: '#ffffff',
+          padding: '14px 14px 10px 14px',
+          borderRadius: '24px',
+          width: '190px',
+          margin: '0 auto 16px auto',
+          boxShadow: copied 
+            ? '0 0 25px rgba(38, 161, 123, 0.6), 0 8px 30px rgba(0, 0, 0, 0.5)' 
+            : isHoveredQr 
+              ? '0 0 20px rgba(255, 102, 0, 0.45), 0 8px 30px rgba(0, 0, 0, 0.4)' 
+              : '0 8px 30px rgba(0, 0, 0, 0.3), 0 0 15px rgba(230, 255, 45, 0.04)',
+          border: copied 
+            ? '2px solid var(--color-mint)' 
+            : isHoveredQr 
+              ? '2px solid var(--color-primary)' 
+              : '2px solid rgba(255, 255, 255, 0.95)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '10px',
+          cursor: 'pointer',
+          transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+          position: 'relative',
+          overflow: 'hidden'
+        }}
+      >
+        {/* Floating tooltip/badge that slides in on hover or copy */}
+        <div style={{
+          position: 'absolute',
+          top: '6px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          background: copied ? '#26A17B' : 'rgba(0, 0, 0, 0.85)',
+          color: 'white',
+          fontSize: '9px',
+          padding: '3px 10px',
+          borderRadius: '20px',
+          fontWeight: 700,
+          opacity: (isHoveredQr || copied) ? 1 : 0,
+          transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+          pointerEvents: 'none',
+          whiteSpace: 'nowrap',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.25)'
+        }}>
+          {copied ? '✓ Copiado!' : 'Clique para copiar'}
+        </div>
+
         {address ? (
           <img 
             src={qrCodeUrl}
@@ -238,24 +277,25 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
             style={{ width: '100%', height: 'auto', borderRadius: '14px', display: 'block' }}
           />
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '174px', color: '#000', fontSize: '12px', fontWeight: 'bold' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '154px', color: '#000', fontSize: '12px', fontWeight: 'bold' }}>
             Endereço não disponível
           </div>
         )}
         <div style={{
           fontFamily: 'var(--font-mono)',
           fontSize: '12px',
-          color: '#121412',
+          color: copied ? '#26A17B' : '#121412',
           fontWeight: 700,
           letterSpacing: '0.02em',
-          background: 'rgba(0,0,0,0.04)',
+          background: copied ? 'rgba(38, 161, 123, 0.1)' : 'rgba(0,0,0,0.04)',
           padding: '4px 10px',
           borderRadius: '8px',
           wordBreak: 'break-all',
           textAlign: 'center',
-          userSelect: 'all'
+          userSelect: 'all',
+          transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
         }}>
-          {truncateAddress(address)}
+          {copied ? '✓ Endereço Copiado!' : truncateAddress(address)}
         </div>
       </div>
 
@@ -428,7 +468,7 @@ export const ReceiveModal: React.FC<ReceiveModalProps> = ({
 
   return (
     <div className="kast-drawer-overlay" onClick={onClose}>
-      <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)', maxWidth: '440px' }}>
+      <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)', maxWidth: '440px', maxHeight: '92%' }}>
         <div className="kast-drawer-handle" />
         <div className="kast-drawer-header">
           <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
