@@ -86,9 +86,14 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             logAction('success', `Usuário encontrado na Rain Sandbox! ID: ${user.id}`);
           }
         } else if (userRes.status === 401 || (userData.error && userData.error.includes('Licença'))) {
-          setIsPendingLicense(true);
-          setLoading(false);
-          return;
+          if (userData.error && userData.error.includes('Licença')) {
+            setIsPendingLicense(true);
+            setLoading(false);
+            return;
+          }
+          throw new Error(userData.message || userData.error || `Autenticação inválida na Rain API (401). Chave inválida no Vercel.`);
+        } else if (!userRes.ok) {
+          throw new Error(userData.message || userData.error || `Falha de sincronização. Código: ${userRes.status}`);
         }
       }
       

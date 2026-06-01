@@ -75,19 +75,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const targetUrl = `${RAIN_API_URL}${targetPath}`;
     
+    console.log('[Rain Gateway Proxy Info]:', {
+      action,
+      targetUrl,
+      method,
+      apiKeyLength: apiKey.length,
+      apiKeyPrefix: apiKey ? apiKey.slice(0, 4) : 'none',
+      apiKeySuffix: apiKey ? apiKey.slice(-4) : 'none'
+    });
+
     // Executa a chamada real para a infraestrutura da Rain
     const response = await fetch(targetUrl, {
       method,
       headers: {
         'Content-Type': 'application/json',
-        'Api-Key': apiKey,
-        'X-API-KEY': apiKey,
-        'Authorization': `Bearer ${apiKey}`
+        'Api-Key': apiKey.trim(),
+        'X-API-KEY': apiKey.trim(),
+        'Authorization': `Bearer ${apiKey.trim()}`
       },
       body: method !== 'GET' && payload ? JSON.stringify(payload) : undefined
     });
 
     const responseText = await response.text();
+    
+    if (!response.ok) {
+      console.warn('[Rain API Error Response]:', response.status, responseText);
+      return res.status(response.status).json({
+        error: `Erro da Rain API (${response.status})`,
+        message: responseText,
+        debug: {
+          url: targetUrl,
+          method,
+          apiKeyLength: apiKey.length,
+          apiKeyPrefix: apiKey ? apiKey.slice(0, 4) : 'none',
+          apiKeySuffix: apiKey ? apiKey.slice(-4) : 'none'
+        }
+      });
+    }
+
     let responseData: any = {};
     try {
       responseData = JSON.parse(responseText);
