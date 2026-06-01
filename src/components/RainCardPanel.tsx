@@ -955,12 +955,20 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       {/* Recarga box */}
       {card.depositAddress && (
         <div style={{ background: 'rgba(255, 255, 255, 0.01)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '18px', padding: '16px' }}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
-            <QrCode size={14} style={{ color: '#ff6600' }} />
-            <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga Imediata</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <QrCode size={14} style={{ color: '#ff6600' }} />
+              <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga Imediata</span>
+            </div>
+            
+            {/* Highly polished premium network tags */}
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <span style={{ fontSize: '8.5px', fontWeight: 900, background: 'rgba(40, 160, 240, 0.08)', color: '#38b0ff', border: '1px solid rgba(40, 160, 240, 0.15)', padding: '2px 7px', borderRadius: '8px', textTransform: 'uppercase', fontFamily: 'var(--font-mono)', letterSpacing: '0.02em' }}>Arbitrum</span>
+              <span style={{ fontSize: '8.5px', fontWeight: 900, background: 'rgba(160, 120, 255, 0.08)', color: '#b890ff', border: '1px solid rgba(160, 120, 255, 0.15)', padding: '2px 7px', borderRadius: '8px', textTransform: 'uppercase', fontFamily: 'var(--font-mono)', letterSpacing: '0.02em' }}>Ethereum</span>
+            </div>
           </div>
-          <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4', marginBottom: '12px' }}>
-            Transfira USDT para o endereço do cartão para aumentar o limite on-chain instantaneamente:
+          <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.45', marginBottom: '12px' }}>
+            Transfira <strong>USDT</strong> via rede <strong>Arbitrum One</strong> (recomendada por ter taxas baixas) ou <strong>Ethereum</strong> para este endereço para elevar o limite:
           </span>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <span 
@@ -989,85 +997,6 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           </div>
         </div>
       )}
-
-      {/* 3. Stack of other cards list */}
-      <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', padding: '0 4px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.08em', textTransform: 'uppercase' }}>TODOS OS CARTÕES</span>
-          <span 
-            onClick={() => alert("Solicitação de novo cartão corporativo enviada para análise de conformidade de risco.")} 
-            style={{ fontSize: '12px', fontWeight: 700, color: '#ff6600', cursor: 'pointer' }}
-          >
-            + Solicitar novo
-          </span>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          {/* Shift Orange */}
-          <div className="ativo-card" onClick={() => alert("Cartão Shift Orange: 1% cashback ativado em todas as compras.")}>
-            <div className="ativo-left">
-              <div className="ativo-logo-circle card-preview-orange" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
-                <span style={{ fontSize: '8px', color: '#fff', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
-              </div>
-              <div style={{ marginLeft: '4px' }}>
-                <span className="ativo-name">Shift Orange</span>
-                <span className="ativo-symbol">1% cashback • Grátis</span>
-              </div>
-            </div>
-            <div className="ativo-right">
-              <span className="ativo-price" style={{ color: '#ff6600' }}>→</span>
-            </div>
-          </div>
-
-          {/* Shift Gray */}
-          <div className="ativo-card" onClick={() => alert("Cartão Shift Gray: 2% cashback. Assinatura mensal de $9.90 USD.")}>
-            <div className="ativo-left">
-              <div className="ativo-logo-circle card-preview-gray" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
-                <span style={{ fontSize: '8px', color: '#fff', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
-              </div>
-              <div style={{ marginLeft: '4px' }}>
-                <span className="ativo-name">Shift Gray</span>
-                <span className="ativo-symbol">2% cashback • $9.90</span>
-              </div>
-            </div>
-            <div className="ativo-right">
-              <span className="ativo-price" style={{ color: '#8c8e8d' }}>→</span>
-            </div>
-          </div>
-
-          {/* Shift Black */}
-          <div className="ativo-card" onClick={() => alert("Cartão Shift Black: 3% cashback. Apenas para membros selecionados.")}>
-            <div className="ativo-left">
-              <div className="ativo-logo-circle card-preview-black" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
-                <span style={{ fontSize: '8px', color: '#fff', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
-              </div>
-              <div style={{ marginLeft: '4px' }}>
-                <span className="ativo-name">Shift Black</span>
-                <span className="ativo-symbol">3% cashback • $19.90</span>
-              </div>
-            </div>
-            <div className="ativo-right">
-              <span className="ativo-price" style={{ color: '#8c8e8d' }}>→</span>
-            </div>
-          </div>
-
-          {/* Shift Silver */}
-          <div className="ativo-card" onClick={() => alert("Cartão Shift Silver: 1.5% cashback. Disponível para recargas acima de $5.000 USD.")}>
-            <div className="ativo-left">
-              <div className="ativo-logo-circle card-preview-silver" style={{ width: '42px', height: '28px', borderRadius: '4px' }}>
-                <span style={{ fontSize: '8px', color: '#000', fontStyle: 'italic', fontWeight: 800 }}>VISA</span>
-              </div>
-              <div style={{ marginLeft: '4px' }}>
-                <span className="ativo-name">Shift Silver</span>
-                <span className="ativo-symbol">1.5% cashback • Grátis</span>
-              </div>
-            </div>
-            <div className="ativo-right">
-              <span className="ativo-price" style={{ color: '#8c8e8d' }}>→</span>
-            </div>
-          </div>
-        </div>
-      </div>
 
     </div>
   );
