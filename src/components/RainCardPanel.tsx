@@ -472,50 +472,107 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   if (pendingKyc) {
     return (
       <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-        <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '24px', padding: '28px 24px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-          {/* Subtle glowing watermark */}
-          <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '140px', height: '140px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.06)', filter: 'blur(30px)', pointerEvents: 'none' }} />
+        
+        {/* Premium obsidian glassmorphic card body */}
+        <div 
+          style={{ 
+            background: 'rgba(255,255,255,0.015)', 
+            border: '1px solid rgba(255,255,255,0.04)', 
+            borderRadius: '24px', 
+            padding: '30px 24px', 
+            textAlign: 'center', 
+            position: 'relative', 
+            overflow: 'hidden',
+            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.35)'
+          }}
+        >
+          {/* Top orange radial ambient glow */}
+          <div style={{ position: 'absolute', top: '-60px', right: '-60px', width: '180px', height: '180px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.05)', filter: 'blur(35px)', pointerEvents: 'none' }} />
           
-          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.06)', border: '1px solid rgba(230, 255, 45, 0.15)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.05)', border: '1px solid rgba(230, 255, 45, 0.12)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
             <ShieldCheck size={28} />
           </div>
           
-          <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Verificação KYC Requerida</h4>
+          <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'white', marginBottom: '6px', fontFamily: 'var(--font-display)', letterSpacing: '0.01em' }}>Verificação KYC Pendente</h4>
           
-          <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: '0 0 20px 0' }}>
-            Para cumprir as diretrizes de emissão de cartões Visa em parceria com a <strong>Rain Technologies</strong>, é necessário concluir a verificação de identidade no portal oficial.
+          <p style={{ fontSize: '12.5px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: '0 auto 16px auto', maxWidth: '340px' }}>
+            A parceria com a <strong>Rain Technologies</strong> e a bandeira <strong>Visa</strong> exige a comprovação de identidade para ativação do seu cartão corporativo.
           </p>
 
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: 'rgba(240, 184, 63, 0.06)', border: '1px solid rgba(240, 184, 63, 0.12)', borderRadius: '20px', marginBottom: '24px' }}>
-            <span className="pulse-animation" style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--color-gold)', display: 'inline-block' }} />
-            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          {/* Active status badge with neon glow */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: 'rgba(240, 184, 63, 0.06)', border: '1px solid rgba(240, 184, 63, 0.12)', borderRadius: '20px', marginBottom: '20px' }}>
+            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-gold)', display: 'inline-block', boxShadow: '0 0 8px var(--color-gold)' }} />
+            <span style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-gold)', textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-mono)' }}>
               Status: {pendingKyc.status || 'PENDING_VERIFICATION'}
             </span>
           </div>
 
-          <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 auto 24px auto', maxWidth: '340px', lineHeight: '1.4' }}>
-            Ao clicar no link abaixo, você será direcionado ao portal seguro da Rain (Sumsub/Persona) para aprovar o seu perfil de teste em 1-clique.
-          </p>
+          {/* High-fidelity Stepper Timeline */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', margin: '8px 0 24px 0', textAlign: 'left' }}>
+            {/* Step 1: Completed */}
+            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(52, 199, 89, 0.02)', border: '1px solid rgba(52, 199, 89, 0.08)', borderRadius: '16px' }}>
+              <CheckCircle2 size={18} style={{ color: 'var(--color-mint)', marginTop: '2px', flexShrink: 0 }} />
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 800, color: 'white', letterSpacing: '0.01em' }}>1. Cadastro PJ Inicializado</div>
+                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '3px', lineHeight: '1.4' }}>Dados cadastrais associados com sucesso ao identificador sandbox da Rain.</div>
+              </div>
+            </div>
 
+            {/* Step 2: In Progress (Action Required) */}
+            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(240, 184, 63, 0.03)', border: '1px solid rgba(240, 184, 63, 0.12)', borderRadius: '16px', boxShadow: '0 0 12px rgba(240, 184, 63, 0.02)' }}>
+              <AlertCircle size={18} className="pulse-animation" style={{ color: 'var(--color-gold)', marginTop: '2px', flexShrink: 0 }} />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 800, color: 'white', letterSpacing: '0.01em' }}>2. Verificação de Identidade (Sumsub)</div>
+                  <span style={{ fontSize: '8px', fontWeight: 900, color: 'var(--color-gold)', background: 'rgba(240, 184, 63, 0.08)', padding: '2px 5px', borderRadius: '6px', textTransform: 'uppercase', letterSpacing: '0.02em' }}>Ação Requerida</span>
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '3px', lineHeight: '1.4' }}>Clique no botão abaixo para concluir o onboarding de teste em 1-clique.</div>
+              </div>
+            </div>
+
+            {/* Step 3: Locked (Waiting for KYC approval) */}
+            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.02)', borderRadius: '16px', opacity: 0.45 }}>
+              <Lock size={18} style={{ color: 'var(--color-text-muted)', marginTop: '2px', flexShrink: 0 }} />
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: 800, color: 'rgba(255,255,255,0.8)', letterSpacing: '0.01em' }}>3. Emissão do Cartão Visa Shift Carbon</div>
+                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '3px', lineHeight: '1.4' }}>Geração de número virtual on-chain com limite corporativo ativo.</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Verification portal anchor */}
           {pendingKyc.verificationUrl ? (
             <a 
               href={pendingKyc.verificationUrl} 
               target="_blank" 
               rel="noopener noreferrer" 
               className="btn btn-primary"
-              style={{ width: '100%', height: '52px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textDecoration: 'none', marginBottom: '16px', borderRadius: '16px' }}
+              style={{ 
+                width: '100%', 
+                height: '52px', 
+                fontWeight: 'bold', 
+                display: 'flex', 
+                alignItems: 'center', 
+                justifyContent: 'center', 
+                gap: '8px', 
+                textDecoration: 'none', 
+                marginBottom: '14px', 
+                borderRadius: '16px',
+                boxShadow: '0 4px 18px rgba(255, 102, 0, 0.22)'
+              }}
             >
               <Unlock size={16} />
-              Ir para o Portal de KYC
+              Ir para o Portal de KYC da Rain
             </a>
           ) : (
-            <div style={{ background: 'rgba(255, 51, 68, 0.05)', border: '1px solid rgba(255, 51, 68, 0.15)', borderRadius: '16px', padding: '12px', color: 'var(--color-red)', fontSize: '12.5px', marginBottom: '16px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <div style={{ background: 'rgba(255, 51, 68, 0.04)', border: '1px solid rgba(255, 51, 68, 0.12)', borderRadius: '16px', padding: '12px', color: 'var(--color-red)', fontSize: '12px', marginBottom: '14px', display: 'flex', gap: '8px', alignItems: 'center' }}>
               <AlertCircle size={14} style={{ flexShrink: 0 }} />
-              <span>Link de verificação em processamento pela Rain. Por favor, aguarde alguns instantes.</span>
+              <span>Link de verificação temporariamente indisponível. Aguarde alguns instantes...</span>
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '12px' }}>
+          {/* Control Actions */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
             <button 
               type="button"
               className="btn btn-secondary" 
@@ -531,14 +588,14 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
               type="button"
               className="btn btn-secondary" 
               onClick={() => {
-                if (confirm('Deseja reiniciar o onboarding? Isso limpará o registro local deste e-mail.')) {
+                if (confirm('Tem certeza que deseja reiniciar o onboarding? Isso apagará o ID local deste e-mail.')) {
                   localStorage.removeItem(`rain_user_id_${userWallet.email || 'user'}`);
                   setPendingKyc(null);
                   setCard(null);
-                  logAction('info', 'Processo de onboarding de cartão reiniciado.');
+                  logAction('info', 'Onboarding de cartão reiniciado pelo usuário.');
                 }
               }}
-              style={{ height: '48px', fontWeight: 'bold', background: 'rgba(255,51,68,0.02)', borderColor: 'rgba(255,51,68,0.1)', color: 'var(--color-red)', borderRadius: '14px' }}
+              style={{ height: '48px', fontWeight: 'bold', background: 'rgba(255,51,68,0.02)', borderColor: 'rgba(255,51,68,0.08)', color: 'var(--color-red)', borderRadius: '14px' }}
             >
               Reiniciar
             </button>
