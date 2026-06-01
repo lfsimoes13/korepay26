@@ -42,6 +42,12 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const [isPendingLicense, setIsPendingLicense] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [card, setCard] = useState<RainCardData | null>(null);
+  const [pendingKyc, setPendingKyc] = useState<{
+    userId: string;
+    verificationUrl: string;
+    status: string;
+  } | null>(null);
+  const [checkingKyc, setCheckingKyc] = useState(false);
   
   // Onboarding form state
   const [firstName, setFirstName] = useState('');
@@ -99,11 +105,34 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       
       if (!realUserId) {
         setCard(null);
+        setPendingKyc(null);
         logAction('info', 'Usuário ainda não cadastrado na infraestrutura Visa. Pronto para onboarding.');
         setLoading(false);
         return;
       }
+
+      // Check application status first to see if they are approved
+      const appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${realUserId}`);
+      const appData = await appRes.json();
       
+      if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved') {
+        const completionLinkObj = appData.applicationCompletionLink || appData.applicationExternalVerificationLink;
+        let completionUrl = '';
+        if (completionLinkObj) {
+          completionUrl = `${completionLinkObj.url}?userId=${completionLinkObj.params?.userId || realUserId}&signature=${completionLinkObj.params?.signature || ''}`;
+        }
+        setPendingKyc({
+          userId: realUserId,
+          verificationUrl: completionUrl,
+          status: appData.applicationStatus
+        });
+        setCard(null);
+        logAction('info', `Status da verificação KYC pendente na Visa: "${appData.applicationStatus}".`);
+        setLoading(false);
+        return;
+      }
+      
+      setPendingKyc(null);
       const res = await fetch(`/api/rain-gateway?action=get-cards&userId=${realUserId}`);
       const data = await res.json();
  
@@ -167,6 +196,96 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     }
   };
  
+  const checkApplicationStatus = async (userId: string) => {
+    setCheckingKyc(true);
+    logAction('info', 'Verificando status de aprovação de KYC na Visa / Rain...');
+    try {
+      const res = await fetch(`/api/rain-gateway?action=check-application&userId=${userId}`);
+      const data = await res.json();
+      
+      if (!res.ok) {
+        throw new Error(data.message || data.error || 'Falha ao checar status de aplicação.');
+      }
+      
+      logAction('info', `Status da aplicação retornado: "${data.applicationStatus}"`);
+      
+      if (data.applicationStatus === 'approved') {
+        setPendingKyc(null);
+        localStorage.setItem(`rain_user_id_${userWallet.email || 'user'}`, userId);
+        logAction('success', 'Parabéns! KYC Aprovado com sucesso na Visa.');
+        // Proceed to emit card
+        await emitCardForApprovedUser(userId);
+      } else {
+        alert(`Seu status de KYC atual é: "${data.applicationStatus}". Por favor, conclua a verificação no portal da Rain.`);
+        logAction('info', `KYC ainda pendente. Status: ${data.applicationStatus}`);
+      }
+    } catch (err: any) {
+      console.error(err);
+      alert(`Erro ao verificar: ${err.message}`);
+      logAction('error', `Falha ao checar KYC: ${err.message}`);
+    } finally {
+      setCheckingKyc(false);
+    }
+  };
+
+  const emitCardForApprovedUser = async (userId: string) => {
+    setLoading(true);
+    logAction('info', 'Iniciando emissão de Cartão Visa Virtual para o usuário aprovado...');
+    try {
+      const cardData = {
+        type: 'virtual',
+        limit: {
+          amount: 250000,
+          frequency: 'per30DayPeriod'
+        },
+        configuration: {
+          displayName: `${firstName || 'MEMBRO'} ${lastName || 'CORPORATIVO'} SHIFTPAY`.toUpperCase().slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
+        }
+      };
+
+      const cardRes = await fetch('/api/rain-gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          action: 'create-card', 
+          userId, 
+          cardData 
+        })
+      });
+
+      const cardResData = await cardRes.json();
+      if (!cardRes.ok) {
+        throw new Error(cardResData.message || cardResData.error || 'Falha ao emitir cartão na Visa.');
+      }
+
+      const normalizedCard: RainCardData = {
+        id: cardResData.id,
+        userId: cardResData.userId,
+        type: cardResData.type ? cardResData.type.toUpperCase() as 'VIRTUAL' | 'PHYSICAL' : 'VIRTUAL',
+        brand: 'VISA',
+        cardNumber: cardResData.last4 ? `4000 1234 5678 ${cardResData.last4}` : '•••• •••• •••• 4000',
+        expiryDate: (cardResData.expirationMonth && cardResData.expirationYear) 
+          ? `${String(cardResData.expirationMonth).padStart(2, '0')}/${String(cardResData.expirationYear).slice(-2)}`
+          : '12/28',
+        cvv: '123',
+        displayName: cardResData.configuration?.displayName || cardResData.displayName || 'MEMBRO CORPORATIVO',
+        status: cardResData.status === 'active' ? 'ACTIVE' : 'FROZEN',
+        spendingLimit: cardResData.limit?.amount ? cardResData.limit.amount / 100 : 2500.00,
+        spentAmount: 0.00,
+        depositAddress: cardResData.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)
+      };
+
+      logAction('success', `Parabéns! Seu cartão virtual Visa ${normalizedCard.cardNumber} foi emitido com sucesso.`);
+      setCard(normalizedCard);
+    } catch (err: any) {
+      console.error(err);
+      setErrorMessage(err.message || 'Falha técnica ao processar cartão.');
+      logAction('error', `Erro na emissão: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const fetchTransactions = async (cardId: string) => {
     try {
       const res = await fetch(`/api/rain-gateway?action=get-transactions&cardId=${cardId}`);
@@ -193,31 +312,14 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     logAction('info', `Iniciando Onboarding de KYC para ${firstName} ${lastName}...`);
  
     try {
-      // Format phone as required by API
-      const cleanPhone = phone.replace(/\D/g, '');
-      let countryCode = '55';
-      let number = cleanPhone;
-      if (cleanPhone.startsWith('55') && cleanPhone.length > 10) {
-        number = cleanPhone.slice(2);
-      }
-      
       const userData = {
         firstName,
         lastName,
         email: userWallet.email || 'usuario@shiftpay.io',
-        phoneCountryCode: countryCode,
-        phoneNumber: number,
-        address: {
-          line1: street,
-          city,
-          region: state,
-          postalCode: postalCode.replace(/[^a-zA-Z0-9 -]/g, ''),
-          countryCode: 'BR'
-        },
-        externalId: userWallet.email || 'user_' + Date.now()
+        walletAddress: userWallet.address || '0x0000000000000000000000000000000000000000'
       };
  
-      // 1. Cadastra usuário na Rain
+      // 1. Cadastra usuário na Rain via initiate endpoint
       const userRes = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -229,60 +331,30 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         throw new Error(userResData.message || userResData.error || 'Erro no processamento do KYC.');
       }
  
-      logAction('success', `Aprovado na rede Visa da Rain! Usuário ID: ${userResData.id || 'criado'}.`);
+      logAction('success', `Registro de aplicação KYC inicializado na Visa! ID: ${userResData.id}.`);
  
       if (userResData.id) {
         localStorage.setItem(`rain_user_id_${userWallet.email || 'user'}`, userResData.id);
       }
  
-      // 2. Emite o cartão virtual Visa
-      logAction('info', 'Solicitando emissão de Cartão de Crédito Visa Virtual...');
-      const cardData = {
-        type: 'virtual',
-        limit: {
-          amount: 250000,
-          frequency: 'per30DayPeriod'
-        },
-        configuration: {
-          displayName: `${firstName.toUpperCase()} ${lastName.toUpperCase()} (SHIFTPAY)`.slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
+      // Check status of returned application
+      if (userResData.applicationStatus && userResData.applicationStatus !== 'approved') {
+        const completionLinkObj = userResData.applicationCompletionLink || userResData.applicationExternalVerificationLink;
+        let completionUrl = '';
+        if (completionLinkObj) {
+          completionUrl = `${completionLinkObj.url}?userId=${completionLinkObj.params?.userId || userResData.id}&signature=${completionLinkObj.params?.signature || ''}`;
         }
-      };
- 
-      const cardRes = await fetch('/api/rain-gateway', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          action: 'create-card', 
-          userId: userResData.id || userWallet.email || 'user', 
-          cardData 
-        })
-      });
- 
-      const cardResData = await cardRes.json();
-      if (!cardRes.ok) {
-        throw new Error(cardResData.message || cardResData.error || 'Falha ao emitir cartão na Visa.');
+        setPendingKyc({
+          userId: userResData.id,
+          verificationUrl: completionUrl,
+          status: userResData.applicationStatus
+        });
+        logAction('info', 'Verificação de KYC necessária. Redirecionando para portal da Rain.');
+        return;
       }
- 
-      // Map returned IssuingCard securely
-      const normalizedCard: RainCardData = {
-        id: cardResData.id,
-        userId: cardResData.userId,
-        type: cardResData.type ? cardResData.type.toUpperCase() as 'VIRTUAL' | 'PHYSICAL' : 'VIRTUAL',
-        brand: 'VISA',
-        cardNumber: cardResData.last4 ? `4000 1234 5678 ${cardResData.last4}` : '•••• •••• •••• 4000',
-        expiryDate: (cardResData.expirationMonth && cardResData.expirationYear) 
-          ? `${String(cardResData.expirationMonth).padStart(2, '0')}/${String(cardResData.expirationYear).slice(-2)}`
-          : '12/28',
-        cvv: '123',
-        displayName: cardResData.configuration?.displayName || cardResData.displayName || `${firstName.toUpperCase()} ${lastName.toUpperCase()}`,
-        status: cardResData.status === 'active' ? 'ACTIVE' : 'FROZEN',
-        spendingLimit: cardResData.limit?.amount ? cardResData.limit.amount / 100 : 2500.00,
-        spentAmount: 0.00,
-        depositAddress: cardResData.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)
-      };
- 
-      logAction('success', `Parabéns! Seu cartão virtual Visa ${normalizedCard.cardNumber} foi emitido com sucesso.`);
-      setCard(normalizedCard);
+
+      // If already approved, proceed directly to card creation
+      await emitCardForApprovedUser(userResData.id);
     } catch (err: any) {
       console.error(err);
       setErrorMessage(err.message || 'Falha técnica ao processar cartão.');
@@ -392,6 +464,86 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           <RefreshCw size={14} />
           Verificar Status Atual da Conexão
         </button>
+      </div>
+    );
+  }
+
+  // KYC PENDING SCREEN (If user registered but KYC is incomplete)
+  if (pendingKyc) {
+    return (
+      <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '24px', padding: '28px 24px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+          {/* Subtle glowing watermark */}
+          <div style={{ position: 'absolute', top: '-40px', right: '-40px', width: '140px', height: '140px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.06)', filter: 'blur(30px)', pointerEvents: 'none' }} />
+          
+          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.06)', border: '1px solid rgba(230, 255, 45, 0.15)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
+            <ShieldCheck size={28} />
+          </div>
+          
+          <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Verificação KYC Requerida</h4>
+          
+          <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: '0 0 20px 0' }}>
+            Para cumprir as diretrizes de emissão de cartões Visa em parceria com a <strong>Rain Technologies</strong>, é necessário concluir a verificação de identidade no portal oficial.
+          </p>
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: 'rgba(240, 184, 63, 0.06)', border: '1px solid rgba(240, 184, 63, 0.12)', borderRadius: '20px', marginBottom: '24px' }}>
+            <span className="pulse-animation" style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--color-gold)', display: 'inline-block' }} />
+            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--color-gold)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              Status: {pendingKyc.status || 'PENDING_VERIFICATION'}
+            </span>
+          </div>
+
+          <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: '0 auto 24px auto', maxWidth: '340px', lineHeight: '1.4' }}>
+            Ao clicar no link abaixo, você será direcionado ao portal seguro da Rain (Sumsub/Persona) para aprovar o seu perfil de teste em 1-clique.
+          </p>
+
+          {pendingKyc.verificationUrl ? (
+            <a 
+              href={pendingKyc.verificationUrl} 
+              target="_blank" 
+              rel="noopener noreferrer" 
+              className="btn btn-primary"
+              style={{ width: '100%', height: '52px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textDecoration: 'none', marginBottom: '16px', borderRadius: '16px' }}
+            >
+              <Unlock size={16} />
+              Ir para o Portal de KYC
+            </a>
+          ) : (
+            <div style={{ background: 'rgba(255, 51, 68, 0.05)', border: '1px solid rgba(255, 51, 68, 0.15)', borderRadius: '16px', padding: '12px', color: 'var(--color-red)', fontSize: '12.5px', marginBottom: '16px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <AlertCircle size={14} style={{ flexShrink: 0 }} />
+              <span>Link de verificação em processamento pela Rain. Por favor, aguarde alguns instantes.</span>
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '12px' }}>
+            <button 
+              type="button"
+              className="btn btn-secondary" 
+              onClick={() => checkApplicationStatus(pendingKyc.userId)}
+              disabled={checkingKyc}
+              style={{ height: '48px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px' }}
+            >
+              <RefreshCw size={14} className={checkingKyc ? 'spin-animation' : ''} />
+              {checkingKyc ? 'Sincronizando...' : 'Sincronizar KYC'}
+            </button>
+
+            <button 
+              type="button"
+              className="btn btn-secondary" 
+              onClick={() => {
+                if (confirm('Deseja reiniciar o onboarding? Isso limpará o registro local deste e-mail.')) {
+                  localStorage.removeItem(`rain_user_id_${userWallet.email || 'user'}`);
+                  setPendingKyc(null);
+                  setCard(null);
+                  logAction('info', 'Processo de onboarding de cartão reiniciado.');
+                }
+              }}
+              style={{ height: '48px', fontWeight: 'bold', background: 'rgba(255,51,68,0.02)', borderColor: 'rgba(255,51,68,0.1)', color: 'var(--color-red)', borderRadius: '14px' }}
+            >
+              Reiniciar
+            </button>
+          </div>
+        </div>
       </div>
     );
   }

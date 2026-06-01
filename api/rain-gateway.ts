@@ -38,9 +38,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let payload: any = null;
 
     if (action === 'onboard-user') {
-      targetPath = '/issuing/users';
+      targetPath = '/issuing/applications/user/initiate';
       method = 'POST';
       payload = req.body?.userData;
+    } else if (action === 'check-application') {
+      const userId = req.query.userId;
+      if (!userId) return res.status(400).json({ error: 'userId é obrigatório para verificar aplicação.' });
+      targetPath = `/issuing/applications/user/${userId}`;
+      method = 'GET';
     } else if (action === 'get-user-by-email') {
       const email = req.query.email;
       if (!email) return res.status(400).json({ error: 'email é obrigatório para buscar usuário.' });
