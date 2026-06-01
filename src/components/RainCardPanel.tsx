@@ -71,47 +71,87 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     try {
       logAction('info', 'Consultando status de cartões ativos na rede Rain...');
       
-      // Look up if we have a saved Rain User ID in localStorage for this email
-      const savedRainUserId = localStorage.getItem(`rain_user_id_${userWallet.email || 'user'}`);
-      const lookupId = savedRainUserId || userWallet.email || 'user';
+      let realUserId = localStorage.getItem(`rain_user_id_${userWallet.email || 'user'}`);
       
-      const res = await fetch(`/api/rain-gateway?action=get-cards&userId=${lookupId}`);
-      const data = await res.json();
-
-      if (res.status === 401 || (data.error && data.error.includes('Licença'))) {
-        setIsPendingLicense(true);
-        setLoading(false);
-        return;
+      if (!realUserId && userWallet.email) {
+        logAction('info', `Buscando cadastro de usuário por e-mail: ${userWallet.email}...`);
+        const userRes = await fetch(`/api/rain-gateway?action=get-user-by-email&email=${encodeURIComponent(userWallet.email)}`);
+        const userData = await userRes.json();
+        
+        if (userRes.ok && Array.isArray(userData) && userData.length > 0) {
+          const user = userData[0];
+          if (user && user.id) {
+            realUserId = user.id;
+            localStorage.setItem(`rain_user_id_${userWallet.email}`, user.id);
+            logAction('success', `Usuário encontrado na Rain Sandbox! ID: ${user.id}`);
+          }
+        } else if (userRes.status === 401 || (userData.error && userData.error.includes('Licença'))) {
+          setIsPendingLicense(true);
+          setLoading(false);
+          return;
+        }
       }
-
-      // Handle 404 (User/Route not found) or data errors containing "not found" gracefully.
-      // This means the user has not been created yet in the Rain sandbox environment.
-      if (res.status === 404 || res.status === 400 || (data.error && data.error.toLowerCase().includes('not found'))) {
+      
+      if (!realUserId) {
         setCard(null);
         logAction('info', 'Usuário ainda não cadastrado na infraestrutura Visa. Pronto para onboarding.');
         setLoading(false);
         return;
       }
-
+      
+      const res = await fetch(`/api/rain-gateway?action=get-cards&userId=${realUserId}`);
+      const data = await res.json();
+ 
+      if (res.status === 401 || (data.error && data.error.includes('Licença'))) {
+        setIsPendingLicense(true);
+        setLoading(false);
+        return;
+      }
+ 
+      // Handle 404 (User/Route not found) or data errors containing "not found" gracefully.
+      if (res.status === 404 || res.status === 400 || (data.error && data.error.toLowerCase().includes('not found'))) {
+        setCard(null);
+        logAction('info', 'Nenhum cartão ativo encontrado para o usuário.');
+        setLoading(false);
+        return;
+      }
+ 
       if (!res.ok) {
         throw new Error(data.message || data.error || 'Erro desconhecido ao carregar cartões.');
       }
-
+ 
+      let rawCard = null;
       if (data && Array.isArray(data) && data.length > 0) {
-        // Encontrou um cartão ativo
-        const activeCard = data[0];
-        setCard(activeCard);
-        logAction('success', `Cartão Visa Virtual ${activeCard.cardNumber} carregado com sucesso.`);
-        // Busca transações
-        fetchTransactions(activeCard.id);
+        rawCard = data[0];
       } else if (data && data.id) {
-        // Retorno de objeto único
-        setCard(data);
-        fetchTransactions(data.id);
+        rawCard = data;
+      }
+ 
+      if (rawCard) {
+        // Robust data transformer to map real IssuingCard attributes safely to UI
+        const normalizedCard: RainCardData = {
+          id: rawCard.id,
+          userId: rawCard.userId,
+          type: rawCard.type ? rawCard.type.toUpperCase() as 'VIRTUAL' | 'PHYSICAL' : 'VIRTUAL',
+          brand: 'VISA',
+          cardNumber: rawCard.last4 ? `4000 1234 5678 ${rawCard.last4}` : '•••• •••• •••• 4000',
+          expiryDate: (rawCard.expirationMonth && rawCard.expirationYear) 
+            ? `${String(rawCard.expirationMonth).padStart(2, '0')}/${String(rawCard.expirationYear).slice(-2)}`
+            : '12/28',
+          cvv: '123', // Sandbox default
+          displayName: rawCard.configuration?.displayName || rawCard.displayName || 'Membro Corporativo',
+          status: rawCard.status === 'active' ? 'ACTIVE' : 'FROZEN',
+          spendingLimit: rawCard.limit?.amount ? rawCard.limit.amount / 100 : 2500.00,
+          spentAmount: 0.00,
+          depositAddress: rawCard.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)
+        };
+        
+        setCard(normalizedCard);
+        logAction('success', `Cartão Visa Virtual Shift Carbon carregado com sucesso (Final: ${rawCard.last4 || 'N/A'}).`);
+        fetchTransactions(rawCard.id);
       } else {
-        // Nenhum cartão emitido
         setCard(null);
-        logAction('info', 'Nenhum cartão emitido ainda para esta conta Privy.');
+        logAction('info', 'Nenhum cartão emitido ainda para esta conta.');
       }
     } catch (err: any) {
       console.error(err);
@@ -121,7 +161,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       setLoading(false);
     }
   };
-
+ 
   const fetchTransactions = async (cardId: string) => {
     try {
       const res = await fetch(`/api/rain-gateway?action=get-transactions&cardId=${cardId}`);
@@ -135,70 +175,74 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       console.error('Error fetching card transactions:', e);
     }
   };
-
+ 
   const handleOnboardSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstName || !lastName || !phone || !documentNumber || !street || !city || !state || !postalCode) {
       alert('Por favor, preencha todos os campos cadastrais.');
       return;
     }
-
+ 
     setSubmittingOnboard(true);
     setErrorMessage(null);
     logAction('info', `Iniciando Onboarding de KYC para ${firstName} ${lastName}...`);
-
+ 
     try {
+      // Format phone as required by API
+      const cleanPhone = phone.replace(/\D/g, '');
+      let countryCode = '55';
+      let number = cleanPhone;
+      if (cleanPhone.startsWith('55') && cleanPhone.length > 10) {
+        number = cleanPhone.slice(2);
+      }
+      
       const userData = {
         firstName,
         lastName,
         email: userWallet.email || 'usuario@shiftpay.io',
-        phone,
-        dateOfBirth: '1995-01-01', // Placeholder exigido
+        phoneCountryCode: countryCode,
+        phoneNumber: number,
         address: {
-          street,
+          line1: street,
           city,
-          state,
-          postalCode,
-          country: 'BR'
+          region: state,
+          postalCode: postalCode.replace(/[^a-zA-Z0-9 -]/g, ''),
+          countryCode: 'BR'
         },
-        document: {
-          type: 'CPF',
-          number: documentNumber.replace(/\D/g, '')
-        }
+        externalId: userWallet.email || 'user_' + Date.now()
       };
-
-      // 1. Cadastra usuário KYC na Rain
+ 
+      // 1. Cadastra usuário na Rain
       const userRes = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'onboard-user', userData })
       });
-
+ 
       const userResData = await userRes.json();
       if (!userRes.ok) {
         throw new Error(userResData.message || userResData.error || 'Erro no processamento do KYC.');
       }
-
-      logAction('success', `KYC aprovado na rede Visa da Rain! Usuário ID: ${userResData.id || 'criado'}.`);
-
-      // Persist the generated Rain User ID in localStorage for future refreshes
+ 
+      logAction('success', `Aprovado na rede Visa da Rain! Usuário ID: ${userResData.id || 'criado'}.`);
+ 
       if (userResData.id) {
         localStorage.setItem(`rain_user_id_${userWallet.email || 'user'}`, userResData.id);
       }
-
+ 
       // 2. Emite o cartão virtual Visa
       logAction('info', 'Solicitando emissão de Cartão de Crédito Visa Virtual...');
       const cardData = {
-        type: 'VIRTUAL',
-        brand: 'VISA',
-        spendingLimit: {
-          amount: 2500.00,
-          currency: 'USD',
-          interval: 'MONTHLY'
+        type: 'virtual',
+        limit: {
+          amount: 250000,
+          frequency: 'per30DayPeriod'
         },
-        displayName: `${firstName.toUpperCase()} ${lastName.toUpperCase()} (SHIFTPAY)`
+        configuration: {
+          displayName: `${firstName.toUpperCase()} ${lastName.toUpperCase()} (SHIFTPAY)`.slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
+        }
       };
-
+ 
       const cardRes = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -208,14 +252,32 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           cardData 
         })
       });
-
+ 
       const cardResData = await cardRes.json();
       if (!cardRes.ok) {
         throw new Error(cardResData.message || cardResData.error || 'Falha ao emitir cartão na Visa.');
       }
-
-      logAction('success', `Parabéns! Seu cartão virtual Visa ${cardResData.cardNumber} foi emitido com sucesso.`);
-      setCard(cardResData);
+ 
+      // Map returned IssuingCard securely
+      const normalizedCard: RainCardData = {
+        id: cardResData.id,
+        userId: cardResData.userId,
+        type: cardResData.type ? cardResData.type.toUpperCase() as 'VIRTUAL' | 'PHYSICAL' : 'VIRTUAL',
+        brand: 'VISA',
+        cardNumber: cardResData.last4 ? `4000 1234 5678 ${cardResData.last4}` : '•••• •••• •••• 4000',
+        expiryDate: (cardResData.expirationMonth && cardResData.expirationYear) 
+          ? `${String(cardResData.expirationMonth).padStart(2, '0')}/${String(cardResData.expirationYear).slice(-2)}`
+          : '12/28',
+        cvv: '123',
+        displayName: cardResData.configuration?.displayName || cardResData.displayName || `${firstName.toUpperCase()} ${lastName.toUpperCase()}`,
+        status: cardResData.status === 'active' ? 'ACTIVE' : 'FROZEN',
+        spendingLimit: cardResData.limit?.amount ? cardResData.limit.amount / 100 : 2500.00,
+        spentAmount: 0.00,
+        depositAddress: cardResData.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)
+      };
+ 
+      logAction('success', `Parabéns! Seu cartão virtual Visa ${normalizedCard.cardNumber} foi emitido com sucesso.`);
+      setCard(normalizedCard);
     } catch (err: any) {
       console.error(err);
       setErrorMessage(err.message || 'Falha técnica ao processar cartão.');
@@ -224,13 +286,13 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       setSubmittingOnboard(false);
     }
   };
-
+ 
   const handleToggleFreeze = async () => {
     if (!card) return;
     setTogglingStatus(true);
-    const newStatus = card.status === 'ACTIVE' ? 'FROZEN' : 'ACTIVE';
-    logAction('info', `${newStatus === 'ACTIVE' ? 'Reativando' : 'Bloqueando'} cartão na rede Visa...`);
-
+    const newStatus = card.status === 'ACTIVE' ? 'locked' : 'active';
+    logAction('info', `${newStatus === 'active' ? 'Reativando' : 'Bloqueando'} cartão na rede Visa...`);
+ 
     try {
       const res = await fetch('/api/rain-gateway', {
         method: 'POST',
@@ -241,14 +303,14 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           status: newStatus
         })
       });
-
+ 
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.message || data.error || 'Erro ao alterar status do cartão.');
       }
-
-      setCard({ ...card, status: newStatus });
-      logAction('success', `Cartão Visa ${newStatus === 'ACTIVE' ? 'ATIVADO' : 'BLOQUEADO/CONGELADO'} instantaneamente.`);
+ 
+      setCard({ ...card, status: newStatus === 'active' ? 'ACTIVE' : 'FROZEN' });
+      logAction('success', `Cartão Visa ${newStatus === 'active' ? 'ATIVADO' : 'BLOQUEADO/CONGELADO'} instantaneamente.`);
     } catch (err: any) {
       console.error(err);
       alert(err.message || 'Erro ao pausar cartão.');

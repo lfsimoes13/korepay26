@@ -41,6 +41,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       targetPath = '/issuing/users';
       method = 'POST';
       payload = req.body?.userData;
+    } else if (action === 'get-user-by-email') {
+      const email = req.query.email;
+      if (!email) return res.status(400).json({ error: 'email é obrigatório para buscar usuário.' });
+      targetPath = `/issuing/users?email=${encodeURIComponent(email as string)}`;
+      method = 'GET';
     } else if (action === 'create-card') {
       const userId = req.body?.userId;
       if (!userId) return res.status(400).json({ error: 'userId é obrigatório para criar cartão.' });
@@ -49,20 +54,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       payload = req.body?.cardData;
     } else if (action === 'toggle-status') {
       const cardId = req.body?.cardId;
-      const status = req.body?.status; // e.g. "ACTIVE" or "FROZEN"
+      const status = req.body?.status; // e.g. "active" or "locked"
       if (!cardId || !status) return res.status(400).json({ error: 'cardId e status são obrigatórios.' });
-      targetPath = `/issuing/cards/${cardId}/status`;
-      method = 'PUT';
+      targetPath = `/issuing/cards/${cardId}`;
+      method = 'PATCH';
       payload = { status };
     } else if (action === 'get-cards') {
       const userId = req.query.userId;
       if (!userId) return res.status(400).json({ error: 'userId é obrigatório para buscar cartões.' });
-      targetPath = `/issuing/users/${userId}/cards`;
+      targetPath = `/issuing/cards?userId=${userId}`;
       method = 'GET';
     } else if (action === 'get-transactions') {
       const cardId = req.query.cardId;
       if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório para buscar transações.' });
-      targetPath = `/issuing/cards/${cardId}/transactions`;
+      targetPath = `/issuing/transactions?cardId=${cardId}`;
       method = 'GET';
     } else {
       return res.status(400).json({ error: `Ação não suportada: ${action}` });
