@@ -71,11 +71,24 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     try {
       logAction('info', 'Consultando status de cartões ativos na rede Rain...');
       
-      const res = await fetch(`/api/rain-gateway?action=get-cards&userId=${userWallet.email || 'user'}`);
+      // Look up if we have a saved Rain User ID in localStorage for this email
+      const savedRainUserId = localStorage.getItem(`rain_user_id_${userWallet.email || 'user'}`);
+      const lookupId = savedRainUserId || userWallet.email || 'user';
+      
+      const res = await fetch(`/api/rain-gateway?action=get-cards&userId=${lookupId}`);
       const data = await res.json();
 
       if (res.status === 401 || (data.error && data.error.includes('Licença'))) {
         setIsPendingLicense(true);
+        setLoading(false);
+        return;
+      }
+
+      // Handle 404 (User/Route not found) or data errors containing "not found" gracefully.
+      // This means the user has not been created yet in the Rain sandbox environment.
+      if (res.status === 404 || res.status === 400 || (data.error && data.error.toLowerCase().includes('not found'))) {
+        setCard(null);
+        logAction('info', 'Usuário ainda não cadastrado na infraestrutura Visa. Pronto para onboarding.');
         setLoading(false);
         return;
       }
@@ -167,6 +180,11 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
 
       logAction('success', `KYC aprovado na rede Visa da Rain! Usuário ID: ${userResData.id || 'criado'}.`);
+
+      // Persist the generated Rain User ID in localStorage for future refreshes
+      if (userResData.id) {
+        localStorage.setItem(`rain_user_id_${userWallet.email || 'user'}`, userResData.id);
+      }
 
       // 2. Emite o cartão virtual Visa
       logAction('info', 'Solicitando emissão de Cartão de Crédito Visa Virtual...');
