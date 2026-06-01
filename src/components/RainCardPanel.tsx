@@ -513,7 +513,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(52, 199, 89, 0.02)', border: '1px solid rgba(52, 199, 89, 0.08)', borderRadius: '16px' }}>
               <CheckCircle2 size={18} style={{ color: 'var(--color-mint)', marginTop: '2px', flexShrink: 0 }} />
               <div>
-                <div style={{ fontSize: '13px', fontWeight: 800, color: 'white', letterSpacing: '0.01em' }}>1. Cadastro PJ Inicializado</div>
+                <div style={{ fontSize: '13px', fontWeight: 800, color: 'white', letterSpacing: '0.01em' }}>1. Cadastro do Titular Inicializado</div>
                 <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '3px', lineHeight: '1.4' }}>Dados cadastrais associados com sucesso ao identificador sandbox da Rain.</div>
               </div>
             </div>
@@ -614,7 +614,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             <CreditCard size={22} />
           </div>
           <h4 style={{ fontSize: '16px', fontWeight: 800, color: '#fff', margin: 0, fontFamily: 'var(--font-display)' }}>Solicitar Cartão Visa Virtual</h4>
-          <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginTop: '4px' }}>Preencha seus dados reais PJ para aprovação imediata na Visa.</p>
+          <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginTop: '4px' }}>Preencha seus dados reais para aprovação imediata na Visa.</p>
         </div>
 
         {errorMessage && (
@@ -662,7 +662,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             />
           </div>
           <div className="kast-form-group">
-            <label className="kast-label">CPF PJ/Sócio</label>
+            <label className="kast-label">CPF do Titular</label>
             <input 
               type="text" 
               className="kast-input" 
