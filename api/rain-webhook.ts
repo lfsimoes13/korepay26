@@ -24,7 +24,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método não suportado. Use POST.' });
   }
 
-  const signatureKey = process.env.RAIN_WEBHOOK_SIGNATURE || '';
+  const signatureKey = process.env.RAIN_WEBHOOK_SIGNATURE || '94b69c070fae0d21510514458850837f98fc6034';
   const incomingSignature = 
     req.headers['x-rain-signature'] || 
     req.headers['x-signature'] || 
