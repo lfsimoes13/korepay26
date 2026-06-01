@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { 
   ArrowDownLeft, 
   ArrowUpRight, 
-  ArrowLeftRight,
   History, 
   Terminal,
   RefreshCw,
@@ -14,8 +13,7 @@ import {
   EyeOff,
   X,
   CreditCard,
-  User,
-  Plus
+  User
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
@@ -395,7 +393,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </div>
 
                 {/* Quick Actions Row */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px', marginBottom: '28px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px', marginBottom: '28px' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setShowSendDrawer(true)}>
                     <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: '#ff6600', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease', boxShadow: '0 4px 12px rgba(255, 102, 0, 0.2)' }}>
                       <ArrowUpRight size={22} style={{ transform: 'rotate(45deg)' }} />
@@ -410,18 +408,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Receber</span>
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => alert("O Swap Real Multi-Chain está temporariamente em manutenção técnica para integração com a nossa custódia automatizada corporativa. Retornamos em breve!")}>
-                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease' }}>
-                      <ArrowLeftRight size={20} style={{ transform: 'rotate(90deg)' }} />
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setCurrentTab('card')}>
+                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s ease' }}>
+                      <span style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '15px', color: '#ffffff', letterSpacing: '-0.05em' }}>VISA</span>
                     </div>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Swap</span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => alert("Compra de Cripto via Pix/Cartão de Crédito estará ativa em breve!")}>
-                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease' }}>
-                      <Plus size={22} />
-                    </div>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Comprar</span>
+                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Visa Card</span>
                   </div>
                 </div>
 
