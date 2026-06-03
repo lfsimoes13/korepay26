@@ -12,6 +12,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import type { MockWallet } from '../utils/tronSim';
+import { getStoredWallets, saveWallets } from '../utils/tronSim';
 
 interface RainCardPanelProps {
   userWallet: MockWallet;
@@ -65,6 +66,38 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const [copiedText, setCopiedText] = useState<'NUMBER' | 'ADDRESS' | null>(null);
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [_cardTransactions, setCardTransactions] = useState<any[]>([]);
+  const [emailInput, setEmailInput] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
+
+  const handleSaveEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEmailError(null);
+    
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailInput)) {
+      setEmailError('Por favor, insira um e-mail válido.');
+      return;
+    }
+
+    try {
+      logAction('info', `Associando e-mail: ${emailInput} à sua conta...`);
+      
+      const wallets = getStoredWallets();
+      const walletIdx = wallets.findIndex(w => w.address === userWallet.address);
+      if (walletIdx !== -1) {
+        wallets[walletIdx].email = emailInput;
+        saveWallets(wallets);
+      }
+      
+      userWallet.email = emailInput;
+      logAction('success', `E-mail associado com sucesso!`);
+      
+      fetchCardStatus();
+    } catch (err: any) {
+      console.error(err);
+      setEmailError('Erro ao associar e-mail.');
+    }
+  };
 
   // Fetch cards on mount
   useEffect(() => {
@@ -72,12 +105,21 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   }, []);
 
   const fetchCardStatus = async () => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const hasValidEmail = userWallet.email && emailRegex.test(userWallet.email);
+    
+    if (!hasValidEmail) {
+      setLoading(false);
+      logAction('info', 'E-mail ausente ou formato inválido. Requer vinculação de e-mail.');
+      return;
+    }
+
     setLoading(true);
     setErrorMessage(null);
     try {
       logAction('info', 'Consultando status de cartões ativos na rede Rain...');
       
-      let realUserId = localStorage.getItem(`rain_user_id_${userWallet.email || 'user'}`);
+      let realUserId = localStorage.getItem(`rain_user_id_${userWallet.email}`);
       
       if (!realUserId && userWallet.email) {
         logAction('info', `Buscando cadastro de usuário por e-mail: ${userWallet.email}...`);
@@ -315,8 +357,8 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       const userData = {
         firstName,
         lastName,
-        email: userWallet.email || 'usuario@shiftpay.io',
-        walletAddress: userWallet.address || '0x0000000000000000000000000000000000000000'
+        email: userWallet.email,
+        walletAddress: userWallet.baseAddress || '0x0000000000000000000000000000000000000000'
       };
  
       // 1. Cadastra usuário na Rain via initiate endpoint
@@ -410,6 +452,67 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 20px', gap: '16px' }}>
         <RefreshCw size={32} className="spin-animation" style={{ color: 'var(--color-mint)' }} />
         <span style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-mono)' }}>Sincronizando com a rede Visa / Rain...</span>
+      </div>
+    );
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const hasValidEmail = userWallet.email && emailRegex.test(userWallet.email);
+
+  if (!hasValidEmail) {
+    return (
+      <div className="fade-in" style={{ width: '100%' }}>
+        <div style={{ 
+          background: 'rgba(255,255,255,0.015)', 
+          border: '1px solid rgba(255,255,255,0.04)', 
+          borderRadius: '24px', 
+          padding: '30px 24px', 
+          textAlign: 'center', 
+          position: 'relative', 
+          overflow: 'hidden',
+          boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.35)'
+        }}>
+          <div style={{ position: 'absolute', top: '-60px', right: '-60px', width: '180px', height: '180px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.05)', filter: 'blur(35px)', pointerEvents: 'none' }} />
+          
+          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.05)', border: '1px solid rgba(255, 102, 0, 0.15)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-primary)', justifyContent: 'center' }}>
+            <AlertCircle size={28} />
+          </div>
+          
+          <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>E-mail Requerido para Cartão Visa</h4>
+          <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: '0 auto 20px auto', maxWidth: '320px' }}>
+            Para solicitar o seu cartão Visa Virtual corporativo, a conformidade regulatória exige um endereço de e-mail associado à sua conta.
+          </p>
+
+          <form onSubmit={handleSaveEmail} style={{ display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
+            <div className="kast-form-group">
+              <label className="kast-label">Endereço de E-mail</label>
+              <input 
+                type="email" 
+                className="kast-input" 
+                placeholder="Ex: seu-email@exemplo.com"
+                value={emailInput}
+                onChange={(e) => {
+                  setEmailInput(e.target.value);
+                  if (emailError) setEmailError(null);
+                }}
+                required
+              />
+              {emailError && (
+                <div style={{ color: 'var(--color-red)', fontSize: '11px', marginTop: '4px' }}>
+                  {emailError}
+                </div>
+              )}
+            </div>
+
+            <button 
+              type="submit" 
+              className="btn btn-primary"
+              style={{ width: '100%', height: '48px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px', marginTop: '6px' }}
+            >
+              Confirmar E-mail e Continuar
+            </button>
+          </form>
+        </div>
       </div>
     );
   }
