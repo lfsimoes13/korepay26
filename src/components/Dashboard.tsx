@@ -628,7 +628,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                             {isSend ? '↑' : '↓'}
                           </div>
                           <div>
-                            <span className="ativo-name">{isSend ? 'Envio USDT' : 'Recebimento USDT'}</span>
+                            <span className="ativo-name">{isSend ? `Envio ${tx.token}` : `Recebimento ${tx.token}`}</span>
                             <span className="ativo-symbol">{dateStr} • {tx.chain}</span>
                           </div>
                         </div>

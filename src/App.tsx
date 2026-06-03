@@ -691,7 +691,15 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
           addLog('web3', `tronweb.trx.sendTransaction("${recipient}", ${amountInSun})`);
           
           const result = await realTronWeb.trx.sendTransaction(recipient, amountInSun);
-          txHash = result.txID;
+          console.log('[TRON Native Transfer Result]:', result);
+          if (result && typeof result === 'object') {
+            if (result.result === false) {
+              throw new Error(result.message || 'Falha ao transmitir a transação TRON.');
+            }
+            txHash = result.transaction?.txID || result.txID || result.txid || '';
+          } else if (typeof result === 'string') {
+            txHash = result;
+          }
         }
 
         addLog('success', `Transação TRON ${isGasless ? 'Gasless ' : ''}confirmada! Hash: ${txHash}`);
