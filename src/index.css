@@ -2688,3 +2688,159 @@ input.kast-amount-input[type=number] {
   color: #ff3b30;
 }
 
+/* Card holographic sheen/shimmer */
+.shift-card-sheen {
+  position: absolute;
+  top: 0;
+  left: -150%;
+  width: 150%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.03) 30%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0.03) 70%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.shift-carbon-card:hover .shift-card-sheen {
+  animation: card-glide 1.6s ease-in-out infinite;
+}
+
+@keyframes card-glide {
+  0% {
+    left: -150%;
+  }
+  100% {
+    left: 150%;
+  }
+}
+
+/* Clean tab slide-fade transitions */
+.tab-slide-fade-enter {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tab-slide-fade-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Glassmorphic Toast container and animation styles */
+.shift-toast-container {
+  position: absolute;
+  top: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: calc(100% - 48px);
+  max-width: 340px;
+  pointer-events: none;
+}
+
+.shift-toast-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(18, 18, 18, 0.85);
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 12px 16px;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  animation: toast-slide-down 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.shift-toast-item.removing {
+  animation: toast-fade-out 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.shift-toast-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.shift-toast-icon.info {
+  color: #8c8e8d;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.shift-toast-icon.success {
+  color: var(--color-mint);
+  background: rgba(230, 255, 45, 0.05);
+}
+
+.shift-toast-icon.error {
+  color: #ff3b30;
+  background: rgba(255, 59, 48, 0.05);
+}
+
+.shift-toast-icon.web3 {
+  color: #ff6600;
+  background: rgba(255, 102, 0, 0.05);
+}
+
+.shift-toast-message {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #ffffff;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+@keyframes toast-slide-down {
+  0% {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-fade-out {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+/* Tab slide-fade entrance animation */
+.tab-slide-fade {
+  animation: tabSlideFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes tabSlideFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+

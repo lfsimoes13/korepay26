@@ -866,6 +866,9 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           justifyContent: 'space-between'
         }}
       >
+        {/* Holographic clean card shimmer sheen overlay */}
+        <div className="shift-card-sheen" />
+
         {/* Subtle geometric watermark */}
         <div className="shift-carbon-watermark">S</div>
         

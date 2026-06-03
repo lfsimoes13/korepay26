@@ -13,7 +13,10 @@ import {
   EyeOff,
   X,
   CreditCard,
-  User
+  User,
+  CheckCircle2,
+  AlertCircle,
+  Info
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
@@ -192,6 +195,46 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [payChain, setPayChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | undefined>(undefined);
   const [payToken, setPayToken] = useState<'USDT' | 'TRX' | 'SOL' | 'ETH' | undefined>(undefined);
 
+  // Toast UI notifications state
+  interface Toast {
+    id: string;
+    type: 'info' | 'success' | 'error' | 'web3';
+    message: string;
+    removing?: boolean;
+  }
+
+  const [toasts, setToasts] = useState<Toast[]>([]);
+
+  const addToast = (type: 'info' | 'success' | 'error' | 'web3', message: string) => {
+    const id = Math.random().toString(36).substring(2, 9);
+    setToasts((prev) => [...prev, { id, type, message }]);
+    
+    setTimeout(() => {
+      setToasts((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, removing: true } : t))
+      );
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 300);
+    }, 2900);
+  };
+
+  const wrappedLogAction = (type: 'info' | 'success' | 'error' | 'web3', msg: string) => {
+    logAction(type, msg);
+    
+    const lowercaseMsg = msg.toLowerCase();
+    const isVerboseInfo = type === 'info' && (
+      lowercaseMsg.includes('consultando') ||
+      lowercaseMsg.includes('pipeline') ||
+      lowercaseMsg.includes('iniciando derivação') ||
+      lowercaseMsg.includes('sincronizando') ||
+      lowercaseMsg.includes('aguarde')
+    );
+    if (!isVerboseInfo) {
+      addToast(type, msg);
+    }
+  };
+
   // Total balance summation
   const totalUsdt = 
     userWallet.usdtBalance + 
@@ -230,6 +273,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <div className="kast-phone-frame kast-widescreen-frame">
         {/* Dynamic Island Notch */}
         <div className="kast-dynamic-island"></div>
+
+        {/* Floating Toast Container */}
+        {toasts.length > 0 && (
+          <div className="shift-toast-container">
+            {toasts.map((toast) => (
+              <div 
+                key={toast.id} 
+                className={`shift-toast-item ${toast.removing ? 'removing' : ''}`}
+              >
+                <div className={`shift-toast-icon ${toast.type}`}>
+                  {toast.type === 'success' && <CheckCircle2 size={14} />}
+                  {toast.type === 'error' && <AlertCircle size={14} />}
+                  {toast.type === 'info' && <Info size={14} />}
+                  {toast.type === 'web3' && <Terminal size={14} />}
+                </div>
+                <div className="shift-toast-message">{toast.message}</div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Desktop Sidebar (Visible on screens > 1024px) */}
         <aside className="desktop-sidebar">
@@ -355,7 +418,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {currentTab === 'home' && (() => {
 
             return (
-              <div className="fade-in">
+              <div className="tab-slide-fade">
                 {/* Total Balance Card */}
                 <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', position: 'relative', marginBottom: '24px' }}>
                   <div style={{ fontSize: '10px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.12em', marginBottom: '8px', textTransform: 'uppercase' }}>SALDO TOTAL</div>
@@ -559,22 +622,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* TAB 2: CARTÃO (MANAGEMENT SYSTEM) */}
           {currentTab === 'card' && (
-            <div className="fade-in">
+            <div className="tab-slide-fade">
               <RainCardPanel 
                 userWallet={userWallet}
-                logAction={logAction}
+                logAction={wrappedLogAction}
               />
             </div>
           )}
 
           {/* TAB 3: SWAP/BRIDGE (UNIFIED SYSTEM) */}
           {currentTab === 'swap' && (
-            <div className="fade-in">
+            <div className="tab-slide-fade">
               <BridgePanel 
                 isOpen={true}
                 onClose={() => setCurrentTab('home')}
                 userWallet={userWallet}
-                logAction={logAction}
+                logAction={wrappedLogAction}
                 inline={true}
                 baseRpc={baseRpc}
                 baseUsdtContract={baseUsdtContract}
@@ -592,7 +655,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* TAB 4: CONSOLIDATED REAL-TIME HISTORY */}
           {currentTab === 'activity' && (
-            <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div className="tab-slide-fade" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '4px' }}>Minhas Transações</h2>
               <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginBottom: '12px', lineHeight: '1.4' }}>Histórico em tempo real de recargas e transferências multichain realizadas via ShiftPay.</p>
               
@@ -650,7 +713,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* TAB 5: UNIFIED PROFILE SETTINGS */}
           {currentTab === 'profile' && (
-            <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div className="tab-slide-fade" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <div style={{ 
                 background: 'rgba(255,255,255,0.015)', 
                 border: '1px solid rgba(255,255,255,0.04)', 
@@ -1052,7 +1115,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
                 <RainCardPanel 
                   userWallet={userWallet}
-                  logAction={logAction}
+                  logAction={wrappedLogAction}
                 />
               </div>
             </div>
@@ -1079,7 +1142,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   onClose={() => setShowSendDrawer(false)}
                   userWallet={userWallet}
                   onTransfer={onTransfer}
-                  logAction={logAction}
+                  logAction={wrappedLogAction}
                   inline={true}
                   rpcUrl={rpcUrl}
                   usdtContract={usdtContract}
