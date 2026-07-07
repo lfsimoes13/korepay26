@@ -12,7 +12,7 @@ const SUMSUB_SECRET_KEY =
 const SUMSUB_WEBHOOK_SECRET =
   process.env.SUMSUB_WEBHOOK_SECRET || 'H3VJBgGnkU_wUTcMKD0IIAjaZOn';
 const SUMSUB_BASE_URL = 'https://api.sumsub.com';
-const SUMSUB_LEVEL_NAME = process.env.SUMSUB_LEVEL_NAME || 'basic-kyc-level';
+const SUMSUB_LEVEL_NAME = process.env.SUMSUB_LEVEL_NAME || 'id-and-liveness';
 
 
 // ─── Assinatura HMAC-SHA256 para autenticação na API Sumsub ─────────────────
@@ -50,16 +50,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   // ── Sumsub webhook (chegam via POST sem "action" no body, mas com cabeçalho especial) ──
-  // Rain e Sumsub ambos usam esta rota; distinguimos pelo header x-payload-digest
-  if (req.method === 'POST' && req.headers['x-payload-digest']) {
-    const payloadSig = req.headers['x-payload-digest'] as string;
+  const incomingSig = (req.headers['x-payload-digest'] || req.headers['x-payload-signature'] || req.headers['x-signature'] || req.headers['signature']) as string;
+  
+  if (req.method === 'POST' && incomingSig) {
     const rawBody = JSON.stringify(req.body);
     const expected = crypto
       .createHmac('sha256', SUMSUB_WEBHOOK_SECRET)
       .update(rawBody)
       .digest('hex');
 
-    if (payloadSig !== expected) {
+    if (incomingSig !== expected) {
       console.warn('[Sumsub Webhook] Assinatura inválida!');
       return res.status(401).json({ error: 'Invalid webhook signature.' });
     }
@@ -74,8 +74,77 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let kycStatus = 'PENDING';
       if (reviewAnswer === 'GREEN') kycStatus = 'APPROVED';
       else if (reviewAnswer === 'RED') kycStatus = 'REJECTED';
+      
       await updateUserKycStatus(externalUserId, kycStatus);
       console.log(`[Sumsub Webhook] KYC atualizado → ${externalUserId}: ${kycStatus}`);
+
+      // Se aprovado, cadastra na Rain automaticamente buscando dados do Sumsub
+      if (kycStatus === 'APPROVED' && event.applicantId) {
+        try {
+          console.log(`[Sumsub Webhook] Buscando detalhes do aplicante ${event.applicantId} no Sumsub...`);
+          const applicant = await sumsubRequest<any>('GET', `/resources/applicants/${event.applicantId}/one`);
+          
+          const info = applicant?.info || {};
+          const doc = info.idDocs?.[0] || {};
+          const address = info.addresses?.[0] || {};
+
+          const userData = {
+            firstName: info.firstName || 'Membro',
+            lastName: info.lastName || 'Corporativo',
+            email: externalUserId,
+            phone: info.phone || '+5511999999999',
+            dateOfBirth: info.dob || '1990-01-01',
+            address: {
+              street: address.street || 'Avenida Paulista, 1000',
+              city: address.city || 'São Paulo',
+              state: address.state || 'SP',
+              postalCode: address.postCode || '01310-100',
+              country: 'BR'
+            },
+            document: {
+              type: 'CPF',
+              number: doc.number || '12345678909'
+            }
+          };
+
+          const rainApiUrl = process.env.RAIN_API_URL || 'https://api-dev.raincards.xyz/v1';
+          const rainApiKey = process.env.RAIN_API_KEY || '6ea673fb5761b8a9a761367c72324809e01eee29';
+
+          console.log(`[Sumsub Webhook] Iniciando registro de Authorized User na Rain para ${externalUserId}...`);
+          const rainRes = await fetch(`${rainApiUrl}/issuing/applications/user/initiate`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${rainApiKey}`
+            },
+            body: JSON.stringify(userData)
+          });
+
+          if (rainRes.ok) {
+            const rainUser = await rainRes.json();
+            if (rainUser.id) {
+              const SUPABASE_URL = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
+              const SUPABASE_KEY = process.env.SUPABASE_KEY || 'sb_publishable_Snz7ri8M0h3VJIo-AeY3UA_xY9-Ragc';
+              
+              await fetch(`${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(externalUserId)}`, {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'apikey': SUPABASE_KEY,
+                  'Authorization': `Bearer ${SUPABASE_KEY}`
+                },
+                body: JSON.stringify({ rain_user_id: rainUser.id })
+              });
+              console.log(`[Sumsub Webhook] Cadastro concluído e rain_user_id associado: ${rainUser.id}`);
+            }
+          } else {
+            const errTxt = await rainRes.text();
+            console.error('[Sumsub Webhook] Erro ao cadastrar na Rain:', errTxt);
+          }
+        } catch (rainErr: any) {
+          console.error('[Sumsub Webhook] Erro na integração Sumsub -> Rain:', rainErr.message);
+        }
+      }
     }
 
     return res.status(200).json({ received: true });
@@ -93,11 +162,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!userId) return res.status(400).json({ error: 'userId é obrigatório.' });
 
     try {
+      const userIdentifier = email || userId;
       // 1. Registra usuário no Supabase se ainda não existir
-      await upsertUser(email || userId);
+      await upsertUser(userIdentifier);
 
-      // 2. Busca status atual antes de gerar token
-      const currentStatus = await getUserKycStatus(email || userId);
+      // 2. Busca status atual e rain_user_id no Supabase
+      const SUPABASE_URL = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
+      const SUPABASE_KEY = process.env.SUPABASE_KEY || 'sb_publishable_Snz7ri8M0h3VJIo-AeY3UA_xY9-Ragc';
+      let currentStatus = 'PENDING';
+      let rainUserId = '';
+
+      try {
+        const checkRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(userIdentifier)}&select=kyc_status,rain_user_id`,
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': SUPABASE_KEY,
+              'Authorization': `Bearer ${SUPABASE_KEY}`
+            }
+          }
+        );
+        if (checkRes.ok) {
+          const uData = await checkRes.json();
+          if (uData.length > 0) {
+            currentStatus = uData[0].kyc_status || 'PENDING';
+            rainUserId = uData[0].rain_user_id || '';
+          }
+        }
+      } catch (err) {
+        console.error('[Sumsub Gateway] Error fetching user data from Supabase:', err);
+      }
 
       // 3. Gera access token para o SDK
       const path = `/resources/accessTokens?userId=${encodeURIComponent(userId)}&levelName=${SUMSUB_LEVEL_NAME}&ttlInSecs=1800`;
@@ -109,6 +204,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         token: data.token,
         userId,
         kycStatus: currentStatus,
+        rainUserId,
         expiresAt: data.expiresAt,
       });
     } catch (err: any) {
