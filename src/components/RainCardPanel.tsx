@@ -17,6 +17,7 @@ import { getStoredWallets, saveWallets } from '../utils/tronSim';
 interface RainCardPanelProps {
   userWallet: MockWallet;
   logAction: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
+  kycStatus?: string;
 }
 
 interface RainCardData {
@@ -37,11 +38,29 @@ interface RainCardData {
 export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   userWallet,
   logAction,
+  kycStatus,
 }) => {
   // UI states
   const [loading, setLoading] = useState(true);
   const [isPendingLicense, setIsPendingLicense] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  if (kycStatus === 'SKIPPED') {
+    return (
+      <div style={{ padding: '24px', background: 'rgba(251, 191, 36, 0.02)', border: '1px dashed rgba(251, 191, 36, 0.2)', borderRadius: '20px', textAlign: 'center', margin: '16px 8px' }}>
+        <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(251,191,36,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: '#facc15' }}>
+          <Lock size={20} />
+        </div>
+        <h4 style={{ fontSize: '15px', fontWeight: 800, color: '#fff', margin: '0 0 8px' }}>Módulo de Cartão Bloqueado</h4>
+        <p style={{ fontSize: '12px', color: '#8c8e8d', lineHeight: 1.5, margin: '0 0 8px' }}>
+          ⚠️ <strong>Atenção:</strong> Para emitir e utilizar o cartão corporativo Visa Virtual, a verificação real de KYC no Sumsub é obrigatória.
+        </p>
+        <p style={{ fontSize: '11px', color: '#666', lineHeight: 1.4, margin: '0 0 16px' }}>
+          Você está navegando em modo de testes (Bypass). Conclua a verificação real para liberar o cartão.
+        </p>
+      </div>
+    );
+  }
   const [card, setCard] = useState<RainCardData | null>(null);
   const [pendingKyc, setPendingKyc] = useState<{
     userId: string;
@@ -50,17 +69,6 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   } | null>(null);
   const [checkingKyc, setCheckingKyc] = useState(false);
   
-  // Onboarding form state
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [documentNumber, setDocumentNumber] = useState('');
-  const [street, setStreet] = useState('');
-  const [city, setCity] = useState('');
-  const [state, setState] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [submittingOnboard, setSubmittingOnboard] = useState(false);
-
   // Card reveal states
   const [revealSensitive, setRevealSensitive] = useState(false);
   const [copiedText, setCopiedText] = useState<'NUMBER' | 'ADDRESS' | null>(null);
@@ -226,8 +234,8 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         logAction('success', `Cartão Visa Virtual Shift Carbon carregado com sucesso (Final: ${rawCard.last4 || 'N/A'}).`);
         fetchTransactions(rawCard.id);
       } else {
-        setCard(null);
-        logAction('info', 'Nenhum cartão emitido ainda para esta conta.');
+        logAction('info', 'Emissão automática de Cartão Visa Virtual iniciada...');
+        await emitCardForApprovedUser(realUserId);
       }
     } catch (err: any) {
       console.error(err);
@@ -281,7 +289,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           frequency: 'per30DayPeriod'
         },
         configuration: {
-          displayName: `${firstName || 'MEMBRO'} ${lastName || 'CORPORATIVO'} SHIFTPAY`.toUpperCase().slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
+          displayName: `${(userWallet.email || 'membro').split('@')[0].toUpperCase()} SHIFTPAY`.slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
         }
       };
 
@@ -339,70 +347,6 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
     } catch (e) {
       console.error('Error fetching card transactions:', e);
-    }
-  };
- 
-  const handleOnboardSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firstName || !lastName || !phone || !documentNumber || !street || !city || !state || !postalCode) {
-      alert('Por favor, preencha todos os campos cadastrais.');
-      return;
-    }
- 
-    setSubmittingOnboard(true);
-    setErrorMessage(null);
-    logAction('info', `Iniciando Onboarding de KYC para ${firstName} ${lastName}...`);
- 
-    try {
-      const userData = {
-        firstName,
-        lastName,
-        email: userWallet.email,
-        walletAddress: userWallet.baseAddress || '0x0000000000000000000000000000000000000000'
-      };
- 
-      // 1. Cadastra usuário na Rain via initiate endpoint
-      const userRes = await fetch('/api/rain-gateway', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'onboard-user', userData })
-      });
- 
-      const userResData = await userRes.json();
-      if (!userRes.ok) {
-        throw new Error(userResData.message || userResData.error || 'Erro no processamento do KYC.');
-      }
- 
-      logAction('success', `Registro de aplicação KYC inicializado na Visa! ID: ${userResData.id}.`);
- 
-      if (userResData.id) {
-        localStorage.setItem(`rain_user_id_${userWallet.email || 'user'}`, userResData.id);
-      }
- 
-      // Check status of returned application
-      if (userResData.applicationStatus && userResData.applicationStatus !== 'approved') {
-        const completionLinkObj = userResData.applicationCompletionLink || userResData.applicationExternalVerificationLink;
-        let completionUrl = '';
-        if (completionLinkObj) {
-          completionUrl = `${completionLinkObj.url}?userId=${completionLinkObj.params?.userId || userResData.id}&signature=${completionLinkObj.params?.signature || ''}`;
-        }
-        setPendingKyc({
-          userId: userResData.id,
-          verificationUrl: completionUrl,
-          status: userResData.applicationStatus
-        });
-        logAction('info', 'Verificação de KYC necessária. Redirecionando para portal da Rain.');
-        return;
-      }
-
-      // If already approved, proceed directly to card creation
-      await emitCardForApprovedUser(userResData.id);
-    } catch (err: any) {
-      console.error(err);
-      setErrorMessage(err.message || 'Falha técnica ao processar cartão.');
-      logAction('error', `Erro na emissão: ${err.message}`);
-    } finally {
-      setSubmittingOnboard(false);
     }
   };
  
@@ -708,140 +652,41 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     );
   }
 
-  // ONBOARDING KYC FORM (If card is null)
+  // ONBOARDING STATUS VIEW (If card is null)
   if (!card) {
     return (
-      <form onSubmit={handleOnboardSubmit} className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div style={{ textAlign: 'center', marginBottom: '8px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '16px', background: 'rgba(230, 255, 45, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px auto', color: 'var(--color-mint)' }}>
-            <CreditCard size={22} />
-          </div>
-          <h4 style={{ fontSize: '16px', fontWeight: 800, color: '#fff', margin: 0, fontFamily: 'var(--font-display)' }}>Solicitar Cartão Visa Virtual</h4>
-          <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginTop: '4px' }}>Preencha seus dados reais para aprovação imediata na Visa.</p>
+      <div className="fade-in" style={{ width: '100%', textAlign: 'center', padding: '32px 16px', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '20px' }}>
+        <div style={{ width: '56px', height: '56px', borderRadius: '18px', background: 'rgba(0, 229, 163, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: 'var(--color-mint)' }}>
+          <CreditCard size={28} />
         </div>
+        <h4 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', margin: '0 0 8px', fontFamily: 'var(--font-display)' }}>Cartão Visa Virtual Shift Carbon</h4>
+        <p style={{ fontSize: '13px', color: '#8c8e8d', margin: '0 0 24px', lineHeight: 1.5 }}>
+          Seu perfil de verificação KYC está aprovado. Estamos sincronizando com a processadora Visa para emitir seu cartão virtual de tesouraria.
+        </p>
 
         {errorMessage && (
-          <div style={{ background: 'rgba(255, 51, 68, 0.05)', border: '1px solid rgba(255, 51, 68, 0.15)', borderRadius: '12px', padding: '12px', color: 'var(--color-red)', fontSize: '12px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ background: 'rgba(255, 51, 68, 0.05)', border: '1px solid rgba(255, 51, 68, 0.15)', borderRadius: '12px', padding: '12px', color: 'var(--color-red)', fontSize: '12px', display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '20px', textAlign: 'left' }}>
             <AlertCircle size={14} style={{ flexShrink: 0 }} />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-          <div className="kast-form-group">
-            <label className="kast-label">Nome</label>
-            <input 
-              type="text" 
-              className="kast-input" 
-              placeholder="Ex: Lucas"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              disabled={submittingOnboard}
-            />
-          </div>
-          <div className="kast-form-group">
-            <label className="kast-label">Sobrenome</label>
-            <input 
-              type="text" 
-              className="kast-input" 
-              placeholder="Ex: Simoes"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              disabled={submittingOnboard}
-            />
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '12px' }}>
-          <div className="kast-form-group">
-            <label className="kast-label">Celular (com DDI)</label>
-            <input 
-              type="text" 
-              className="kast-input" 
-              placeholder="+5511999999999"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              disabled={submittingOnboard}
-            />
-          </div>
-          <div className="kast-form-group">
-            <label className="kast-label">CPF do Titular</label>
-            <input 
-              type="text" 
-              className="kast-input" 
-              placeholder="Apenas números"
-              value={documentNumber}
-              onChange={(e) => setDocumentNumber(e.target.value)}
-              disabled={submittingOnboard}
-            />
-          </div>
-        </div>
-
-        <div className="kast-form-group">
-          <label className="kast-label">Logradouro / Endereço</label>
-          <input 
-            type="text" 
-            className="kast-input" 
-            placeholder="Ex: Rua, Número, Bloco"
-            value={street}
-            onChange={(e) => setStreet(e.target.value)}
-            disabled={submittingOnboard}
-          />
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '12px' }}>
-          <div className="kast-form-group">
-            <label className="kast-label">Cidade</label>
-            <input 
-              type="text" 
-              className="kast-input" 
-              placeholder="Ex: São Paulo"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              disabled={submittingOnboard}
-            />
-          </div>
-          <div className="kast-form-group">
-            <label className="kast-label">UF</label>
-            <input 
-              type="text" 
-              className="kast-input" 
-              placeholder="Ex: SP"
-              value={state}
-              onChange={(e) => setState(e.target.value)}
-              disabled={submittingOnboard}
-            />
-          </div>
-        </div>
-
-        <div className="kast-form-group">
-          <label className="kast-label">CEP / Código Postal</label>
-          <input 
-            type="text" 
-            className="kast-input" 
-            placeholder="Ex: 01310-100"
-            value={postalCode}
-            onChange={(e) => setPostalCode(e.target.value)}
-            disabled={submittingOnboard}
-          />
-        </div>
-
         <button 
-          type="submit" 
+          onClick={() => fetchCardStatus()}
           className="btn btn-primary"
-          style={{ width: '100%', height: '52px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '8px' }}
-          disabled={submittingOnboard}
+          style={{ width: '100%', height: '52px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px' }}
+          disabled={loading}
         >
-          {submittingOnboard ? (
+          {loading ? (
             <>
               <RefreshCw size={16} className="spin-animation" />
-              Processando Onboarding Visa...
+              Sincronizando com a Visa...
             </>
           ) : (
-            'Emitir Meu Cartão Visa Virtual'
+            'Emitir / Sincronizar Cartão'
           )}
         </button>
-      </form>
+      </div>
     );
   }
 

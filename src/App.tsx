@@ -7,12 +7,9 @@ import { getStoredWallets, saveWallets } from './utils/tronSim';
 import type { LogEntry } from './components/LogsConsole';
 import { PrivyProviderWrapper } from './components/PrivyProviderWrapper';
 import { Dashboard } from './components/Dashboard';
-import { SendModal } from './components/SendModal';
-
 import { getSolanaKeypair, fetchSolanaBalances, executeSolanaTransfer, executeSolanaSwap } from './utils/solanaWeb3';
 import { fetchBaseBalances, executeBaseTransfer } from './utils/baseWeb3';
 import { executeSunswapSwap } from './utils/tronWeb3';
-import { ReceiveModal } from './components/ReceiveModal';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AdminDashboard } from './components/AdminDashboard';
 import { KYCScreen } from './components/KYCScreen';
@@ -352,8 +349,6 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
 
   const [transactions, setTransactions] = useState<MockTransaction[]>([]);
   const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [isSendOpen, setIsSendOpen] = useState(false);
-  const [isReceiveOpen, setIsReceiveOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'swap' | 'settings'>('overview');
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
@@ -400,67 +395,89 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
     }
   }, [realWallet?.address]);
 
-  // Sync session key derivation
+  // Sync session and mock wallet setup for Option A (Treasury Model)
   useEffect(() => {
-    if (!authenticated || wallets.length === 0) {
+    if (!authenticated || !ready || !user) {
       setRealWallet(null);
       setRealTronWeb(null);
+      setKycStatus(null);
       return;
     }
 
-    const cachedKey = sessionStorage.getItem(`veloce_derived_privkey_${user?.id}`);
-    if (cachedKey) {
-      addLog('info', 'Chave de sessão recuperada do cache local.');
-      setupRealWallet(cachedKey);
+    const email = user.email?.address || user.id || '';
+    // Use Privy EVM address or fallback
+    const walletAddr = user.wallet?.address || (wallets[0]?.address) || '0x0000000000000000000000000000000000000000';
+    
+    const mockUserWallet = {
+      address: walletAddr,
+      privateKey: 'treasury-mode',
+      trxBalance: 0,
+      usdtBalance: 0,
+      solAddress: 'treasury-mode',
+      solPrivateKey: 'treasury-mode',
+      solBalance: 0,
+      usdtSolBalance: 0,
+      baseAddress: walletAddr,
+      basePrivateKey: 'treasury-mode',
+      ethBalance: 0,
+      usdtBaseBalance: 0,
+      ethMainnetBalance: 0,
+      usdtEthBalance: 0,
+      email: email
+    };
+
+    setRealWallet(mockUserWallet as any);
+
+    // Instantiate a default TronWeb for administrative read actions if needed
+    try {
+      const tw = new TronWeb({ fullHost: rpcUrl });
+      setRealTronWeb(tw);
+    } catch (e) {
+      console.warn("Could not instantiate read-only TronWeb:", e);
     }
-  }, [authenticated, wallets, user]);
+
+    // Check KYC status and rainUserId
+    (async () => {
+      try {
+        const kycRes = await fetch('/api/sumsub-gateway', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'get-kyc-token', userId: user.id, email }),
+        });
+        const kycData = await kycRes.json();
+        const localSkip = localStorage.getItem(`veloce_kyc_skipped_${user.id}`);
+        if (localSkip === 'true') {
+          setKycStatus('SKIPPED');
+        } else {
+          setKycStatus(kycData.kycStatus || 'PENDING');
+        }
+        if (kycData.rainUserId) {
+          localStorage.setItem(`rain_user_id_${email}`, kycData.rainUserId);
+          addLog('info', `Usuário Rain sincronizado: ${kycData.rainUserId}`);
+        }
+        addLog('info', `Status KYC: ${kycData.kycStatus || 'PENDING'}`);
+      } catch (err: any) {
+        addLog('error', `Falha ao sincronizar perfil do usuário: ${err.message}`);
+        setKycStatus('PENDING');
+      }
+    })();
+  }, [authenticated, ready, user, wallets]);
 
   // Periodic background balance polling (every 30 seconds)
   useEffect(() => {
-    if (!realTronWeb || !realWallet) return;
+    if (!realWallet || realWallet.privateKey === 'treasury-mode') return;
     
     const interval = setInterval(() => {
-      fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, false);
+      if (realTronWeb) {
+        fetchRealBalances(realTronWeb, realWallet.address, realWallet.privateKey, false);
+      }
     }, 30000);
     
     return () => clearInterval(interval);
   }, [realTronWeb, realWallet?.address, usdtContract, solanaRpc, solanaUsdtMint, baseRpc, baseUsdtContract]);
 
-  const setupRealWallet = async (privateKeyHex: string) => {
-    try {
-      const tw = new TronWeb({
-        fullHost: rpcUrl,
-        privateKey: privateKeyHex,
-      });
-      setRealTronWeb(tw);
-      
-      const address = tw.defaultAddress.base58;
-      if (!address || typeof address !== 'string') {
-        throw new Error('Falha ao obter endereço base58.');
-      }
-      addLog('success', `TronWeb instanciado on-chain para: ${address}`);
-      fetchRealBalances(tw, address, privateKeyHex, true);
-      // ── Register user in Supabase + check KYC status ──────────────────
-      const email = user?.email?.address || user?.id || '';
-      const uid = user?.id || email;
-      if (uid) {
-        try {
-          const kycRes = await fetch('/api/sumsub-gateway', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'get-kyc-token', userId: uid, email }),
-          });
-          const kycData = await kycRes.json();
-          setKycStatus(kycData.kycStatus || 'PENDING');
-          addLog('info', `Status KYC: ${kycData.kycStatus || 'PENDING'}`);
-        } catch {
-          // If Sumsub is unreachable treat as PENDING (show KYC screen)
-          setKycStatus('PENDING');
-        }
-      }
-    } catch (err: any) {
-      addLog('error', `Falha ao iniciar TronWeb: ${err.message || err}`);
-    }
+  const setupRealWallet = async (_privateKeyHex: string) => {
+    // Deprecated in Option A, but keep placeholder to avoid compilation issues
   };
 
   const fetchRealBalances = async (tw: any, address: string, privateKey: string, force = false) => {
@@ -1160,18 +1177,23 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
 
 
   // --- KYC GATE — show Sumsub verification screen before dashboard ---
-  if (realWallet && kycStatus !== null && kycStatus !== 'APPROVED') {
+  if (realWallet && kycStatus !== null && kycStatus !== 'APPROVED' && kycStatus !== 'SKIPPED') {
     return (
       <KYCScreen
         userId={user?.id || user?.email?.address || ''}
         userEmail={user?.email?.address || user?.id || ''}
         onApproved={() => setKycStatus('APPROVED')}
         onLogout={handleLogoutAll}
+        onSkip={() => {
+          setKycStatus('SKIPPED');
+          localStorage.setItem(`veloce_kyc_skipped_${user?.id}`, 'true');
+        }}
       />
     );
   }
 
   // --- REGULAR CLIENT INTERFACE ---
+
   return (
     <>
       {realWallet ? (
@@ -1181,8 +1203,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             transactions={transactions}
             onLogout={handleLogoutAll}
 
-            onOpenSend={() => setIsSendOpen(true)}
-            onOpenReceive={() => setIsReceiveOpen(true)}
+
             logs={logs}
             onClearLogs={() => setLogs([])}
             rpcUrl={rpcUrl}
@@ -1214,21 +1235,7 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
             onSwap={handleSwap}
             logAction={addLog}
             onTransfer={handleTransfer}
-          />
-
-          <SendModal
-            isOpen={isSendOpen}
-            onClose={() => setIsSendOpen(false)}
-            userWallet={realWallet}
-            onTransfer={handleTransfer}
-            logAction={addLog}
-            isGaslessEnabled={isGaslessEnabled}
-          />
-
-          <ReceiveModal
-            isOpen={isReceiveOpen}
-            onClose={() => setIsReceiveOpen(false)}
-            userWallet={realWallet}
+            kycStatus={kycStatus || 'PENDING'}
           />
         </>
       ) : authenticated ? (

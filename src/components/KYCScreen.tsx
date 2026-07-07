@@ -15,11 +15,12 @@ interface Props {
   userEmail: string;
   onApproved: () => void;
   onLogout: () => void;
+  onSkip?: () => void;
 }
 
 const SDN_SDK_URL = 'https://static.sumsub.com/idensic/static/sns-websdk-builder.js';
 
-export const KYCScreen: React.FC<Props> = ({ userId, userEmail, onApproved, onLogout }) => {
+export const KYCScreen: React.FC<Props> = ({ userId, userEmail, onApproved, onLogout, onSkip }) => {
   const [status, setStatus] = useState<KycStatus>('LOADING');
   const [errorMsg, setErrorMsg] = useState('');
   const sdkRef = useRef<HTMLDivElement>(null);
@@ -206,10 +207,21 @@ export const KYCScreen: React.FC<Props> = ({ userId, userEmail, onApproved, onLo
         </div>
       )}
 
+      {onSkip && (
+        <button
+          onClick={onSkip}
+          style={{ marginTop: '32px', background: 'rgba(255,255,255,0.02)', border: '1px dashed rgba(250,204,21,0.3)', borderRadius: '10px', padding: '10px 20px', color: '#facc15', fontSize: '11px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s' }}
+          onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#facc15'; e.currentTarget.style.background = 'rgba(250,204,21,0.05)'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'rgba(250,204,21,0.3)'; e.currentTarget.style.background = 'rgba(255,255,255,0.02)'; }}
+        >
+          🧪 Pular KYC (Bypass de Teste)
+        </button>
+      )}
+
       {/* Logout link */}
       <button
         onClick={onLogout}
-        style={{ marginTop: '40px', background: 'transparent', border: 'none', color: '#555', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
+        style={{ marginTop: '24px', background: 'transparent', border: 'none', color: '#555', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
       >
         Sair ({userEmail})
       </button>

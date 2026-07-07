@@ -23,18 +23,15 @@ import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
 import type { LogEntry } from './LogsConsole';
 // SettingsPanel is now rendered in a dedicated /admin view
-import { SendModal } from './SendModal';
-import { ReceiveModal } from './ReceiveModal';
-import { BridgePanel } from './BridgePanel';
+import { DepositPanel } from './DepositPanel';
+import { WithdrawPanel } from './WithdrawPanel';
 import { RainCardPanel } from './RainCardPanel';
-import { TronIcon, SolanaIcon, BaseIcon, EthereumIcon, UsdtIcon } from './NetworkIcons';
+import { TronIcon, SolanaIcon, BaseIcon } from './NetworkIcons';
 
 interface DashboardProps {
   userWallet: MockWallet;
   transactions: MockTransaction[];
   onLogout: () => void;
-  onOpenSend: () => void;
-  onOpenReceive: () => void;
   logs: LogEntry[];
   onClearLogs: () => void;
   rpcUrl: string;
@@ -73,6 +70,7 @@ interface DashboardProps {
   ) => Promise<{ success: boolean; error?: string; txHash?: string }>;
   logAction: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
   onTransfer?: (recipient: string, amount: number, token: 'USDT' | 'TRX' | 'SOL' | 'ETH', chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM') => Promise<{ success: boolean; error?: string; txHash?: string }>;
+  kycStatus: string;
 }
 
 type TabType = 'home' | 'card' | 'swap' | 'activity' | 'profile';
@@ -154,39 +152,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onLogout,
   logs,
   onClearLogs,
-  rpcUrl,
-  setRpcUrl,
-  privyAppId,
-  setPrivyAppId,
   balanceLoading,
   handleManualRefresh,
-  usdtContract,
-  setUsdtContract,
-  solanaRpc,
-  setSolanaRpc,
-  solanaUsdtMint,
-  setSolanaUsdtMint,
-  baseRpc,
-  setBaseRpc,
-  baseUsdtContract,
-  setBaseUsdtContract,
-  ethereumRpc,
-  setEthereumRpc,
-  ethereumUsdtContract,
-  setEthereumUsdtContract,
-  isGaslessEnabled,
-  setIsGaslessEnabled,
-  solanaFeePayerPrivateKey,
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  onSwap: _onSwap,
   logAction,
-  onTransfer,
+  kycStatus,
 }) => {
-  // Dummy reference to satisfy TS unused variables check
-  if (false) {
-    console.log(setRpcUrl, privyAppId, setPrivyAppId, setUsdtContract, setSolanaRpc, setSolanaUsdtMint, setBaseRpc, setBaseUsdtContract, setEthereumRpc, setEthereumUsdtContract, setIsGaslessEnabled);
-  }
   const [currentTab, setCurrentTab] = useState<TabType>('home');
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [showLogsDrawer, setShowLogsDrawer] = useState(false);
@@ -196,9 +166,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [revealedPrivateKeyChain, setRevealedPrivateKeyChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | null>(null);
   const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
   const [showRainCardDrawer, setShowRainCardDrawer] = useState(false);
-  // Lifted Pay tab state so the selected chain/token persists across tab switches
-  const [payChain, setPayChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | undefined>(undefined);
-  const [payToken, setPayToken] = useState<'USDT' | 'TRX' | 'SOL' | 'ETH' | undefined>(undefined);
 
   // Ledger off-chain states
   const [ledgerBalance, setLedgerBalance] = useState<{
@@ -250,25 +217,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const onRefreshAll = () => {
     handleManualRefresh();
     fetchLedger();
-  };
-
-  const handleInterceptTransfer = async (
-    recipient: string,
-    amount: number,
-    token: 'USDT' | 'TRX' | 'SOL' | 'ETH',
-    chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM'
-  ) => {
-    if (realUserId && ledgerBalance.available < 0) {
-      wrappedLogAction('error', 'Saque bloqueado: Seu saldo do Ledger está negativo.');
-      return {
-        success: false,
-        error: 'Saque bloqueado. Seu saldo da Conta ShiftPay (Ledger) está negativo. Deposite USDT para regularizar.'
-      };
-    }
-    if (onTransfer) {
-      return onTransfer(recipient, amount, token, chain);
-    }
-    return { success: false, error: 'Função de transferência não configurada.' };
   };
 
   // Toast UI notifications state
@@ -565,146 +513,23 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
                 {/* Assets List Section */}
                 <div className="ativos-section-header">
-                  <span className="ativos-title">ATIVOS</span>
-                  <span className="ativos-view-all" onClick={() => setCurrentTab('activity')}>Ver todos</span>
+                  <span className="ativos-title">SALDO CONTÁBIL</span>
                 </div>
 
                 <div className="ativos-list">
-                  {/* ShiftPay Ledger Wallet (Off-chain bank balance) */}
-                  {realUserId && (
-                    <div className="ativo-card" style={{ cursor: 'default', background: 'rgba(0, 229, 163, 0.02)', border: '1px solid rgba(0, 229, 163, 0.08)' }}>
-                      <div className="ativo-left">
-                        <div className="ativo-logo-circle" style={{ background: 'rgba(0, 229, 163, 0.08)', border: '1px solid rgba(0, 229, 163, 0.15)', color: 'var(--color-mint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <Shield size={16} />
-                        </div>
-                        <div>
-                          <span className="ativo-name" style={{ color: '#fff', fontWeight: 'bold' }}>Conta ShiftPay (Ledger)</span>
-                          <span className="ativo-symbol">{ledgerBalance.available.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USD</span>
-                        </div>
-                      </div>
-                      <div className="ativo-right">
-                        <span className="ativo-price" style={{ color: 'var(--color-mint)', fontWeight: 'bold' }}>$ {ledgerBalance.available.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                        <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>OFF-CHAIN</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* TRON USDT Card */}
-                  <div className="ativo-card" style={{ cursor: 'default' }}>
+                  <div className="ativo-card" style={{ cursor: 'default', background: 'rgba(0, 229, 163, 0.02)', border: '1px solid rgba(0, 229, 163, 0.08)' }}>
                     <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <UsdtIcon size={16} />
+                      <div className="ativo-logo-circle" style={{ background: 'rgba(0, 229, 163, 0.08)', border: '1px solid rgba(0, 229, 163, 0.15)', color: 'var(--color-mint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <Shield size={16} />
                       </div>
                       <div>
-                        <span className="ativo-name">USDT (TRON)</span>
-                        <span className="ativo-symbol">{(userWallet.usdtBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
+                        <span className="ativo-name" style={{ color: '#fff', fontWeight: 'bold' }}>Saldo ShiftPay (USDT)</span>
+                        <span className="ativo-symbol">Fundo Garantido de Tesouraria</span>
                       </div>
                     </div>
                     <div className="ativo-right">
-                      <span className="ativo-price">$ {(userWallet.usdtBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>TRC-20</span>
-                    </div>
-                  </div>
-
-                  {/* Solana USDT Card */}
-                  <div className="ativo-card" style={{ cursor: 'default' }}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <UsdtIcon size={16} />
-                      </div>
-                      <div>
-                        <span className="ativo-name">USDT (Solana)</span>
-                        <span className="ativo-symbol">{(userWallet.usdtSolBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ {(userWallet.usdtSolBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>SPL</span>
-                    </div>
-                  </div>
-
-                  {/* Base USDT Card */}
-                  <div className="ativo-card" style={{ cursor: 'default' }}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <UsdtIcon size={16} />
-                      </div>
-                      <div>
-                        <span className="ativo-name">USDT (Base)</span>
-                        <span className="ativo-symbol">{(userWallet.usdtBaseBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ {(userWallet.usdtBaseBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>ERC-20 L2</span>
-                    </div>
-                  </div>
-
-                  {/* Ethereum USDT Card */}
-                  <div className="ativo-card" style={{ cursor: 'default' }}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(38, 161, 123, 0.08)', border: '1px solid rgba(38, 161, 123, 0.15)', color: '#26a17b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <UsdtIcon size={16} />
-                      </div>
-                      <div>
-                        <span className="ativo-name">USDT (Ethereum)</span>
-                        <span className="ativo-symbol">{(userWallet.usdtEthBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USDT</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ {(userWallet.usdtEthBalance || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>ERC-20 L1</span>
-                    </div>
-                  </div>
-
-                  {/* Native TRX Card */}
-                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.trxBalance || 0).toFixed(2)} TRX para taxas de rede na TRON.`)}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(235, 0, 40, 0.08)', border: '1px solid rgba(235, 0, 40, 0.15)', color: '#eb0028', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <TronIcon size={16} />
-                      </div>
-                      <div>
-                        <span className="ativo-name">TRON (TRX)</span>
-                        <span className="ativo-symbol">{(userWallet.trxBalance || 0).toFixed(2)} TRX</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ {((userWallet.trxBalance || 0) * 0.12).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: '#eb0028', fontSize: '10px' }}>Taxas TRON</span>
-                    </div>
-                  </div>
-
-                  {/* Native SOL Card */}
-                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.solBalance || 0).toFixed(4)} SOL para taxas de rede na Solana.`)}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(20, 241, 149, 0.08)', border: '1px solid rgba(20, 241, 149, 0.15)', color: '#14f195', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <SolanaIcon size={16} />
-                      </div>
-                      <div>
-                        <span className="ativo-name">Solana (SOL)</span>
-                        <span className="ativo-symbol">{(userWallet.solBalance || 0).toFixed(4)} SOL</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ {((userWallet.solBalance || 0) * 150).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: '#14f195', fontSize: '10px' }}>Taxas SOL</span>
-                    </div>
-                  </div>
-
-                  {/* Native ETH Card */}
-                  <div className="ativo-card" onClick={() => alert(`Você tem ${(userWallet.ethBalance || 0).toFixed(4)} ETH na Base e ${(userWallet.ethMainnetBalance || 0).toFixed(4)} ETH no Ethereum.`)}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(98, 126, 234, 0.08)', border: '1px solid rgba(98, 126, 234, 0.15)', color: '#627eea', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <EthereumIcon size={16} />
-                      </div>
-                      <div>
-                        <span className="ativo-name">Ethereum (ETH)</span>
-                        <span className="ativo-symbol">{((userWallet.ethBalance || 0) + (userWallet.ethMainnetBalance || 0)).toFixed(4)} ETH</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price">$ {(((userWallet.ethBalance || 0) + (userWallet.ethMainnetBalance || 0)) * 3400).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: '#627eea', fontSize: '10px' }}>Taxas L1/L2</span>
+                      <span className="ativo-price" style={{ color: 'var(--color-mint)', fontWeight: 'bold' }}>$ {ledgerBalance.available.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>DISPONÍVEL</span>
                     </div>
                   </div>
                 </div>
@@ -729,29 +554,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <RainCardPanel 
                 userWallet={userWallet}
                 logAction={wrappedLogAction}
-              />
-            </div>
-          )}
-
-          {/* TAB 3: SWAP/BRIDGE (UNIFIED SYSTEM) */}
-          {currentTab === 'swap' && (
-            <div className="tab-slide-fade">
-              <BridgePanel 
-                isOpen={true}
-                onClose={() => setCurrentTab('home')}
-                userWallet={userWallet}
-                logAction={wrappedLogAction}
-                inline={true}
-                baseRpc={baseRpc}
-                baseUsdtContract={baseUsdtContract}
-                ethereumRpc={ethereumRpc}
-                ethereumUsdtContract={ethereumUsdtContract}
-                rpcUrl={rpcUrl}
-                usdtContract={usdtContract}
-                solanaRpc={solanaRpc}
-                solanaUsdtMint={solanaUsdtMint}
-                solanaFeePayerPrivateKey={solanaFeePayerPrivateKey}
-                isGaslessEnabled={isGaslessEnabled}
+                kycStatus={kycStatus}
               />
             </div>
           )}
@@ -1006,20 +809,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
         {/* DRAWER 1: DEPOSIT / RECEIVE DRAWER */}
         {showReceiveDrawer && (
           <div className="kast-drawer-overlay" onClick={() => setShowReceiveDrawer(false)}>
-            <div className="kast-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)' }}>
               <div className="kast-drawer-handle" />
               <div className="kast-drawer-header">
-                <h3 className="kast-drawer-title">Seu Endereço</h3>
+                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <ArrowDownLeft size={18} style={{ color: 'var(--color-mint)' }} />
+                  <span>Depositar USDT</span>
+                </h3>
                 <button className="kast-drawer-close" onClick={() => setShowReceiveDrawer(false)}>
                   <X size={16} />
                 </button>
               </div>
-              <ReceiveModal 
-                isOpen={true}
-                onClose={() => setShowReceiveDrawer(false)}
-                userWallet={userWallet}
-                inline={true}
-              />
+              <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
+                <DepositPanel 
+                  userId={userWallet.email || ''}
+                  userWallet={userWallet}
+                  onDepositSuccess={onRefreshAll}
+                  logAction={wrappedLogAction}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -1262,6 +1070,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <RainCardPanel 
                   userWallet={userWallet}
                   logAction={wrappedLogAction}
+                  kycStatus={kycStatus}
                 />
               </div>
             </div>
@@ -1276,30 +1085,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div className="kast-drawer-header">
                 <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <ArrowUpRight size={18} style={{ color: 'var(--color-mint)' }} />
-                  <span>Enviar Cripto</span>
+                  <span>Sacar USDT</span>
                 </h3>
                 <button className="kast-drawer-close" onClick={() => setShowSendDrawer(false)}>
                   <X size={16} />
                 </button>
               </div>
               <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
-                <SendModal 
-                  isOpen={true}
-                  onClose={() => setShowSendDrawer(false)}
-                  userWallet={userWallet}
-                  onTransfer={handleInterceptTransfer}
+                <WithdrawPanel 
+                  userId={userWallet.email || ''}
+                  availableBalance={ledgerBalance.available}
+                  onWithdrawSuccess={onRefreshAll}
                   logAction={wrappedLogAction}
-                  inline={true}
-                  rpcUrl={rpcUrl}
-                  usdtContract={usdtContract}
-                  solanaRpc={solanaRpc}
-                  solanaUsdtMint={solanaUsdtMint}
-                  baseRpc={baseRpc}
-                  baseUsdtContract={baseUsdtContract}
-                  isGaslessEnabled={isGaslessEnabled}
-                  initialChain={payChain}
-                  initialToken={payToken}
-                  onChainChange={(c, t) => { setPayChain(c); setPayToken(t); }}
                 />
               </div>
             </div>
