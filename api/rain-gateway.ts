@@ -186,14 +186,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           abi: erc20Abi,
           functionName: 'balanceOf',
           args: [userAddress as `0x${string}`]
-        });
+        } as any);
 
         const decimals = await client.readContract({
           address: baseUsdtContract as `0x${string}`,
           abi: erc20Abi,
           functionName: 'decimals',
-          inputs: []
-        });
+        } as any);
 
         amountReceived = Number(balanceBig) / Math.pow(10, Number(decimals));
 
