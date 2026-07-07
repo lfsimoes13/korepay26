@@ -8,8 +8,12 @@ const SUMSUB_APP_TOKEN =
   'sbx:8mhJRRdHM1Z2XgIWhQ3ynv0Y.ln2qTSfBl07r9xk62U0U7HfGLlEmZbH6';
 const SUMSUB_SECRET_KEY =
   process.env.SUMSUB_SECRET_KEY || 'oceo5A5FVBPFEe0PgrG6wF9WJhdhHSUr';
+// Webhook signing secret (diferente da API Secret — gerado no painel Sumsub → Webhooks)
+const SUMSUB_WEBHOOK_SECRET =
+  process.env.SUMSUB_WEBHOOK_SECRET || 'H3VJBgGnkU_wUTcMKD0IIAjaZOn';
 const SUMSUB_BASE_URL = 'https://api.sumsub.com';
 const SUMSUB_LEVEL_NAME = process.env.SUMSUB_LEVEL_NAME || 'basic-kyc-level';
+
 
 // ─── Assinatura HMAC-SHA256 para autenticação na API Sumsub ─────────────────
 function buildSumsubHeaders(method: string, path: string, bodyStr: string) {
@@ -51,7 +55,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const payloadSig = req.headers['x-payload-digest'] as string;
     const rawBody = JSON.stringify(req.body);
     const expected = crypto
-      .createHmac('sha256', SUMSUB_SECRET_KEY)
+      .createHmac('sha256', SUMSUB_WEBHOOK_SECRET)
       .update(rawBody)
       .digest('hex');
 
