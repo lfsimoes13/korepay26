@@ -4,7 +4,7 @@ import { CheckCircle, Clock, Loader2, Shield, XCircle, RefreshCw } from 'lucide-
 declare global {
   interface Window {
     // Sumsub Web SDK builder injected via CDN script
-    SNSWebSDK: any;
+    snsWebSdk: any;
   }
 }
 
@@ -78,9 +78,9 @@ export const KYCScreen: React.FC<Props> = ({ userId, userEmail, onApproved, onLo
 
   // ── Init Sumsub Web SDK once token is available ───────────────────────────
   const initSDK = useCallback((token: string) => {
-    if (!sdkRef.current || !window.SNSWebSDK) return;
+    if (!sdkRef.current || !window.snsWebSdk) return;
 
-    sdkInstanceRef.current = window.SNSWebSDK
+    sdkInstanceRef.current = window.snsWebSdk
       .init(
         token,
         // Token expired callback — refresh transparently
@@ -118,7 +118,7 @@ export const KYCScreen: React.FC<Props> = ({ userId, userEmail, onApproved, onLo
       const token = await fetchKycToken();
       if (!token || cancelled) return;
 
-      if (window.SNSWebSDK) {
+      if (window.snsWebSdk) {
         initSDK(token);
         return;
       }
