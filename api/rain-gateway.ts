@@ -6,7 +6,8 @@ import {
   getLedgerAudit,
   mapCardToUser,
   depositCollateral,
-  withdrawCollateral
+  withdrawCollateral,
+  getAllUsers
 } from './ledger-service.js';
 
 const RAIN_API_URL = process.env.RAIN_API_URL || 'https://api-dev.raincards.xyz/v1';
@@ -122,6 +123,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json({ success: true, balance, journalEntry: je });
     } catch (err: any) {
       return res.status(500).json({ error: 'Falha ao registrar tarifa no ledger.', message: err.message });
+    }
+  }
+
+  if (action === 'get-users') {
+    try {
+      const users = await getAllUsers();
+      return res.status(200).json({ users });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Falha ao buscar usuários do sistema.', message: err.message });
     }
   }
 

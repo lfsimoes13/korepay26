@@ -523,3 +523,58 @@ export async function withdrawCollateral(amount: number): Promise<JournalEntry> 
     { accountId: 'treasury', book: 'treasury_cash', amount: amount }
   ]);
 }
+
+/**
+ * Retorna todos os usuários cadastrados e seus saldos calculados
+ */
+export async function getAllUsers(): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/users?select=*`, {
+        headers: getSupabaseHeaders()
+      });
+      if (res.ok) {
+        const users = await res.json();
+        const usersWithBalances = [];
+        for (const u of users) {
+          const bal = await getUserBalance(u.email);
+          usersWithBalances.push({
+            id: u.id,
+            email: u.email,
+            kyc_status: u.kyc_status,
+            rain_user_id: u.rain_user_id || '',
+            created_at: u.created_at,
+            balance: bal
+          });
+        }
+        return usersWithBalances;
+      }
+    } catch (err) {
+      console.error('[Supabase Ledger] Falha ao obter usuários:', err);
+    }
+  }
+
+  // Fallback Local
+  const db = readLedgerDB();
+  const uniqueUserIds = new Set<string>();
+  for (const je of db.journalEntries) {
+    for (const leg of je.entries) {
+      if (leg.accountId.startsWith('user_')) {
+        uniqueUserIds.add(leg.accountId.substring(5));
+      }
+    }
+  }
+
+  const localUsers = [];
+  for (const uid of uniqueUserIds) {
+    const bal = await getUserBalance(uid);
+    localUsers.push({
+      id: uid,
+      email: uid,
+      kyc_status: 'APPROVED',
+      rain_user_id: db.cardToUser ? (Object.keys(db.cardToUser).find(k => db.cardToUser[k] === uid) || '') : '',
+      balance: bal
+    });
+  }
+  return localUsers;
+}
