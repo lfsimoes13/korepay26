@@ -188,6 +188,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let targetPath = '';
     let method = 'POST';
     let payload: any = null;
+    let cardUserId = '';
 
     if (action === 'onboard-user') {
       targetPath = '/issuing/applications/user/initiate';
@@ -205,6 +206,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       method = 'GET';
     } else if (action === 'create-card') {
       const userId = req.body?.userId;
+      cardUserId = userId;
       if (!userId) return res.status(400).json({ error: 'userId é obrigatório para criar cartão.' });
       targetPath = `/issuing/users/${userId}/cards`;
       method = 'POST';
@@ -284,8 +286,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     // Se a ação for criar cartão com sucesso, mapeamos o cardId para o userId localmente no ledger
-    if (action === 'create-card' && responseData.id && userId) {
-      await mapCardToUser(responseData.id, userId);
+    if (action === 'create-card' && responseData.id && cardUserId) {
+      await mapCardToUser(responseData.id, cardUserId);
     }
 
     return res.status(response.status).json(responseData);
