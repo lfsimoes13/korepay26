@@ -14,6 +14,7 @@ import { fetchBaseBalances, executeBaseTransfer } from './utils/baseWeb3';
 import { executeSunswapSwap } from './utils/tronWeb3';
 import { ReceiveModal } from './components/ReceiveModal';
 import { SettingsPanel } from './components/SettingsPanel';
+import { AdminDashboard } from './components/AdminDashboard';
 
 const INITIAL_USDT_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'; // Official TRON Mainnet USDT contract
 const INITIAL_RPC_URL = 'https://api.trongrid.io';
@@ -351,6 +352,15 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   const [isReceiveOpen, setIsReceiveOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'swap' | 'settings'>('overview');
+  const [currentPath, setCurrentPath] = useState(window.location.pathname);
+
+  useEffect(() => {
+    const handleLocationChange = () => {
+      setCurrentPath(window.location.pathname);
+    };
+    window.addEventListener('popstate', handleLocationChange);
+    return () => window.removeEventListener('popstate', handleLocationChange);
+  }, []);
 
   const addLog = (type: 'info' | 'success' | 'error' | 'web3', message: string) => {
     setLogs((prev) => [...prev, { timestamp: new Date(), type, message }]);
@@ -1006,6 +1016,124 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
     );
   }
 
+  // --- DEDICATED ADMIN BACKOFFICE ROUTE ---
+  if (currentPath === '/admin') {
+    if (!authenticated) {
+      return (
+        <div className="kast-backdrop" style={{ background: '#040404' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: '24px' }}>
+            <div style={{ width: '400px', padding: '40px', background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <div style={{ width: '64px', height: '64px', borderRadius: '18px', background: 'rgba(0,229,163,0.08)', border: '1px solid rgba(0,229,163,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary)', marginBottom: '24px' }}>
+                <KeyRound size={32} />
+              </div>
+              <h1 style={{ fontSize: '22px', fontWeight: 900, color: '#fff', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>ShiftPay Backoffice</h1>
+              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: '32px', lineHeight: '1.5' }}>Área administrativa de tesouraria, conformidade e liquidação. Autentique-se para continuar.</p>
+              <button 
+                onClick={login}
+                className="kast-action-btn"
+                style={{ width: '100%', height: '52px', background: 'var(--color-primary)', color: '#000', borderRadius: '14px', fontWeight: 700, fontSize: '15px', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              >
+                <span>Entrar como Administrador</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (user?.email?.address !== 'lucas@simoes.tec.br') {
+      return (
+        <div className="kast-backdrop" style={{ background: '#040404' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: '24px' }}>
+            <div style={{ width: '400px', padding: '40px', background: 'rgba(255, 51, 68, 0.03)', border: '1px solid rgba(255, 51, 68, 0.15)', borderRadius: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <div style={{ width: '64px', height: '64px', borderRadius: '18px', background: 'rgba(255, 51, 68, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ff3344', marginBottom: '24px' }}>
+                <AlertTriangle size={32} />
+              </div>
+              <h1 style={{ fontSize: '20px', fontWeight: 900, color: '#fff', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Acesso Negado (403)</h1>
+              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', marginBottom: '32px', lineHeight: '1.5' }}>Seu e-mail <strong>{user?.email?.address || 'não identificado'}</strong> não possui privilégios de administrador.</p>
+              
+              <div style={{ width: '100%', display: 'flex', gap: '12px' }}>
+                <a 
+                  href="/"
+                  style={{ textDecoration: 'none', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', padding: '12px', borderRadius: '12px', color: '#fff', fontSize: '13px', fontWeight: 600, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.history.pushState({}, '', '/');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }}
+                >
+                  Voltar ao App
+                </a>
+                <button 
+                  onClick={handleLogoutAll}
+                  style={{ background: 'rgba(255, 51, 68, 0.08)', border: '1px solid rgba(255, 51, 68, 0.15)', padding: '12px', borderRadius: '12px', color: '#ff3344', fontSize: '13px', fontWeight: 600, flex: 1, cursor: 'pointer' }}
+                >
+                  Desconectar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (!realWallet) {
+      return (
+        <div className="kast-backdrop" style={{ background: '#040404' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', padding: '24px' }}>
+            <div style={{ width: '400px', padding: '40px', background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: 'linear-gradient(135deg, var(--color-primary), var(--color-primary-hover))', color: '#000', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '24px', boxShadow: '0 0 20px rgba(0, 229, 163, 0.2)' }}>
+                <KeyRound size={28} />
+              </div>
+              <h1 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '12px', color: '#fff' }}>Desbloquear Backoffice</h1>
+              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: '1.5', marginBottom: '32px' }}>
+                Para assinar transações administrativas on-chain, derive sua chave de tesouraria assinando a mensagem.
+              </p>
+              <button 
+                onClick={handleDeriveRealWallet}
+                disabled={isDeriving}
+                className="kast-action-btn"
+                style={{ width: '100%', height: '52px', background: 'var(--color-primary)', color: '#000', borderRadius: '14px', fontWeight: 700, fontSize: '15px', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              >
+                {isDeriving ? <Loader2 className="spin-animation" size={18} /> : <span>Derivar Chaves do Cofre</span>}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <AdminDashboard 
+        userWallet={realWallet}
+        onLogout={handleLogoutAll}
+        rpcUrl={rpcUrl}
+        setRpcUrl={setRpcUrl}
+        privyAppId={privyAppId}
+        setPrivyAppId={setPrivyAppId}
+        usdtContract={usdtContract}
+        setUsdtContract={setUsdtContract}
+        solanaRpc={solanaRpc}
+        setSolanaRpc={setSolanaRpc}
+        solanaUsdtMint={solanaUsdtMint}
+        setSolanaUsdtMint={setSolanaUsdtMint}
+        baseRpc={baseRpc}
+        setBaseRpc={setBaseRpc}
+        baseUsdtContract={baseUsdtContract}
+        setBaseUsdtContract={setBaseUsdtContract}
+        ethereumRpc={ethereumRpc}
+        setEthereumRpc={setEthereumRpc}
+        ethereumUsdtContract={ethereumUsdtContract}
+        setEthereumUsdtContract={setEthereumUsdtContract}
+        isGaslessEnabled={isGaslessEnabled}
+        setIsGaslessEnabled={setIsGaslessEnabled}
+        logAction={addLog}
+        onTransfer={handleTransfer}
+      />
+    );
+  }
+
+  // --- REGULAR CLIENT INTERFACE ---
   return (
     <>
       {realWallet ? (

@@ -7,7 +7,7 @@ import {
   mapCardToUser,
   depositCollateral,
   withdrawCollateral
-} from './ledger-service';
+} from './ledger-service.js';
 
 const RAIN_API_URL = process.env.RAIN_API_URL || 'https://api-dev.raincards.xyz/v1';
 

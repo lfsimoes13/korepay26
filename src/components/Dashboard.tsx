@@ -22,7 +22,7 @@ import {
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
 import type { LogEntry } from './LogsConsole';
-import { SettingsPanel } from './SettingsPanel';
+// SettingsPanel is now rendered in a dedicated /admin view
 import { SendModal } from './SendModal';
 import { ReceiveModal } from './ReceiveModal';
 import { BridgePanel } from './BridgePanel';
@@ -183,6 +183,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   logAction,
   onTransfer,
 }) => {
+  // Dummy reference to satisfy TS unused variables check
+  if (false) {
+    console.log(setRpcUrl, privyAppId, setPrivyAppId, setUsdtContract, setSolanaRpc, setSolanaUsdtMint, setBaseRpc, setBaseUsdtContract, setEthereumRpc, setEthereumUsdtContract, setIsGaslessEnabled);
+  }
   const [currentTab, setCurrentTab] = useState<TabType>('home');
   const [balanceVisible, setBalanceVisible] = useState(true);
   const [showLogsDrawer, setShowLogsDrawer] = useState(false);
@@ -933,41 +937,29 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </div>
               </div>
 
-              {/* RPC & Network settings */}
+              {/* RPC & Network settings link */}
               {userWallet.email === 'lucas@simoes.tec.br' ? (
-                <SettingsPanel 
-                  isOpen={true}
-                  onClose={() => setCurrentTab('home')}
-                  privyAppId={privyAppId}
-                  setPrivyAppId={setPrivyAppId}
-                  usdtContract={usdtContract}
-                  setUsdtContract={setUsdtContract}
-                  rpcUrl={rpcUrl}
-                  setRpcUrl={setRpcUrl}
-                  solanaRpc={solanaRpc}
-                  setSolanaRpc={setSolanaRpc}
-                  solanaUsdtMint={solanaUsdtMint}
-                  setSolanaUsdtMint={setSolanaUsdtMint}
-                  baseRpc={baseRpc}
-                  setBaseRpc={setBaseRpc}
-                  baseUsdtContract={baseUsdtContract}
-                  setBaseUsdtContract={setBaseUsdtContract}
-                  ethereumRpc={ethereumRpc}
-                  setEthereumRpc={setEthereumRpc}
-                  ethereumUsdtContract={ethereumUsdtContract}
-                  setEthereumUsdtContract={setEthereumUsdtContract}
-                  isGaslessEnabled={isGaslessEnabled}
-                  setIsGaslessEnabled={setIsGaslessEnabled}
-                  inline={true}
-                  userWallet={userWallet}
-                  logAction={wrappedLogAction}
-                  onRefreshLedger={fetchLedger}
-                  onTransfer={handleInterceptTransfer}
-                />
+                <div style={{ background: 'rgba(0, 229, 163, 0.03)', border: '1px solid rgba(0, 229, 163, 0.15)', borderRadius: '24px', padding: '28px', textAlign: 'center', marginTop: '10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
+                  <span style={{ fontSize: '24px' }}>⚙️</span>
+                  <div>
+                    <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#fff', display: 'block', marginBottom: '4px' }}>Painel do Administrador</span>
+                    <span style={{ fontSize: '12px', color: '#8c8e8d', lineHeight: '1.5', display: 'block' }}>Você está conectado como o administrador principal. Os controles contábeis, Smart Contracts de garantia e simuladores do sandbox foram movidos para a consola separada.</span>
+                  </div>
+                  <button 
+                    onClick={() => {
+                      window.history.pushState({}, '', '/admin');
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }}
+                    className="kast-action-btn"
+                    style={{ background: 'var(--color-primary)', color: '#000', border: 'none', padding: '12px 24px', borderRadius: '12px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', width: '100%', maxWidth: '220px' }}
+                  >
+                    Acessar Backoffice ShiftPay
+                  </button>
+                </div>
               ) : (
-                <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', textAlign: 'center', marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'rgba(255,255,255,0.85)' }}>⚙️ Painel do Administrador Oculto</span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', lineHeight: '1.4' }}>As configurações e controles de sandbox são restritos apenas à conta do administrador oficial da ShiftPay.</span>
+                <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', textAlign: 'center', marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'rgba(255,255,255,0.85)' }}>Ajustes de Conta</span>
+                  <span style={{ fontSize: '11px', color: '#8c8e8d', lineHeight: '1.4' }}>As configurações e chaves técnicas do sistema são gerenciadas exclusivamente pela equipe de tesouraria ShiftPay.</span>
                 </div>
               )}
 

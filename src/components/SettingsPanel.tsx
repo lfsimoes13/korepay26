@@ -332,6 +332,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       logAction('error', 'Função de transferência Web3 não disponível.');
       return;
     }
+    if (!EVM_TREASURY_ADDRESS || !EVM_TREASURY_ADDRESS.startsWith('0x')) {
+      logAction('error', `Erro de Configuração: O endereço de tesouraria EVM configurado (${EVM_TREASURY_ADDRESS}) é inválido. Deve ser um endereço EVM válido (iniciando com 0x). Corrija suas variáveis de ambiente na Vercel.`);
+      return;
+    }
 
     setLoadingAction('real-sweep');
     logAction('info', `Iniciando Varredura Real: Transferindo ${amountVal} USDT (Base Sepolia) da sua carteira para a Tesouraria...`);

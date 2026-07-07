@@ -8,7 +8,7 @@ import {
   getUserIdByCard,
   mapCardToUser,
   hasTransactionProcessed
-} from './ledger-service';
+} from './ledger-service.js';
 
 /**
  * Rain API Real-Time Transaction Authorization Webhook Handler
