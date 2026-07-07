@@ -15,6 +15,7 @@ import { executeSunswapSwap } from './utils/tronWeb3';
 import { ReceiveModal } from './components/ReceiveModal';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AdminDashboard } from './components/AdminDashboard';
+import { KYCScreen } from './components/KYCScreen';
 
 const INITIAL_USDT_CONTRACT = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'; // Official TRON Mainnet USDT contract
 const INITIAL_RPC_URL = 'https://api.trongrid.io';
@@ -339,6 +340,9 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
   const [realTronWeb, setRealTronWeb] = useState<any>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
 
+  // KYC gate — only 'APPROVED' users see the dashboard
+  const [kycStatus, setKycStatus] = useState<string | null>(null); // null = not checked yet
+
   const hasCachedKey = user?.id ? !!sessionStorage.getItem(`veloce_derived_privkey_${user.id}`) : false;
   const isAutoRecovering = authenticated && !realWallet && hasCachedKey;
   const isSdkLoading = !ready;
@@ -436,6 +440,24 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
       }
       addLog('success', `TronWeb instanciado on-chain para: ${address}`);
       fetchRealBalances(tw, address, privateKeyHex, true);
+      // ── Register user in Supabase + check KYC status ──────────────────
+      const email = user?.email?.address || user?.id || '';
+      const uid = user?.id || email;
+      if (uid) {
+        try {
+          const kycRes = await fetch('/api/sumsub-gateway', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'get-kyc-token', userId: uid, email }),
+          });
+          const kycData = await kycRes.json();
+          setKycStatus(kycData.kycStatus || 'PENDING');
+          addLog('info', `Status KYC: ${kycData.kycStatus || 'PENDING'}`);
+        } catch {
+          // If Sumsub is unreachable treat as PENDING (show KYC screen)
+          setKycStatus('PENDING');
+        }
+      }
     } catch (err: any) {
       addLog('error', `Falha ao iniciar TronWeb: ${err.message || err}`);
     }
@@ -1132,6 +1154,19 @@ const VeloceBankRealApp: React.FC<RealAppProps> = ({
         setIsGaslessEnabled={setIsGaslessEnabled}
         logAction={addLog}
         onTransfer={handleTransfer}
+      />
+    );
+  }
+
+
+  // --- KYC GATE — show Sumsub verification screen before dashboard ---
+  if (realWallet && kycStatus !== null && kycStatus !== 'APPROVED') {
+    return (
+      <KYCScreen
+        userId={user?.id || user?.email?.address || ''}
+        userEmail={user?.email?.address || user?.id || ''}
+        onApproved={() => setKycStatus('APPROVED')}
+        onLogout={handleLogoutAll}
       />
     );
   }

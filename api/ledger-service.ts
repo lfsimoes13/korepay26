@@ -527,6 +527,91 @@ export async function withdrawCollateral(amount: number): Promise<JournalEntry> 
 /**
  * Retorna todos os usuários cadastrados e seus saldos calculados
  */
+// -------------------------------------------------------
+// Sumsub / KYC User Registration Helpers
+// -------------------------------------------------------
+
+/**
+ * Creates the user record in Supabase if it doesn't exist yet.
+ * If the user already exists, the existing kyc_status is preserved.
+ */
+export async function upsertUser(email: string, kycStatus: string = 'PENDING'): Promise<void> {
+  if (isSupabaseConfigured()) {
+    try {
+      // First check if user already exists to avoid overwriting APPROVED status
+      const checkRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=id,kyc_status`,
+        { headers: getSupabaseHeaders() }
+      );
+      if (checkRes.ok) {
+        const existing = await checkRes.json();
+        if (existing.length > 0) {
+          // User exists — do NOT downgrade a previously APPROVED status
+          return;
+        }
+      }
+
+      // Insert new user
+      await fetch(`${SUPABASE_URL}/rest/v1/users`, {
+        method: 'POST',
+        headers: {
+          ...getSupabaseHeaders(),
+          'Prefer': 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify({ email, kyc_status: kycStatus }),
+      });
+    } catch (err) {
+      console.error('[Supabase] upsertUser error:', err);
+    }
+  } else {
+    console.log(`[Local] upsertUser: ${email} → ${kycStatus}`);
+  }
+}
+
+/**
+ * Updates the KYC status for an existing user (called by Sumsub webhook).
+ */
+export async function updateUserKycStatus(email: string, kycStatus: string): Promise<void> {
+  if (isSupabaseConfigured()) {
+    try {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}`,
+        {
+          method: 'PATCH',
+          headers: getSupabaseHeaders(),
+          body: JSON.stringify({ kyc_status: kycStatus }),
+        }
+      );
+    } catch (err) {
+      console.error('[Supabase] updateUserKycStatus error:', err);
+    }
+  } else {
+    console.log(`[Local] updateUserKycStatus: ${email} → ${kycStatus}`);
+  }
+}
+
+/**
+ * Fetches the KYC status for a given user email from Supabase.
+ * Returns 'PENDING' if user not found.
+ */
+export async function getUserKycStatus(email: string): Promise<string> {
+  if (isSupabaseConfigured()) {
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=kyc_status`,
+        { headers: getSupabaseHeaders() }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.length > 0) return data[0].kyc_status || 'PENDING';
+      }
+    } catch (err) {
+      console.error('[Supabase] getUserKycStatus error:', err);
+    }
+  }
+  return 'PENDING';
+}
+
 export async function getAllUsers(): Promise<any[]> {
   if (isSupabaseConfigured()) {
     try {
