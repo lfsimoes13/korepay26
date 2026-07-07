@@ -157,6 +157,8 @@ export const App: React.FC = () => {
         setEthereumUsdtContract={setEthereumUsdtContract}
         isGaslessEnabled={isGaslessEnabled}
         setIsGaslessEnabled={setIsGaslessEnabled}
+        userWallet={{ address: '', privateKey: '', usdtBalance: 0, trxBalance: 0 } as any}
+        logAction={(type, msg) => console.log(`[Unauth Settings] ${type}: ${msg}`)}
       />
     );
   };

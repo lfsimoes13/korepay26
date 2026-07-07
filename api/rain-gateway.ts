@@ -1,4 +1,13 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import {
+  getUserBalance,
+  depositUserFunds,
+  chargeUserFee,
+  getLedgerAudit,
+  mapCardToUser,
+  depositCollateral,
+  withdrawCollateral
+} from './ledger-service';
 
 const RAIN_API_URL = process.env.RAIN_API_URL || 'https://api-dev.raincards.xyz/v1';
 
@@ -25,10 +34,153 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: 'Parâmetro action é obrigatório.' });
   }
 
+  // --- AÇÕES DO LEDGER OFF-CHAIN CENTRALIZADO (LOCAIS) ---
+  
+  if (action === 'get-ledger-balance') {
+    const userId = req.query.userId as string;
+    if (!userId) return res.status(400).json({ error: 'userId é obrigatório para consultar o ledger.' });
+
+    try {
+      const balance = await getUserBalance(userId);
+      const db = await getLedgerAudit();
+      
+      // Filtra transações do histórico contábil contendo pernas desta conta de usuário
+      const userPattern = `user_${userId}`;
+      const transactions = db.journalEntries
+        .filter(je => je.entries.some(leg => leg.accountId === userPattern))
+        .map(je => {
+          const userLegs = je.entries.filter(leg => leg.accountId === userPattern);
+          // Calcula o impacto total dessa transação no saldo spendável do usuário
+          // Soma devida (due) diminui se for débito (ex: despesa card_posted ou card_pending)
+          // Mas na nossa fórmula: available = due - card_pending - card_posted - fees
+          // Então:
+          // - Um depósito (+due) tem impacto positivo
+          // - Um hold (+card_pending) tem impacto negativo
+          // - Um posted (+card_posted) tem impacto negativo se for despesa nova sem hold anterior,
+          //   ou se for transição (hold -100 e posted +100, impacto líquido no saldo spendável é 0)
+          let spendableImpact = 0;
+          for (const leg of userLegs) {
+            if (leg.book === 'due') spendableImpact += leg.amount;
+            else if (leg.book === 'card_pending') spendableImpact -= leg.amount;
+            else if (leg.book === 'card_posted') {
+              // Se há hold correspondente sendo reduzido na mesma transação,
+              // o posted apenas consolida o hold, não reduz duas vezes.
+              // Para simplificar a exibição:
+              const hasHoldReversal = je.entries.some(l => l.accountId === userPattern && l.book === 'card_pending' && l.amount < 0);
+              if (!hasHoldReversal) {
+                spendableImpact -= leg.amount;
+              }
+            } else if (leg.book === 'fees') spendableImpact -= leg.amount;
+          }
+
+          return {
+            id: je.id,
+            timestamp: je.timestamp,
+            description: je.description,
+            impact: Number(spendableImpact.toFixed(2)),
+            details: userLegs
+          };
+        })
+        .reverse(); // Ordena da mais recente para a mais antiga
+
+      return res.status(200).json({ balance, transactions });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Erro ao ler dados contábeis.', message: err.message });
+    }
+  }
+
+  if (action === 'simulate-deposit') {
+    const userId = req.body?.userId;
+    const amount = parseFloat(req.body?.amount || 0);
+    const externalTxId = req.body?.externalTxId;
+
+    if (!userId || amount <= 0) {
+      return res.status(400).json({ error: 'userId e amount (maior que 0) são obrigatórios para depósito.' });
+    }
+
+    try {
+      const je = await depositUserFunds(userId, amount, externalTxId);
+      const balance = await getUserBalance(userId);
+      return res.status(200).json({ success: true, balance, journalEntry: je });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Falha ao registrar depósito no ledger.', message: err.message });
+    }
+  }
+
+  if (action === 'simulate-fee') {
+    const userId = req.body?.userId;
+    const amount = parseFloat(req.body?.amount || 0);
+    const feeName = req.body?.feeName || 'Tarifa Administrativa';
+
+    if (!userId || amount <= 0) {
+      return res.status(400).json({ error: 'userId e amount (maior que 0) são obrigatórios para tarifa.' });
+    }
+
+    try {
+      const je = await chargeUserFee(userId, amount, feeName);
+      const balance = await getUserBalance(userId);
+      return res.status(200).json({ success: true, balance, journalEntry: je });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Falha ao registrar tarifa no ledger.', message: err.message });
+    }
+  }
+
+  if (action === 'get-ledger-audit') {
+    try {
+      const db = await getLedgerAudit();
+      return res.status(200).json(db);
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Falha ao ler dados de auditoria.', message: err.message });
+    }
+  }
+
+  if (action === 'get-collateral') {
+    try {
+      const db = await getLedgerAudit();
+      let collateralBalance = 0;
+      for (const je of db.journalEntries) {
+        for (const leg of je.entries) {
+          if (leg.accountId === 'processor' && leg.book === 'processor_cash') {
+            collateralBalance += leg.amount;
+          }
+        }
+      }
+      return res.status(200).json({ balance: Number(collateralBalance.toFixed(2)), currency: 'USD', status: 'ACTIVE' });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Erro ao calcular colateral.', message: err.message });
+    }
+  }
+
+  if (action === 'deposit-collateral') {
+    const amount = parseFloat(req.body?.amount || 0);
+    if (amount <= 0) return res.status(400).json({ error: 'amount deve ser maior que zero.' });
+
+    try {
+      const je = await depositCollateral(amount);
+      return res.status(200).json({ success: true, journalEntry: je });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Falha ao depositar colateral.', message: err.message });
+    }
+  }
+
+  if (action === 'withdraw-collateral') {
+    const amount = parseFloat(req.body?.amount || 0);
+    if (amount <= 0) return res.status(400).json({ error: 'amount deve ser maior que zero.' });
+
+    try {
+      const je = await withdrawCollateral(amount);
+      return res.status(200).json({ success: true, journalEntry: je });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Falha ao resgatar colateral.', message: err.message });
+    }
+  }
+
+  // --- AÇÕES RELACIONADAS À API DA RAIN ---
+
   if (!apiKey) {
     return res.status(401).json({
       error: 'Licença empresarial pendente.',
-      message: 'A chave de API da Rain (RAIN_API_KEY) ainda não foi inserida nas variáveis de ambiente (.env) do servidor. A verificação PJ está em processamento na Visa.'
+      message: 'A chave de API da Rain (RAIN_API_KEY) ainda não foi inserida nas variáveis de ambiente (.env) do servidor.'
     });
   }
 
@@ -59,7 +211,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       payload = req.body?.cardData;
     } else if (action === 'toggle-status') {
       const cardId = req.body?.cardId;
-      const status = req.body?.status; // e.g. "active" or "locked"
+      const status = req.body?.status;
       if (!cardId || !status) return res.status(400).json({ error: 'cardId e status são obrigatórios.' });
       targetPath = `/issuing/cards/${cardId}`;
       method = 'PATCH';
@@ -74,6 +226,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório para buscar transações.' });
       targetPath = `/issuing/transactions?cardId=${cardId}`;
       method = 'GET';
+    } 
+    // --- NOVAS AÇÕES SANDBOX DO ROCKETLANE ---
+    else if (action === 'create-corporate-application') {
+      targetPath = '/issuing/applications/corporate/initiate';
+      method = 'POST';
+      payload = req.body?.corporateData;
+    } else if (action === 'create-authorized-user') {
+      targetPath = '/issuing/users';
+      method = 'POST';
+      payload = req.body?.userData;
+    } else if (action === 'get-collateral-balance') {
+      targetPath = '/issuing/collateral-balance';
+      method = 'GET';
     } else {
       return res.status(400).json({ error: `Ação não suportada: ${action}` });
     }
@@ -84,12 +249,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       action,
       targetUrl,
       method,
-      apiKeyLength: apiKey.length,
-      apiKeyPrefix: apiKey ? apiKey.slice(0, 4) : 'none',
-      apiKeySuffix: apiKey ? apiKey.slice(-4) : 'none'
+      apiKeyLength: apiKey.length
     });
 
-    // Executa a chamada real para a infraestrutura da Rain
     const response = await fetch(targetUrl, {
       method,
       headers: {
@@ -107,14 +269,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.warn('[Rain API Error Response]:', response.status, responseText);
       return res.status(response.status).json({
         error: `Erro da Rain API (${response.status})`,
-        message: responseText,
-        debug: {
-          url: targetUrl,
-          method,
-          apiKeyLength: apiKey.length,
-          apiKeyPrefix: apiKey ? apiKey.slice(0, 4) : 'none',
-          apiKeySuffix: apiKey ? apiKey.slice(-4) : 'none'
-        }
+        message: responseText
       });
     }
 
@@ -122,11 +277,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       responseData = JSON.parse(responseText);
     } catch (e) {
-      // Caso a resposta não seja JSON válido
       return res.status(response.status).json({ 
         error: `Resposta inválida da Rain: ${responseText}`,
         statusCode: response.status 
       });
+    }
+
+    // Se a ação for criar cartão com sucesso, mapeamos o cardId para o userId localmente no ledger
+    if (action === 'create-card' && responseData.id && userId) {
+      await mapCardToUser(responseData.id, userId);
     }
 
     return res.status(response.status).json(responseData);

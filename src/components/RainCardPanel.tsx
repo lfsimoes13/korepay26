@@ -216,7 +216,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             : '12/28',
           cvv: '123', // Sandbox default
           displayName: rawCard.configuration?.displayName || rawCard.displayName || 'Membro Corporativo',
-          status: rawCard.status === 'active' ? 'ACTIVE' : 'FROZEN',
+          status: (rawCard.status || '').toLowerCase() === 'active' ? 'ACTIVE' : 'FROZEN',
           spendingLimit: rawCard.limit?.amount ? rawCard.limit.amount / 100 : 2500.00,
           spentAmount: 0.00,
           depositAddress: rawCard.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)
@@ -311,7 +311,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           : '12/28',
         cvv: '123',
         displayName: cardResData.configuration?.displayName || cardResData.displayName || 'MEMBRO CORPORATIVO',
-        status: cardResData.status === 'active' ? 'ACTIVE' : 'FROZEN',
+        status: (cardResData.status || '').toLowerCase() === 'active' ? 'ACTIVE' : 'FROZEN',
         spendingLimit: cardResData.limit?.amount ? cardResData.limit.amount / 100 : 2500.00,
         spentAmount: 0.00,
         depositAddress: cardResData.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)

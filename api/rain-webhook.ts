@@ -1,5 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
+import {
+  getUserBalance,
+  createJournalEntry,
+  registerHold,
+  releaseHold,
+  getUserIdByCard,
+  mapCardToUser,
+  hasTransactionProcessed
+} from './ledger-service';
 
 /**
  * Rain API Real-Time Transaction Authorization Webhook Handler
@@ -54,39 +63,189 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.log('[Rain Webhook] Assinatura do webhook verificada com sucesso via HMAC-SHA256.');
     } catch (err: any) {
       console.error('[Rain Webhook] Falha ao validar assinatura:', err);
-      // In sandbox mode, we can log and proceed or strictly reject
       console.warn('[Rain Webhook] Continuando em modo de tolerância sandbox...');
     }
   } else {
     console.log('[Rain Webhook] Assinatura ausente ou chave não configurada. Continuando processamento sandbox.');
   }
 
-  // Handle Real-Time Transaction Authorization Request
   const event = req.body?.event || req.body?.type;
   const transactionData = req.body?.data || req.body;
 
-  if (event === 'transaction.authorization.request' || req.body?.amount !== undefined) {
+  if (!event) {
+    return res.status(400).json({ error: 'Parâmetro event/type não identificado no payload.' });
+  }
+
+  console.log(`[Rain Webhook] Evento recebido: "${event}"`);
+
+  // 1. EVENTO: SOLICITAÇÃO DE AUTORIZAÇÃO EM TEMPO REAL (REAL-TIME AUTH)
+  if (event === 'transaction.authorization.request' || event === 'auth.request') {
     const amount = parseFloat(transactionData.amount || 0);
     const currency = transactionData.currency || 'USD';
     const cardId = transactionData.cardId;
     const merchantName = transactionData.merchant?.name || 'Estabelecimento Visa';
+    const transactionId = transactionData.id || `tx_${crypto.randomBytes(8).toString('hex')}`;
+    
+    // Filtro de Idempotência: Se já processamos essa transação, retorna aprovado de imediato
+    if (await hasTransactionProcessed(transactionId)) {
+      console.log(`[Rain Webhook] Transação ${transactionId} já processada anteriormente. Retornando aprovação idempotente.`);
+      return res.status(200).json({
+        approved: true,
+        status: 'APPROVED',
+        transactionId,
+        message: 'Transação já autorizada anteriormente (idempotente).'
+      });
+    }
 
-    console.log(`[Rain Webhook] Solicitação de autorização em tempo real: ${amount} ${currency} no estabelecimento "${merchantName}" para o cartão ${cardId}.`);
+    // Identifica o usuário da transação (Rain ID)
+    let userId = transactionData.userId || 
+                 transactionData.card?.userId || 
+                 transactionData.accountId;
 
-    // In a production setup, we would query the user's on-chain Privy/ShiftPay wallet balance here
-    // and execute a programmatic burn/transfer.
-    // For sandbox testing, we authorize 100% of transactions to ensure perfect end-to-end flow!
+    if (!userId && cardId) {
+      userId = await getUserIdByCard(cardId);
+    }
+
+    if (!userId) {
+      userId = 'usr_sandbox_default';
+      console.log(`[Rain Webhook] Usuário não mapeado para o cartão ${cardId}. Usando conta fallback: ${userId}`);
+    }
+
+    if (cardId && userId && userId !== 'usr_sandbox_default') {
+      await mapCardToUser(cardId, userId);
+    }
+
+    console.log(`[Rain Webhook] Analisando autorização de ${amount} ${currency} no estabelecimento "${merchantName}" para o usuário "${userId}".`);
+
+    try {
+      const balances = await getUserBalance(userId);
+      console.log(`[Rain Webhook] Balanço contábil do usuário ${userId}:`, JSON.stringify(balances));
+
+      if (balances.available < amount) {
+        console.warn(`[Rain Webhook] Autorização Recusada! Saldo disponível ($${balances.available}) menor que o solicitado ($${amount}).`);
+        return res.status(200).json({
+          approved: false,
+          status: 'DECLINED',
+          transactionId,
+          message: `Saldo insuficiente no Ledger Contábil. Disponível: $${balances.available}`
+        });
+      }
+
+      // Cria lançamento contábil gravando o externalTxId para futuras checagens de idempotência
+      await createJournalEntry(
+        `Bloqueio temporário (Auth Hold) - ${merchantName} (ID: ${transactionId})`,
+        [
+          { accountId: `user_${userId}`, book: 'card_pending', amount: amount },
+          { accountId: 'processor', book: 'processor_auth', amount: -amount }
+        ],
+        transactionId
+      );
+
+      // Registra o hold ativo na base contábil para o clearing posterior
+      await registerHold(transactionId, userId, amount, merchantName);
+
+      console.log(`[Rain Webhook] Autorização Aprovada! Bloqueio de $${amount} criado com sucesso no ledger.`);
+
+      return res.status(200).json({
+        approved: true,
+        status: 'APPROVED',
+        transactionId,
+        message: 'Transação aprovada com sucesso e hold registrado no Ledger.'
+      });
+    } catch (err: any) {
+      console.error('[Rain Webhook] Erro ao processar autorização contábil:', err);
+      return res.status(500).json({ error: 'Erro contábil interno durante a autorização.', details: err.message });
+    }
+  }
+
+  // 2. EVENTO: LIQUIDAÇÃO DE TRANSAÇÃO (SETTLEMENT / CLEARING)
+  if (event === 'clearing.created' || event === 'transaction.completed') {
+    const amount = parseFloat(transactionData.amount || 0);
+    const cardId = transactionData.cardId;
+    const merchantName = transactionData.merchant?.name || 'Estabelecimento Visa';
+    const authId = transactionData.authorizationId || transactionData.id;
+    const clearingId = `clear_${authId || crypto.randomBytes(8).toString('hex')}`;
+
+    // Filtro de Idempotência: Se já processamos essa liquidação, ignora
+    if (await hasTransactionProcessed(clearingId)) {
+      console.log(`[Rain Webhook] Liquidação ${clearingId} já processada anteriormente. Ignorando.`);
+      return res.status(200).json({
+        received: true,
+        message: 'Liquidação já processada anteriormente (idempotente).'
+      });
+    }
+
+    const direction = transactionData.direction || transactionData.type;
+    const isRefund = direction === 'credit' || direction === 'refund' || transactionData.type === 'refund';
+
+    const hold = (!isRefund && authId) ? await releaseHold(authId) : null;
+
+    try {
+      if (isRefund) {
+        let userId = transactionData.userId || (cardId ? await getUserIdByCard(cardId) : null) || 'usr_sandbox_default';
+        console.log(`[Rain Webhook] Processando REEMBOLSO (Refund) contábil para o usuário ${userId}. Valor: $${amount}`);
+        
+        await createJournalEntry(
+          `Reembolso consolidado - ${merchantName}`,
+          [
+            { accountId: `user_${userId}`, book: 'card_posted', amount: -amount }, // Reduz despesas, aumentando saldo disponível
+            { accountId: 'processor', book: 'processor_cash', amount: amount }     // Debita processadora
+          ],
+          clearingId
+        );
+      } else if (hold) {
+        console.log(`[Rain Webhook] Consolidando transação. Hold encontrado de $${hold.amount} do usuário ${hold.userId}.`);
+        
+        await createJournalEntry(
+          `Compra consolidada - ${hold.merchantName}`,
+          [
+            { accountId: `user_${hold.userId}`, book: 'card_pending', amount: -hold.amount }, 
+            { accountId: 'processor', book: 'processor_auth', amount: hold.amount },       
+            { accountId: `user_${hold.userId}`, book: 'card_posted', amount: amount },       
+            { accountId: 'processor', book: 'processor_cash', amount: -amount }            
+          ],
+          clearingId
+        );
+      } else {
+        let userId = transactionData.userId || (cardId ? await getUserIdByCard(cardId) : null) || 'usr_sandbox_default';
+        
+        console.log(`[Rain Webhook] Consolidando transação sem hold prévio para o usuário ${userId}. Valor: $${amount}`);
+        
+        await createJournalEntry(
+          `Compra direta consolidada - ${merchantName}`,
+          [
+            { accountId: `user_${userId}`, book: 'card_posted', amount: amount },
+            { accountId: 'processor', book: 'processor_cash', amount: -amount }
+          ],
+          clearingId
+        );
+      }
+
+      return res.status(200).json({
+        received: true,
+        message: 'Liquidação processada e registrada com sucesso no Ledger.'
+      });
+    } catch (err: any) {
+      console.error('[Rain Webhook] Erro ao liquidar transação no ledger:', err);
+      return res.status(500).json({ error: 'Erro contábil interno durante a liquidação.', details: err.message });
+    }
+  }
+
+  // 3. EVENTO: ATUALIZAÇÃO DE STATUS DE CARTÃO
+  if (event === 'card.status.updated' || event === 'card.status') {
+    const cardId = transactionData.cardId || transactionData.id;
+    const status = transactionData.status;
+    console.log(`[Rain Webhook] Status do cartão ${cardId} atualizado para: ${status}`);
+    
     return res.status(200).json({
-      approved: true,
-      status: 'APPROVED',
-      transactionId: `tx_${crypto.randomBytes(8).toString('hex')}`,
-      message: 'Transação aprovada com sucesso pelo Ledger ShiftPay.'
+      received: true,
+      message: `Status do cartão ${cardId} processado: ${status}`
     });
   }
 
-  // Handle other webhook events (e.g. card.created, user.updated)
+  // Eventos secundários padrão
   return res.status(200).json({
     received: true,
-    message: 'Evento de webhook processado e registrado com sucesso.'
+    message: `Evento de webhook "${event}" recebido e ignorado (não contábil).`
   });
 }

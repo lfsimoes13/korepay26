@@ -16,7 +16,8 @@ import {
   User,
   CheckCircle2,
   AlertCircle,
-  Info
+  Info,
+  Shield
 } from 'lucide-react';
 import type { MockWallet, MockTransaction } from '../utils/tronSim';
 import { LogsConsole } from './LogsConsole';
@@ -195,6 +196,77 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const [payChain, setPayChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | undefined>(undefined);
   const [payToken, setPayToken] = useState<'USDT' | 'TRX' | 'SOL' | 'ETH' | undefined>(undefined);
 
+  // Ledger off-chain states
+  const [ledgerBalance, setLedgerBalance] = useState<{
+    due: number;
+    card_pending: number;
+    card_posted: number;
+    fees: number;
+    available: number;
+  }>({ due: 0, card_pending: 0, card_posted: 0, fees: 0, available: 0 });
+  const [ledgerTransactions, setLedgerTransactions] = useState<any[]>([]);
+  const [loadingLedger, setLoadingLedger] = useState(false);
+
+  const fetchLedger = async () => {
+    if (!userWallet.email) {
+      setLedgerBalance({ due: 0, card_pending: 0, card_posted: 0, fees: 0, available: 0 });
+      setLedgerTransactions([]);
+      return;
+    }
+    const email = userWallet.email;
+    const realUserId = localStorage.getItem(`rain_user_id_${email}`);
+    if (!realUserId) {
+      setLedgerBalance({ due: 0, card_pending: 0, card_posted: 0, fees: 0, available: 0 });
+      setLedgerTransactions([]);
+      return;
+    }
+    setLoadingLedger(true);
+    try {
+      const res = await fetch(`/api/rain-gateway?action=get-ledger-balance&userId=${realUserId}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.balance) {
+          setLedgerBalance(data.balance);
+        }
+        if (data.transactions) {
+          setLedgerTransactions(data.transactions);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching ledger:', err);
+    } finally {
+      setLoadingLedger(false);
+    }
+  };
+
+  React.useEffect(() => {
+    fetchLedger();
+  }, [userWallet.email]);
+
+  const onRefreshAll = () => {
+    handleManualRefresh();
+    fetchLedger();
+  };
+
+  const handleInterceptTransfer = async (
+    recipient: string,
+    amount: number,
+    token: 'USDT' | 'TRX' | 'SOL' | 'ETH',
+    chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM'
+  ) => {
+    if (realUserId && ledgerBalance.available < 0) {
+      wrappedLogAction('error', 'Saque bloqueado: Seu saldo do Ledger está negativo.');
+      return {
+        success: false,
+        error: 'Saque bloqueado. Seu saldo da Conta ShiftPay (Ledger) está negativo. Deposite USDT para regularizar.'
+      };
+    }
+    if (onTransfer) {
+      return onTransfer(recipient, amount, token, chain);
+    }
+    return { success: false, error: 'Função de transferência não configurada.' };
+  };
+
   // Toast UI notifications state
   interface Toast {
     id: string;
@@ -235,12 +307,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
     }
   };
 
-  // Total balance summation
-  const totalUsdt = 
-    userWallet.usdtBalance + 
-    (userWallet.usdtSolBalance || 0) + 
-    (userWallet.usdtBaseBalance || 0) +
-    (userWallet.usdtEthBalance || 0);
+  const email = userWallet.email;
+  const realUserId = localStorage.getItem(`rain_user_id_${email}`);
+
+  // Total balance summation:
+  // Se o usuário está cadastrado no sandbox (banking mode), o saldo principal é o saldo contábil disponível.
+  // Caso contrário, somamos os saldos on-chain das carteiras Web3 do Privy.
+  const totalUsdt = realUserId 
+    ? ledgerBalance.available 
+    : (userWallet.usdtBalance + 
+       (userWallet.usdtSolBalance || 0) + 
+       (userWallet.usdtBaseBalance || 0) +
+       (userWallet.usdtEthBalance || 0));
 
   // Filter transactions belonging to this user
   const userTxs = transactions.filter((tx) => {
@@ -421,7 +499,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <div className="tab-slide-fade">
                 {/* Total Balance Card */}
                 <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', position: 'relative', marginBottom: '24px' }}>
-                  <div style={{ fontSize: '10px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.12em', marginBottom: '8px', textTransform: 'uppercase' }}>SALDO TOTAL</div>
+                  <div style={{ fontSize: '10px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.12em', marginBottom: '8px', textTransform: 'uppercase' }}>
+                    {realUserId ? 'Saldo Disponível (Cartão/Ledger)' : 'Saldo Total Cripto'}
+                  </div>
                   
                   <div style={{ display: 'flex', alignItems: 'baseline' }}>
                     <span style={{ fontSize: '24px', fontWeight: 500, color: '#ffffff', marginRight: '6px', fontFamily: 'var(--font-display)' }}>$</span>
@@ -486,6 +566,25 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 </div>
 
                 <div className="ativos-list">
+                  {/* ShiftPay Ledger Wallet (Off-chain bank balance) */}
+                  {realUserId && (
+                    <div className="ativo-card" style={{ cursor: 'default', background: 'rgba(0, 229, 163, 0.02)', border: '1px solid rgba(0, 229, 163, 0.08)' }}>
+                      <div className="ativo-left">
+                        <div className="ativo-logo-circle" style={{ background: 'rgba(0, 229, 163, 0.08)', border: '1px solid rgba(0, 229, 163, 0.15)', color: 'var(--color-mint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <Shield size={16} />
+                        </div>
+                        <div>
+                          <span className="ativo-name" style={{ color: '#fff', fontWeight: 'bold' }}>Conta ShiftPay (Ledger)</span>
+                          <span className="ativo-symbol">{ledgerBalance.available.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} USD</span>
+                        </div>
+                      </div>
+                      <div className="ativo-right">
+                        <span className="ativo-price" style={{ color: 'var(--color-mint)', fontWeight: 'bold' }}>$ {ledgerBalance.available.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                        <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>OFF-CHAIN</span>
+                      </div>
+                    </div>
+                  )}
+
                   {/* TRON USDT Card */}
                   <div className="ativo-card" style={{ cursor: 'default' }}>
                     <div className="ativo-left">
@@ -609,11 +708,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 {/* Manual Faucet Sync Helper */}
                 <div style={{ display: 'flex', justifyContent: 'center', marginTop: '24px', gap: '12px' }}>
                   <button 
-                    onClick={handleManualRefresh} 
+                    onClick={onRefreshAll} 
                     style={{ background: 'transparent', border: 'none', color: '#8c8e8d', fontSize: '10px', textDecoration: 'underline', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
                   >
-                    <RefreshCw size={10} className={balanceLoading ? "spin-animation" : ""} />
-                    Sincronizar saldos on-chain
+                    <RefreshCw size={10} className={(balanceLoading || loadingLedger) ? "spin-animation" : ""} />
+                    Reatualizar Saldos
                   </button>
                 </div>
               </div>
@@ -655,58 +754,102 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           {/* TAB 4: CONSOLIDATED REAL-TIME HISTORY */}
           {currentTab === 'activity' && (
-            <div className="tab-slide-fade" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '4px' }}>Minhas Transações</h2>
-              <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginBottom: '12px', lineHeight: '1.4' }}>Histórico em tempo real de recargas e transferências multichain realizadas via ShiftPay.</p>
-              
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {userTxs.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-muted)', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '18px' }}>
-                    Nenhuma transação registrada.
-                  </div>
-                ) : (
-                  userTxs.map((tx) => {
-                    const isSend = 
-                      tx.from === userWallet.address || 
-                      tx.from === userWallet.solAddress || 
-                      tx.from === userWallet.baseAddress;
-                    const dateStr = new Date(tx.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-                    
-                    let scanUrl = '#';
-                    if (tx.chain === 'TRON') scanUrl = `https://nile.tronscan.org/#/transaction/${tx.hash}`;
-                    else if (tx.chain === 'SOLANA') scanUrl = `https://solscan.io/tx/${tx.hash}?cluster=devnet`;
-                    else if (tx.chain === 'BASE') scanUrl = `https://sepolia.basescan.org/tx/${tx.hash}`;
+            <div className="tab-slide-fade" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div>
+                <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '4px' }}>Minhas Transações</h2>
+                <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginBottom: '12px', lineHeight: '1.4' }}>Histórico consolidado de transações contábeis do cartão e transferências on-chain.</p>
+              </div>
 
-                    return (
-                      <a 
-                        key={tx.hash}
-                        href={scanUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="ativo-card"
-                        style={{ textDecoration: 'none', color: '#fff' }}
-                      >
-                        <div className="ativo-left">
-                          <div className="ativo-logo-circle" style={{ color: isSend ? 'var(--color-red)' : '#34c759' }}>
-                            {isSend ? '↑' : '↓'}
+              {/* SECTION 1: LEDGER TRANSACTION HISTORY (OFF-CHAIN) */}
+              {realUserId && (
+                <div>
+                  <h3 style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--color-mint)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: '10px' }}>Cartão Visa & Ledger (Off-Chain)</h3>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {ledgerTransactions.length === 0 ? (
+                      <div style={{ textAlign: 'center', padding: '24px 0', color: '#8c8e8d', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '14px', fontSize: '11px' }}>
+                        Nenhuma movimentação contábil no Ledger de cartões.
+                      </div>
+                    ) : (
+                      ledgerTransactions.map((lt: any) => {
+                        const isNegative = lt.impact < 0;
+                        const dateStr = new Date(lt.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                        return (
+                          <div key={lt.id} className="ativo-card" style={{ cursor: 'default' }}>
+                            <div className="ativo-left">
+                              <div className="ativo-logo-circle" style={{ color: isNegative ? 'var(--color-red)' : 'var(--color-mint)', background: isNegative ? 'rgba(255, 51, 68, 0.05)' : 'rgba(0, 229, 163, 0.05)' }}>
+                                {isNegative ? '↑' : '↓'}
+                              </div>
+                              <div>
+                                <span className="ativo-name" style={{ fontWeight: 600 }}>{lt.description}</span>
+                                <span className="ativo-symbol">{dateStr} • Ledger ID: {lt.id}</span>
+                              </div>
+                            </div>
+                            <div className="ativo-right">
+                              <span className="ativo-price" style={{ color: isNegative ? '#ffffff' : 'var(--color-mint)', fontWeight: 600 }}>
+                                {isNegative ? '-' : '+'}${Math.abs(lt.impact).toFixed(2)}
+                              </span>
+                              <span className="ativo-change" style={{ fontSize: '9px', color: '#8c8e8d' }}>USD</span>
+                            </div>
                           </div>
-                          <div>
-                            <span className="ativo-name">{isSend ? `Envio ${tx.token}` : `Recebimento ${tx.token}`}</span>
-                            <span className="ativo-symbol">{dateStr} • {tx.chain}</span>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 2: WEB3 TRANSACTION HISTORY (ON-CHAIN) */}
+              <div>
+                <h3 style={{ fontSize: '12px', fontWeight: 'bold', color: '#ff6600', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: '10px', marginTop: realUserId ? '14px' : '0' }}>Carteiras Cripto (On-Chain)</h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {userTxs.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--color-text-muted)', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '14px', fontSize: '11px' }}>
+                      Nenhuma transação on-chain registrada.
+                    </div>
+                  ) : (
+                    userTxs.map((tx) => {
+                      const isSend = 
+                        tx.from === userWallet.address || 
+                        tx.from === userWallet.solAddress || 
+                        tx.from === userWallet.baseAddress;
+                      const dateStr = new Date(tx.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                      
+                      let scanUrl = '#';
+                      if (tx.chain === 'TRON') scanUrl = `https://nile.tronscan.org/#/transaction/${tx.hash}`;
+                      else if (tx.chain === 'SOLANA') scanUrl = `https://solscan.io/tx/${tx.hash}?cluster=devnet`;
+                      else if (tx.chain === 'BASE') scanUrl = `https://sepolia.basescan.org/tx/${tx.hash}`;
+
+                      return (
+                        <a 
+                          key={tx.hash}
+                          href={scanUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="ativo-card"
+                          style={{ textDecoration: 'none', color: '#fff' }}
+                        >
+                          <div className="ativo-left">
+                            <div className="ativo-logo-circle" style={{ color: isSend ? 'var(--color-red)' : '#34c759' }}>
+                              {isSend ? '↑' : '↓'}
+                            </div>
+                            <div>
+                              <span className="ativo-name">{isSend ? `Envio ${tx.token}` : `Recebimento ${tx.token}`}</span>
+                              <span className="ativo-symbol">{dateStr} • {tx.chain}</span>
+                            </div>
                           </div>
-                        </div>
-                        <div className="ativo-right">
-                          <span className="ativo-price" style={{ color: isSend ? '#ffffff' : '#34c759' }}>
-                            {isSend ? '-' : '+'}{tx.amount.toFixed(2)} {tx.token}
-                          </span>
-                          {tx.fee > 0 && (
-                            <span className="ativo-symbol" style={{ fontSize: '9px' }}>taxa: {tx.fee.toFixed(4)}</span>
-                          )}
-                        </div>
-                      </a>
-                    );
-                  })
-                )}
+                          <div className="ativo-right">
+                            <span className="ativo-price" style={{ color: isSend ? '#ffffff' : '#34c759' }}>
+                              {isSend ? '-' : '+'}{tx.amount.toFixed(2)} {tx.token}
+                            </span>
+                            {tx.fee > 0 && (
+                              <span className="ativo-symbol" style={{ fontSize: '9px' }}>taxa: {tx.fee.toFixed(4)}</span>
+                            )}
+                          </div>
+                        </a>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -791,31 +934,42 @@ export const Dashboard: React.FC<DashboardProps> = ({
               </div>
 
               {/* RPC & Network settings */}
-              <SettingsPanel 
-                isOpen={true}
-                onClose={() => setCurrentTab('home')}
-                privyAppId={privyAppId}
-                setPrivyAppId={setPrivyAppId}
-                usdtContract={usdtContract}
-                setUsdtContract={setUsdtContract}
-                rpcUrl={rpcUrl}
-                setRpcUrl={setRpcUrl}
-                solanaRpc={solanaRpc}
-                setSolanaRpc={setSolanaRpc}
-                solanaUsdtMint={solanaUsdtMint}
-                setSolanaUsdtMint={setSolanaUsdtMint}
-                baseRpc={baseRpc}
-                setBaseRpc={setBaseRpc}
-                baseUsdtContract={baseUsdtContract}
-                setBaseUsdtContract={setBaseUsdtContract}
-                ethereumRpc={ethereumRpc}
-                setEthereumRpc={setEthereumRpc}
-                ethereumUsdtContract={ethereumUsdtContract}
-                setEthereumUsdtContract={setEthereumUsdtContract}
-                isGaslessEnabled={isGaslessEnabled}
-                setIsGaslessEnabled={setIsGaslessEnabled}
-                inline={true}
-              />
+              {userWallet.email === 'lucas@simoes.tec.br' ? (
+                <SettingsPanel 
+                  isOpen={true}
+                  onClose={() => setCurrentTab('home')}
+                  privyAppId={privyAppId}
+                  setPrivyAppId={setPrivyAppId}
+                  usdtContract={usdtContract}
+                  setUsdtContract={setUsdtContract}
+                  rpcUrl={rpcUrl}
+                  setRpcUrl={setRpcUrl}
+                  solanaRpc={solanaRpc}
+                  setSolanaRpc={setSolanaRpc}
+                  solanaUsdtMint={solanaUsdtMint}
+                  setSolanaUsdtMint={setSolanaUsdtMint}
+                  baseRpc={baseRpc}
+                  setBaseRpc={setBaseRpc}
+                  baseUsdtContract={baseUsdtContract}
+                  setBaseUsdtContract={setBaseUsdtContract}
+                  ethereumRpc={ethereumRpc}
+                  setEthereumRpc={setEthereumRpc}
+                  ethereumUsdtContract={ethereumUsdtContract}
+                  setEthereumUsdtContract={setEthereumUsdtContract}
+                  isGaslessEnabled={isGaslessEnabled}
+                  setIsGaslessEnabled={setIsGaslessEnabled}
+                  inline={true}
+                  userWallet={userWallet}
+                  logAction={wrappedLogAction}
+                  onRefreshLedger={fetchLedger}
+                  onTransfer={handleInterceptTransfer}
+                />
+              ) : (
+                <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', textAlign: 'center', marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'rgba(255,255,255,0.85)' }}>⚙️ Painel do Administrador Oculto</span>
+                  <span style={{ fontSize: '11px', color: '#8c8e8d', lineHeight: '1.4' }}>As configurações e controles de sandbox são restritos apenas à conta do administrador oficial da ShiftPay.</span>
+                </div>
+              )}
 
               <button 
                 onClick={onLogout}
@@ -1141,7 +1295,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   isOpen={true}
                   onClose={() => setShowSendDrawer(false)}
                   userWallet={userWallet}
-                  onTransfer={onTransfer}
+                  onTransfer={handleInterceptTransfer}
                   logAction={wrappedLogAction}
                   inline={true}
                   rpcUrl={rpcUrl}
