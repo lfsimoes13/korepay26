@@ -121,13 +121,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const balances = await getUserBalance(userId);
       console.log(`[Rain Webhook] Balanço contábil do usuário ${userId}:`, JSON.stringify(balances));
 
-      if (balances.available < amount) {
-        console.warn(`[Rain Webhook] Autorização Recusada! Saldo disponível ($${balances.available}) menor que o solicitado ($${amount}).`);
+      const feeAmount = amount * 0.01;
+      const totalAmountWithFee = amount + feeAmount;
+
+      if (balances.available < totalAmountWithFee) {
+        console.warn(`[Rain Webhook] Autorização Recusada! Saldo disponível ($${balances.available}) menor que o solicitado + 1% de tarifa ($${totalAmountWithFee}).`);
         return res.status(200).json({
           approved: false,
           status: 'DECLINED',
           transactionId,
-          message: `Saldo insuficiente no Ledger Contábil. Disponível: $${balances.available}`
+          message: `Saldo insuficiente para cobrir compra + 1% tarifa. Disponível: $${balances.available}, Necessário: $${totalAmountWithFee}`
         });
       }
 
@@ -135,8 +138,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await createJournalEntry(
         `Bloqueio temporário (Auth Hold) - ${merchantName} (ID: ${transactionId})`,
         [
-          { accountId: `user_${userId}`, book: 'card_pending', amount: amount },
-          { accountId: 'processor', book: 'processor_auth', amount: -amount }
+          { accountId: `user_${userId}`, book: 'card_pending', amount: totalAmountWithFee },
+          { accountId: 'processor', book: 'processor_auth', amount: -amount },
+          { accountId: 'treasury', book: 'treasury_cash', amount: -feeAmount }
         ],
         transactionId
       );
@@ -196,18 +200,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else if (hold) {
         console.log(`[Rain Webhook] Consolidando transação. Hold encontrado de $${hold.amount} do usuário ${hold.userId}.`);
         
+        const holdFee = hold.amount * 0.01;
+        const clearedFee = amount * 0.01;
+
         await createJournalEntry(
           `Compra consolidada - ${hold.merchantName}`,
           [
-            { accountId: `user_${hold.userId}`, book: 'card_pending', amount: -hold.amount }, 
+            // Reverte o hold contábil e a tarifa temporária
+            { accountId: `user_${hold.userId}`, book: 'card_pending', amount: -(hold.amount + holdFee) }, 
             { accountId: 'processor', book: 'processor_auth', amount: hold.amount },       
+            { accountId: 'treasury', book: 'treasury_cash', amount: holdFee },       
+
+            // Consolida a compra final e a tarifa final
             { accountId: `user_${hold.userId}`, book: 'card_posted', amount: amount },       
-            { accountId: 'processor', book: 'processor_cash', amount: -amount }            
+            { accountId: 'processor', book: 'processor_cash', amount: -amount },
+            { accountId: `user_${hold.userId}`, book: 'fees', amount: clearedFee },
+            { accountId: 'treasury', book: 'treasury_cash', amount: -clearedFee }
           ],
           clearingId
         );
       } else {
         let userId = transactionData.userId || (cardId ? await getUserIdByCard(cardId) : null) || 'usr_sandbox_default';
+        const clearedFee = amount * 0.01;
         
         console.log(`[Rain Webhook] Consolidando transação sem hold prévio para o usuário ${userId}. Valor: $${amount}`);
         
@@ -215,7 +229,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           `Compra direta consolidada - ${merchantName}`,
           [
             { accountId: `user_${userId}`, book: 'card_posted', amount: amount },
-            { accountId: 'processor', book: 'processor_cash', amount: -amount }
+            { accountId: 'processor', book: 'processor_cash', amount: -amount },
+            { accountId: `user_${userId}`, book: 'fees', amount: clearedFee },
+            { accountId: 'treasury', book: 'treasury_cash', amount: -clearedFee }
           ],
           clearingId
         );
