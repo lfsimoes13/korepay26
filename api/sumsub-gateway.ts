@@ -12,7 +12,10 @@ const SUMSUB_SECRET_KEY =
 const SUMSUB_WEBHOOK_SECRET =
   process.env.SUMSUB_WEBHOOK_SECRET || 'H3VJBgGnkU_wUTcMKD0IIAjaZOn';
 const SUMSUB_BASE_URL = 'https://api.sumsub.com';
-const SUMSUB_LEVEL_NAME = process.env.SUMSUB_LEVEL_NAME || 'id-and-liveness';
+let SUMSUB_LEVEL_NAME = process.env.SUMSUB_LEVEL_NAME || 'id-and-liveness';
+if (SUMSUB_LEVEL_NAME === 'basic-kyc-level') {
+  SUMSUB_LEVEL_NAME = 'id-and-liveness';
+}
 
 
 // ─── Assinatura HMAC-SHA256 para autenticação na API Sumsub ─────────────────
