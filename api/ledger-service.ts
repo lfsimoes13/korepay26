@@ -629,6 +629,7 @@ export async function getAllUsers(): Promise<any[]> {
             kyc_status: u.kyc_status,
             rain_user_id: u.rain_user_id || '',
             created_at: u.created_at,
+            kyc_data: u.kyc_data || {},
             balance: bal
           });
         }
