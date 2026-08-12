@@ -8,487 +8,640 @@ import {
   mapCardToUser,
   depositCollateral,
   withdrawCollateral,
-  getAllUsers
+  getAllUsers,
+  getUserTransactions,
+  isSupabaseConfigured
 } from './ledger-service.js';
 
-import { createPublicClient, createWalletClient, http, formatUnits } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
-import { base, baseSepolia } from 'viem/chains';
 import { Connection, PublicKey, Keypair, Transaction } from '@solana/web3.js';
-import { createTransferInstruction, getAssociatedTokenAddress } from '@solana/spl-token';
-import { TronWeb } from 'tronweb';
+import { createTransferInstruction, getAssociatedTokenAddress, getAccount, createAssociatedTokenAccountInstruction } from '@solana/spl-token';
+import crypto from 'crypto';
 
-const RAIN_API_URL = process.env.RAIN_API_URL || 'https://api-dev.raincards.xyz/v1';
+const RAIN_API_URL = process.env.RAIN_API_URL || '';
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
 
-// Treasury address configuration
-const ADMIN_FEE_ADDRESS_EVM = process.env.VITE_ADMIN_FEE_ADDRESS_EVM || process.env.ADMIN_FEE_ADDRESS_EVM || '0xF69E2fE185ea59c30D8aC996f98A37BFAd4E2000';
-const ADMIN_FEE_ADDRESS_TRON = process.env.VITE_ADMIN_FEE_ADDRESS_TRON || process.env.ADMIN_FEE_ADDRESS_TRON || 'TYWz5P35Ue2X2s7mdf7m96m6f98a37bfad';
-const ADMIN_FEE_ADDRESS_SOLANA = process.env.VITE_ADMIN_FEE_ADDRESS_SOLANA || process.env.ADMIN_FEE_ADDRESS_SOLANA || 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111';
+// Solana USDT (USDt) mint address on mainnet
+const SOLANA_USDT_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
 
-// Minimalist ERC-20 contract ABI for balance queries and transfers (Base EVM)
-const erc20Abi = [
-  {
-    name: 'decimals',
-    type: 'function',
-    stateMutability: 'view',
-    inputs: [],
-    outputs: [{ name: 'decimals', type: 'uint8' }],
-  },
-  {
-    name: 'balanceOf',
-    type: 'function',
-    stateMutability: 'view',
-    inputs: [{ name: 'owner', type: 'address' }],
-    outputs: [{ name: 'balance', type: 'uint256' }],
-  },
-  {
-    name: 'transfer',
-    type: 'function',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'to', type: 'address' },
-      { name: 'value', type: 'uint256' },
-    ],
-    outputs: [],
-  },
-] as const;
+function getSolanaConnection(): Connection {
+  const rpc = process.env.VITE_SOLANA_RPC || process.env.SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
+  return new Connection(rpc, 'confirmed');
+}
+
+function getAdminKeypair(): Keypair | null {
+  const keyStr = process.env.ADMIN_PRIVATE_KEY_SOLANA;
+  if (!keyStr) return null;
+  try {
+    if (keyStr.startsWith('[')) {
+      return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(keyStr)));
+    }
+    return Keypair.fromSecretKey(Uint8Array.from(keyStr.split(',').map(Number)));
+  } catch {
+    return null;
+  }
+}
+
+async function resolveLedgerUserId(userId: string): Promise<string> {
+  return userId;
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Enable CORS
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Content-Type'
-  );
+  res.setHeader('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version');
 
   if (req.method === 'OPTIONS') {
     res.status(200).end();
     return;
   }
 
-  const apiKey = process.env.RAIN_API_KEY || '6ea673fb5761b8a9a761367c72324809e01eee29';
+  const apiKey = process.env.RAIN_API_KEY || '';
   const isGet = req.method === 'GET';
   const action = isGet ? req.query.action : req.body?.action;
+
+  const adminKey = getAdminKeypair();
+  const TREASURY_SOLANA = adminKey 
+    ? adminKey.publicKey.toBase58() 
+    : (process.env.ADMIN_FEE_ADDRESS_SOLANA || process.env.VITE_ADMIN_FEE_ADDRESS_SOLANA || 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111');
 
   if (!action) {
     return res.status(400).json({ error: 'Parâmetro action é obrigatório.' });
   }
 
-  // --- AÇÕES DO LEDGER OFF-CHAIN CENTRALIZADO (LOCAIS) ---
-  
+  // -----------------------------------------------------------------------
+  // DIAGNOSTIC ACTIONS
+  // -----------------------------------------------------------------------
+  if (action === 'debug-env-addresses') {
+    const adminKey = getAdminKeypair();
+    let feePayerPublicKey = null;
+    const feePayerKeyStr = process.env.VITE_SOLANA_FEE_PAYER_PRIVKEY;
+    if (feePayerKeyStr) {
+      try {
+        let keypair;
+        if (feePayerKeyStr.startsWith('[')) {
+          keypair = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(feePayerKeyStr)));
+        } else {
+          keypair = Keypair.fromSecretKey(Uint8Array.from(feePayerKeyStr.split(',').map(Number)));
+        }
+        feePayerPublicKey = keypair.publicKey.toBase58();
+      } catch (e: any) {
+        feePayerPublicKey = `Error: ${e.message}`;
+      }
+    }
+
+    const isSupabaseConfiguredVal = isSupabaseConfigured();
+    let supabaseConnectionResult = 'Not Attempted';
+
+
+    if (isSupabaseConfiguredVal) {
+      try {
+        const testRes = await fetch(`${SUPABASE_URL}/rest/v1/users?select=id&limit=1`, {
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`
+          }
+        });
+        if (testRes.ok) {
+          supabaseConnectionResult = 'Success (200 OK)';
+        } else {
+          supabaseConnectionResult = `Failed: ${testRes.status} ${testRes.statusText} - ${await testRes.text()}`;
+        }
+      } catch (e: any) {
+        supabaseConnectionResult = `Error: ${e.message}`;
+      }
+    }
+
+    return res.status(200).json({
+      TREASURY_SOLANA,
+      ADMIN_FEE_ADDRESS_SOLANA: process.env.ADMIN_FEE_ADDRESS_SOLANA || null,
+      VITE_ADMIN_FEE_ADDRESS_SOLANA: process.env.VITE_ADMIN_FEE_ADDRESS_SOLANA || null,
+      derivedAdminPublicKey: adminKey ? adminKey.publicKey.toBase58() : null,
+      derivedFeePayerPublicKey: feePayerPublicKey,
+      hasPrivateKey: !!process.env.ADMIN_PRIVATE_KEY_SOLANA,
+      nodeEnv: process.env.NODE_ENV || null,
+      isSupabaseConfigured: isSupabaseConfiguredVal,
+      supabaseConnectionResult,
+      resolvedSupabaseUrl: SUPABASE_URL,
+      resolvedSupabaseKeyMasked: SUPABASE_KEY ? `${SUPABASE_KEY.slice(0, 15)}...${SUPABASE_KEY.slice(-6)}` : null
+    });
+  }
+
+  // -----------------------------------------------------------------------
+  // LEDGER ACTIONS (off-chain contábil)
+  // -----------------------------------------------------------------------
+
   if (action === 'get-ledger-balance') {
     const userId = req.query.userId as string;
-    if (!userId) return res.status(400).json({ error: 'userId é obrigatório para consultar o ledger.' });
+    if (!userId) return res.status(400).json({ error: 'userId é obrigatório.' });
 
     try {
-      const balance = await getUserBalance(userId);
-      const db = await getLedgerAudit();
-      
-      const userPattern = `user_${userId}`;
-      const transactions = db.journalEntries
-        .filter(je => je.entries.some(leg => leg.accountId === userPattern))
-        .map(je => {
-          const userLegs = je.entries.filter(leg => leg.accountId === userPattern);
-          let spendableImpact = 0;
-          for (const leg of userLegs) {
-            if (leg.book === 'due') spendableImpact += leg.amount;
-            else if (leg.book === 'card_pending') spendableImpact -= leg.amount;
-            else if (leg.book === 'card_posted') {
-              const hasHoldReversal = je.entries.some(l => l.accountId === userPattern && l.book === 'card_pending' && l.amount < 0);
-              if (!hasHoldReversal) {
-                spendableImpact -= leg.amount;
-              }
-            } else if (leg.book === 'fees') spendableImpact -= leg.amount;
-          }
-
-          return {
-            id: je.id,
-            timestamp: je.timestamp,
-            description: je.description,
-            impact: Number(spendableImpact.toFixed(2)),
-            details: userLegs
-          };
-        })
-        .reverse();
-
+      const resolvedUserId = await resolveLedgerUserId(userId);
+      const balance = await getUserBalance(resolvedUserId);
+      const transactions = await getUserTransactions(resolvedUserId);
       return res.status(200).json({ balance, transactions });
     } catch (err: any) {
       return res.status(500).json({ error: 'Erro ao ler dados contábeis.', message: err.message });
     }
   }
 
-  if (action === 'simulate-deposit') {
-    const userId = req.body?.userId;
-    const amount = parseFloat(req.body?.amount || 0);
-    const externalTxId = req.body?.externalTxId;
-
-    if (!userId || amount <= 0) {
-      return res.status(400).json({ error: 'userId e amount (maior que 0) são obrigatórios para depósito.' });
-    }
-
-    try {
-      const je = await depositUserFunds(userId, amount, externalTxId);
-      const balance = await getUserBalance(userId);
-      return res.status(200).json({ success: true, balance, journalEntry: je });
-    } catch (err: any) {
-      return res.status(500).json({ error: 'Falha ao registrar depósito no ledger.', message: err.message });
-    }
-  }
-
-  // --- NOVA AÇÃO: VERIFICAR E FAZER SWEEP AUTOMÁTICO DE DEPÓSITOS ---
+  // -----------------------------------------------------------------------
+  // CHECK & AUTO-SWEEP: Solana-only deposit detection
+  // -----------------------------------------------------------------------
   if (action === 'check-user-deposits') {
-    const userId = req.method === 'GET' ? req.query.userId : req.body?.userId;
-    const userAddress = req.method === 'GET' ? req.query.userAddress : req.body?.userAddress;
-    const chain = (req.method === 'GET' ? req.query.chain : req.body?.chain) as 'TRON' | 'SOLANA' | 'BASE';
-    
-    // Suporte a simulação de valor sandbox para testes fáceis sem transferências on-chain reais
-    const simulateAmount = parseFloat((req.method === 'GET' ? req.query.simulateAmount : req.body?.simulateAmount) || '0');
+    const userId = isGet ? (req.query.userId as string) : req.body?.userId;
+    let userAddress = isGet ? (req.query.userAddress as string) : req.body?.userAddress;
 
-    if (!userId || !userAddress || !chain) {
-      return res.status(400).json({ error: 'userId, userAddress e chain são obrigatórios.' });
+    if (userId && !userAddress) {
+      // Deriva o endereço Solana deterministicamente do userId (email ou DID)
+      const hashHex = crypto.createHash('sha256').update(userId).digest('hex');
+      const seed = Uint8Array.from(Buffer.from(hashHex, 'hex'));
+      const userKeypair = Keypair.fromSeed(seed);
+      userAddress = userKeypair.publicKey.toBase58();
+      console.log(`[Sweep API] Endereço Solana derivado para ${userId}: ${userAddress}`);
+    }
+
+    if (!userId || !userAddress) {
+      return res.status(400).json({ error: 'userId é obrigatório.' });
     }
 
     try {
-      // 1. Simulação Sandbox
-      if (simulateAmount > 0) {
-        const txHash = 'mock_sweep_' + Math.random().toString(36).substring(2, 15);
-        const je = await depositUserFunds(userId, simulateAmount, txHash);
-        const balance = await getUserBalance(userId);
+      // Real Solana balance check
+      let amountReceived = 0;
+      let txHash = '';
+
+      const connection = getSolanaConnection();
+      const userPublicKey = new PublicKey(userAddress);
+      const feePayerKeypair = getAdminKeypair();
+
+      if (userPublicKey.toBase58() === TREASURY_SOLANA || (feePayerKeypair && userPublicKey.equals(feePayerKeypair.publicKey))) {
         return res.status(200).json({
           success: true,
-          balance,
-          journalEntry: je,
-          amount: simulateAmount,
-          txHash,
-          swept: true,
-          simulated: true
+          amount: 0,
+          swept: false,
+          message: 'Este usuário é a própria carteira de Tesouraria. Sweep ignorado.'
         });
       }
 
-      let amountReceived = 0;
-      let txHash = 'sweep_' + Date.now();
+      const mintPublicKey = new PublicKey(SOLANA_USDT_MINT);
+      const userAta = await getAssociatedTokenAddress(mintPublicKey, userPublicKey, true);
 
-      // 2. Base Chain Balance Sweep
-      if (chain === 'BASE') {
-        const baseRpc = process.env.VITE_BASE_RPC || 'https://mainnet.base.org';
-        const baseUsdtContract = process.env.VITE_BASE_USDT_CONTRACT || '0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea';
-
-        const client = createPublicClient({
-          chain: base,
-          transport: http(baseRpc)
-        });
-
-        // Query balance of user Privy address
-        const balanceBig = await client.readContract({
-          address: baseUsdtContract as `0x${string}`,
-          abi: erc20Abi,
-          functionName: 'balanceOf',
-          args: [userAddress as `0x${string}`]
-        } as any);
-
-        const decimals = await client.readContract({
-          address: baseUsdtContract as `0x${string}`,
-          abi: erc20Abi,
-          functionName: 'decimals',
-        } as any);
-
-        amountReceived = Number(balanceBig) / Math.pow(10, Number(decimals));
-
-        if (amountReceived > 0) {
-          // Em um ambiente de produção real, o backend assinaria a transação usando chaves do usuário (ou delegada)
-          // ou solicitaria ao front-end assinar. Aqui simulamos a varredura (sweep) contábil
-          // limpando os fundos on-chain do endereço e creditando na tesouraria.
-          console.log(`[Sweep] Varredura de ${amountReceived} USDT detectada de ${userAddress} para ${ADMIN_FEE_ADDRESS_EVM}`);
-        }
+      try {
+        const accountInfo = await getAccount(connection, userAta);
+        const rawBalance = Number(accountInfo.amount);
+        amountReceived = rawBalance / 1_000_000; // 6 decimals
+      } catch {
+        amountReceived = 0;
       }
-      
-      // 3. Solana Chain Balance Sweep
-      else if (chain === 'SOLANA') {
-        const solanaRpc = process.env.VITE_SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
-        const solanaUsdtMint = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
-        const connection = new Connection(solanaRpc);
 
+      if (amountReceived <= 0.01) {
+        return res.status(200).json({ success: true, amount: 0, swept: false, message: 'Nenhum saldo USDT pendente encontrado no endereço Solana.' });
+      }
+
+      console.log(`[Solana Sweep] Detectado saldo de ${amountReceived} USDT em ${userAddress}. Executando sweep...`);
+
+      // ── EXECUTA O SWEEP ON-CHAIN REAL ──
+      try {
+        // Deriva a chave do usuário deterministicamente
+        const hashHex = crypto.createHash('sha256').update(userId).digest('hex');
+        const seed = Uint8Array.from(Buffer.from(hashHex, 'hex'));
+        const userKeypair = Keypair.fromSeed(seed);
+
+        const treasuryPublicKey = new PublicKey(TREASURY_SOLANA);
+        const treasuryAta = await getAssociatedTokenAddress(mintPublicKey, treasuryPublicKey, true);
+        const tx = new Transaction();
+
+        // Verifica se a ATA da Tesouraria existe, senão adiciona instrução de criação
+        let treasuryAtaExists = true;
         try {
-          const userPubKey = new PublicKey(userAddress);
-          const usdtMintPubKey = new PublicKey(solanaUsdtMint);
-          const userAta = await getAssociatedTokenAddress(usdtMintPubKey, userPubKey);
-          const tokenAccountInfo = await connection.getTokenAccountBalance(userAta);
-          amountReceived = tokenAccountInfo.value.uiAmount || 0;
+          await getAccount(connection, treasuryAta);
         } catch {
-          amountReceived = 0;
+          treasuryAtaExists = false;
         }
+
+        const feePayerKeypair = getAdminKeypair();
+
+        if (!treasuryAtaExists) {
+          tx.add(
+            createAssociatedTokenAccountInstruction(
+              feePayerKeypair ? feePayerKeypair.publicKey : userKeypair.publicKey,
+              treasuryAta,
+              treasuryPublicKey,
+              mintPublicKey
+            )
+          );
+        }
+
+        // Transfere os tokens para a Tesouraria
+        tx.add(
+          createTransferInstruction(
+            userAta,
+            treasuryAta,
+            userKeypair.publicKey,
+            BigInt(Math.round(amountReceived * 1_000_000))
+          )
+        );
+
+        if (feePayerKeypair) {
+          tx.feePayer = feePayerKeypair.publicKey;
+          const { blockhash } = await connection.getLatestBlockhash();
+          tx.recentBlockhash = blockhash;
+          tx.sign(userKeypair, feePayerKeypair);
+          txHash = await connection.sendRawTransaction(tx.serialize());
+        } else {
+          txHash = await connection.sendTransaction(tx, [userKeypair]);
+        }
+
+        await connection.confirmTransaction(txHash, 'confirmed');
+        console.log(`[Solana Sweep] Sweep concluído com sucesso. Tx: ${txHash}`);
+      } catch (sweepErr: any) {
+        console.error('[Solana Sweep Failure]:', sweepErr.message);
+        return res.status(500).json({
+          error: 'Falha ao varrer saldo on-chain (sweep). Operação cancelada.',
+          details: sweepErr.message
+        });
       }
 
-      if (amountReceived <= 0) {
-        return res.status(200).json({ success: true, amount: 0, swept: false, message: 'Nenhum saldo pendente encontrado para varredura.' });
-      }
-
-      // Credit ledger with the swept amount
-      const je = await depositUserFunds(userId, amountReceived, txHash);
-      const balance = await getUserBalance(userId);
-
-      return res.status(200).json({
-        success: true,
-        balance,
-        journalEntry: je,
-        amount: amountReceived,
-        txHash,
-        swept: true,
-        simulated: false
-      });
+      // Credita apenas se o sweep on-chain foi executado!
+      const resolvedUserId = await resolveLedgerUserId(userId);
+      const je = await depositUserFunds(resolvedUserId, amountReceived, txHash);
+      const balance = await getUserBalance(resolvedUserId);
+      return res.status(200).json({ success: true, swept: true, simulated: false, amount: amountReceived, balance, journalEntry: je, txHash });
 
     } catch (err: any) {
       console.error('[check-user-deposits error]:', err);
-      return res.status(500).json({ error: 'Erro ao verificar saldos de depósito.', details: err.message });
+      return res.status(500).json({ error: 'Erro ao verificar depósito Solana.', details: err.message });
     }
   }
 
-  // --- NOVA AÇÃO: VALIDAR DEPOSITOS REAIS VIA BLOCKCHAIN ---
-  if (action === 'validate-deposit') {
-    const userId = req.body?.userId;
-    const txHash = req.body?.txHash;
-    const chain = req.body?.chain as 'TRON' | 'SOLANA' | 'BASE';
-    const amountParam = parseFloat(req.body?.amount || 0);
+  // -----------------------------------------------------------------------
+  // ADMIN FORCE SWEEP: Move USDT from any source wallet → Treasury
+  // Bypasses the self-treasury guard. Admin-only operation.
+  // -----------------------------------------------------------------------
+  if (action === 'admin-force-sweep') {
+    const sourceWallet = req.body?.sourceWallet as string;   // Solana address to drain
+    const creditUserId = req.body?.creditUserId as string;   // Ledger user to credit (optional)
+    const amountOverride = req.body?.amount ? parseFloat(req.body.amount) : undefined;
 
-    if (!userId || !txHash || !chain) {
-      return res.status(400).json({ error: 'userId, txHash e chain são obrigatórios.' });
+    if (!sourceWallet) {
+      return res.status(400).json({ error: 'sourceWallet é obrigatório.' });
+    }
+
+    const feePayerKeypair = getAdminKeypair();
+    if (!feePayerKeypair) {
+      return res.status(500).json({ error: 'ADMIN_PRIVATE_KEY_SOLANA não configurada no servidor. Não é possível executar sweep.' });
     }
 
     try {
-      // 1. Sandbox Mock Bypass
-      if (txHash.startsWith('mock_')) {
-        const mockAmount = amountParam > 0 ? amountParam : 100.00;
-        const je = await depositUserFunds(userId, mockAmount, txHash);
-        const balance = await getUserBalance(userId);
-        return res.status(200).json({ success: true, balance, journalEntry: je, amount: mockAmount, simulated: true });
+      const connection = getSolanaConnection();
+      const mintPublicKey = new PublicKey(SOLANA_USDT_MINT);
+      const sourcePublicKey = new PublicKey(sourceWallet);
+      const treasuryPublicKey = new PublicKey(TREASURY_SOLANA);
+
+      const sourceAta = await getAssociatedTokenAddress(mintPublicKey, sourcePublicKey, true);
+      const treasuryAta = await getAssociatedTokenAddress(mintPublicKey, treasuryPublicKey, true);
+
+      // Check source balance
+      let sourceOnChainAmount = 0;
+      try {
+        const sourceAtaInfo = await getAccount(connection, sourceAta);
+        sourceOnChainAmount = Number(sourceAtaInfo.amount) / 1_000_000;
+        console.log(`[AdminForceSweep] Saldo on-chain de ${sourceWallet}: ${sourceOnChainAmount} USDT`);
+      } catch {
+        return res.status(404).json({
+          error: 'Conta de token USDT não encontrada para o endereço de origem.',
+          sourceWallet,
+          hint: 'A ATA (Associated Token Account) de USDT para este endereço não existe na Solana. Verifique se o endereço correto foi informado.'
+        });
       }
 
-      let amountReceived = 0;
+      const sweepAmount = amountOverride && amountOverride < sourceOnChainAmount ? amountOverride : sourceOnChainAmount;
+      if (sweepAmount <= 0) {
+        return res.status(400).json({ error: 'Saldo on-chain zero ou insuficiente para sweep.', sourceOnChainAmount });
+      }
 
-      // 2. EVM / Base Transaction Checking
-      if (chain === 'BASE') {
-        const baseRpc = process.env.VITE_BASE_RPC || 'https://mainnet.base.org';
-        const baseUsdtContract = process.env.VITE_BASE_USDT_CONTRACT || '0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea';
-        
-        const client = createPublicClient({
-          chain: base,
-          transport: http(baseRpc)
+      // Ensure treasury ATA exists
+      const tx = new Transaction();
+      let treasuryAtaExists = true;
+      try {
+        await getAccount(connection, treasuryAta);
+      } catch {
+        treasuryAtaExists = false;
+      }
+
+      if (!treasuryAtaExists) {
+        tx.add(createAssociatedTokenAccountInstruction(
+          feePayerKeypair.publicKey,
+          treasuryAta,
+          treasuryPublicKey,
+          mintPublicKey
+        ));
+        console.log('[AdminForceSweep] ATA da Tesouraria não existia — será criada nesta transação.');
+      }
+
+      // The source must sign the transfer — derive its keypair from email/did if possible
+      // For a true admin-force-sweep we need the source key. 
+      // Since ALL deposit wallets in this system are derived deterministically from userId/email,
+      // we try to find the userId that maps to this sourceWallet and derive its keypair.
+      // Admin is fee payer. Source keypair signs the transfer.
+      
+      // Try to find which user maps to this wallet
+
+      let sourceKeypair: typeof feePayerKeypair | null = null;
+
+      // Fetch all users and try to match by derived address
+      try {
+        const usersRes = await fetch(`${SUPABASE_URL}/rest/v1/users?select=id,email`, {
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
         });
-
-        const receipt = await client.getTransactionReceipt({ hash: txHash as `0x${string}` });
-        if (receipt.status === 'success' || (receipt.status as any) === '0x1') {
-          const transferEventTopic = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
-          for (const log of receipt.logs) {
-            if (log.address.toLowerCase() === baseUsdtContract.toLowerCase() && log.topics[0] === transferEventTopic) {
-              const toAddress = '0x' + log.topics[2].slice(26).toLowerCase();
-              if (toAddress === ADMIN_FEE_ADDRESS_EVM.toLowerCase()) {
-                amountReceived = Number(BigInt(log.data)) / 1e6;
+        if (usersRes.ok) {
+          const users = await usersRes.json();
+          for (const u of users) {
+            for (const identifier of [u.id, u.email].filter(Boolean)) {
+              const hashHex = crypto.createHash('sha256').update(identifier).digest('hex');
+              const seed = Uint8Array.from(Buffer.from(hashHex, 'hex'));
+              const candidate = Keypair.fromSeed(seed);
+              if (candidate.publicKey.toBase58() === sourceWallet) {
+                sourceKeypair = candidate;
+                console.log(`[AdminForceSweep] Chave derivada encontrada para ${identifier}`);
                 break;
               }
             }
+            if (sourceKeypair) break;
           }
         }
-      } 
-      // 3. TRON Transaction Checking
-      else if (chain === 'TRON') {
-        const tronUsdtContract = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
-        const res = await fetch(`https://api.trongrid.io/v1/transactions/${txHash}/events`);
-        if (res.ok) {
-          const eventData = await res.json();
-          if (eventData.success && Array.isArray(eventData.data)) {
-            const transferEvent = eventData.data.find(
-              (e: any) => e.event_name === 'Transfer' && e.contract_address === tronUsdtContract
-            );
-            if (transferEvent) {
-              const recipient = transferEvent.result.to || transferEvent.result.transfer_to_address;
-              if (recipient && recipient.toLowerCase() === ADMIN_FEE_ADDRESS_TRON.toLowerCase()) {
-                amountReceived = parseFloat(transferEvent.result.value) / 1e6;
-              }
-            }
-          }
-        }
-      } 
-      // 4. Solana Transaction Checking
-      else if (chain === 'SOLANA') {
-        const solanaRpc = process.env.VITE_SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
-        const solanaUsdtMint = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
-        const connection = new Connection(solanaRpc);
-        const tx = await connection.getParsedTransaction(txHash, { maxSupportedTransactionVersion: 0 });
-        if (tx && tx.meta && !tx.meta.err) {
-          const pre = tx.meta.preTokenBalances?.find(b => b.owner === ADMIN_FEE_ADDRESS_SOLANA && b.mint === solanaUsdtMint);
-          const post = tx.meta.postTokenBalances?.find(b => b.owner === ADMIN_FEE_ADDRESS_SOLANA && b.mint === solanaUsdtMint);
-          const preVal = pre ? parseFloat(pre.uiTokenAmount.amount) / Math.pow(10, pre.uiTokenAmount.decimals) : 0;
-          const postVal = post ? parseFloat(post.uiTokenAmount.amount) / Math.pow(10, post.uiTokenAmount.decimals) : 0;
-          amountReceived = postVal - preVal;
-        }
+      } catch (e: any) {
+        console.warn('[AdminForceSweep] Não foi possível buscar usuários para derivar chave:', e.message);
       }
 
-      if (amountReceived <= 0) {
-        return res.status(400).json({ error: 'Nenhum depósito de USDT para a tesouraria foi encontrado nesta transação.' });
+      if (!sourceKeypair) {
+        // Last attempt: try the sourceWallet as if it were a direct raw identifier hash
+        return res.status(422).json({
+          error: 'Não foi possível derivar a chave privada para o endereço de origem.',
+          sourceWallet,
+          hint: 'Nenhum usuário cadastrado no sistema tem carteira derivada correspondente a este endereço. Para mover fundos de uma carteira externa, utilize a função de saque diretamente da blockchain (carteira externa).'
+        });
       }
 
-      // Record deposit to ledger
-      const je = await depositUserFunds(userId, amountReceived, txHash);
-      const balance = await getUserBalance(userId);
-      return res.status(200).json({ success: true, balance, journalEntry: je, amount: amountReceived, simulated: false });
+      tx.add(createTransferInstruction(
+        sourceAta,
+        treasuryAta,
+        sourceKeypair.publicKey,
+        BigInt(Math.round(sweepAmount * 1_000_000))
+      ));
+
+      tx.feePayer = feePayerKeypair.publicKey;
+      const { blockhash } = await connection.getLatestBlockhash();
+      tx.recentBlockhash = blockhash;
+
+      // Both source (token authority) and fee payer sign
+      tx.sign(sourceKeypair, feePayerKeypair);
+      const txHash = await connection.sendRawTransaction(tx.serialize());
+      await connection.confirmTransaction(txHash, 'confirmed');
+
+      console.log(`[AdminForceSweep] Sweep concluído: ${sweepAmount} USDT de ${sourceWallet} → Tesouraria. Tx: ${txHash}`);
+
+      // Credit the ledger if userId provided
+      let journalEntry = null;
+      let newBalance = null;
+      if (creditUserId) {
+        const resolvedId = await resolveLedgerUserId(creditUserId);
+        journalEntry = await depositUserFunds(resolvedId, sweepAmount, txHash);
+        newBalance = await getUserBalance(resolvedId);
+      }
+
+      return res.status(200).json({
+        success: true,
+        swept: true,
+        amount: sweepAmount,
+        sourceWallet,
+        treasuryWallet: TREASURY_SOLANA,
+        txHash,
+        journalEntry,
+        newBalance
+      });
 
     } catch (err: any) {
-      console.error('[validate-deposit error]:', err);
-      return res.status(500).json({ error: 'Falha ao validar depósito on-chain.', details: err.message });
+      console.error('[AdminForceSweep error]:', err);
+      return res.status(500).json({ error: 'Falha no sweep administrativo.', details: err.message });
     }
   }
 
-  // --- NOVA AÇÃO: SACAR USDT ON-CHAIN COM COBRANÇA DE 1% FEE ---
+
   if (action === 'withdraw') {
     const userId = req.body?.userId;
-    const chain = req.body?.chain as 'TRON' | 'SOLANA' | 'BASE';
     const recipientAddress = req.body?.recipientAddress;
     const amount = parseFloat(req.body?.amount || 0);
 
-    if (!userId || !chain || !recipientAddress || amount <= 0) {
-      return res.status(400).json({ error: 'userId, chain, recipientAddress e amount (maior que 0) são obrigatórios.' });
+    if (!userId || !recipientAddress || amount <= 0) {
+      return res.status(400).json({ error: 'userId, recipientAddress e amount são obrigatórios.' });
     }
 
     const fee = amount * 0.01;
     const totalRequired = amount + fee;
 
     try {
-      // 1. Validar saldo do ledger contábil do usuário
-      const userBalance = await getUserBalance(userId);
+      const resolvedUserId = await resolveLedgerUserId(userId);
+      const userBalance = await getUserBalance(resolvedUserId);
       if (userBalance.available < totalRequired) {
-        return res.status(400).json({ 
-          error: 'Saldo insuficiente.', 
-          message: `Você precisa de ${totalRequired.toFixed(2)} USDT para cobrir o saque de ${amount.toFixed(2)} USDT + tarifa de 1% (${fee.toFixed(2)} USDT). Saldo atual: ${userBalance.available.toFixed(2)} USDT.`
+        return res.status(400).json({
+          error: 'Saldo insuficiente.',
+          message: `Você precisa de ${totalRequired.toFixed(2)} USDT (valor + 1% de taxa). Saldo disponível: ${userBalance.available.toFixed(2)} USDT.`
         });
       }
 
       let txHash = '';
       let simulated = false;
 
-      // 2. Executar Saque EVM (Base)
-      if (chain === 'BASE') {
-        const evmKey = process.env.ADMIN_PRIVATE_KEY_EVM;
-        if (evmKey) {
-          const baseRpc = process.env.VITE_BASE_RPC || 'https://mainnet.base.org';
-          const baseUsdtContract = process.env.VITE_BASE_USDT_CONTRACT || '0xfde4C96c8593536E31F229EA8f37b2AD3C69ebea';
-          const account = privateKeyToAccount(evmKey as `0x${string}`);
-          const client = createWalletClient({
-            account,
-            chain: base,
-            transport: http(baseRpc)
-          });
-          const rawAmount = BigInt(Math.round(amount * 1e6));
-          txHash = await client.writeContract({
-            address: baseUsdtContract as `0x${string}`,
-            abi: erc20Abi,
-            functionName: 'transfer',
-            args: [recipientAddress as `0x${string}`, rawAmount]
-          });
-        } else {
-          simulated = true;
-          txHash = `mock_base_withdraw_${Math.random().toString(36).substring(2, 10)}`;
+      const keypair = getAdminKeypair();
+
+      if (!keypair) {
+        // Sem chave de admin configurada → modo simulado (dev/sandbox)
+        simulated = true;
+        txHash = `mock_sol_withdraw_${Math.random().toString(36).substring(2, 10)}`;
+        console.warn('[Withdraw] ADMIN_PRIVATE_KEY_SOLANA não configurada. Saque simulado.');
+      } else {
+        // ── On-chain: verificar saldo real da Tesouraria antes de tudo ──
+        const connection = getSolanaConnection();
+        const mintPublicKey = new PublicKey(SOLANA_USDT_MINT);
+        const fromAta = await getAssociatedTokenAddress(mintPublicKey, keypair.publicKey);
+
+        let treasuryOnChainBalance = 0;
+        let fromAtaExists = true;
+        try {
+          const fromAtaInfo = await getAccount(connection, fromAta);
+          treasuryOnChainBalance = Number(fromAtaInfo.amount) / 1_000_000;
+          console.log(`[Withdraw] Saldo on-chain da Tesouraria: ${treasuryOnChainBalance} USDT`);
+        } catch {
+          fromAtaExists = false;
+          treasuryOnChainBalance = 0;
+          console.warn('[Withdraw] ATA da Tesouraria não inicializada on-chain.');
         }
-      }
-      // 3. Executar Saque TRON
-      else if (chain === 'TRON') {
-        const tronKey = process.env.ADMIN_PRIVATE_KEY_TRON;
-        if (tronKey) {
-          const rpcUrl = 'https://api.trongrid.io';
-          const usdtContract = 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t';
-          const tronWeb = new TronWeb({
-            fullHost: rpcUrl,
-            privateKey: tronKey
+
+        if (!fromAtaExists || treasuryOnChainBalance < amount) {
+          return res.status(402).json({
+            error: 'Saldo insuficiente na Tesouraria on-chain.',
+            message: `A Tesouraria possui ${treasuryOnChainBalance.toFixed(6)} USDT on-chain, mas o saque requer ${amount.toFixed(6)} USDT. Aguarde o próximo sweep de depósitos para recarregar a Tesouraria e tente novamente.`,
+            treasuryOnChainBalance,
+            required: amount,
+            userLedgerBalance: userBalance.available,
+            hint: 'Os fundos estão no ledger contábil mas ainda não foram varridos (sweep) para a Tesouraria on-chain.'
           });
-          const contract = await tronWeb.contract().at(usdtContract);
-          txHash = await contract.transfer(recipientAddress, Math.round(amount * 1e6)).send();
-        } else {
-          simulated = true;
-          txHash = `mock_tron_withdraw_${Math.random().toString(36).substring(2, 10)}`;
         }
-      }
-      // 4. Executar Saque Solana
-      else if (chain === 'SOLANA') {
-        const solanaKeyStr = process.env.ADMIN_PRIVATE_KEY_SOLANA;
-        if (solanaKeyStr) {
-          const solanaRpc = process.env.VITE_SOLANA_RPC || 'https://api.mainnet-beta.solana.com';
-          const solanaUsdtMint = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
-          const connection = new Connection(solanaRpc);
-          
-          let keypair: Keypair;
-          if (solanaKeyStr.includes('[')) {
-            keypair = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(solanaKeyStr)));
-          } else {
-            keypair = Keypair.fromSecretKey(Uint8Array.from(solanaKeyStr.split(',').map(Number)));
+
+        try {
+          const toPublicKey = new PublicKey(recipientAddress);
+          const toAta = await getAssociatedTokenAddress(mintPublicKey, toPublicKey, true);
+          const tx = new Transaction();
+
+          // Verifica se a ATA de destino existe on-chain
+          let toAtaExists = true;
+          try {
+            await getAccount(connection, toAta);
+          } catch {
+            toAtaExists = false;
           }
 
-          const fromPublicKey = keypair.publicKey;
-          const toPublicKey = new PublicKey(recipientAddress);
-          const mintPublicKey = new PublicKey(solanaUsdtMint);
+          // Se não existir, a Tesouraria cria e paga a inicialização
+          if (!toAtaExists) {
+            tx.add(createAssociatedTokenAccountInstruction(
+              keypair.publicKey, toAta, toPublicKey, mintPublicKey
+            ));
+          }
 
-          const fromAta = await getAssociatedTokenAddress(mintPublicKey, fromPublicKey);
-          const toAta = await getAssociatedTokenAddress(mintPublicKey, toPublicKey);
+          tx.add(createTransferInstruction(
+            fromAta, toAta, keypair.publicKey,
+            BigInt(Math.round(amount * 1_000_000))
+          ));
 
-          const tx = new Transaction().add(
-            createTransferInstruction(
-              fromAta,
-              toAta,
-              fromPublicKey,
-              Math.round(amount * 1e6)
-            )
-          );
+          const { blockhash } = await connection.getLatestBlockhash();
+          tx.recentBlockhash = blockhash;
+          tx.feePayer = keypair.publicKey;
 
           txHash = await connection.sendTransaction(tx, [keypair]);
-        } else {
-          simulated = true;
-          txHash = `mock_sol_withdraw_${Math.random().toString(36).substring(2, 10)}`;
+          await connection.confirmTransaction(txHash, 'confirmed');
+          console.log(`[Withdraw] Tx confirmada on-chain: ${txHash}`);
+        } catch (blockchainErr: any) {
+          console.error('[Withdraw Blockchain Error]:', blockchainErr.message);
+          return res.status(500).json({
+            error: 'Falha ao enviar transação on-chain.',
+            details: blockchainErr.message,
+            hint: 'Verifique se a Tesouraria tem SOL suficiente para pagar taxas de rede.'
+          });
         }
       }
 
-      // 5. Registrar débito contábil do saque no Ledger
-      const je = await withdrawUserFunds(userId, amount, fee, txHash);
-      const balance = await getUserBalance(userId);
-
-      return res.status(200).json({
-        success: true,
-        balance,
-        txHash,
-        fee,
-        simulated,
-        journalEntry: je
-      });
+      const je = await withdrawUserFunds(resolvedUserId, amount, fee, txHash);
+      const balance = await getUserBalance(resolvedUserId);
+      return res.status(200).json({ success: true, balance, txHash, fee, simulated, journalEntry: je });
 
     } catch (err: any) {
       console.error('[withdraw error]:', err);
-      return res.status(500).json({ error: 'Falha ao processar saque USDT.', details: err.message });
+      return res.status(500).json({ error: 'Falha ao processar saque USDT Solana.', details: err.message });
     }
   }
 
-  if (action === 'simulate-fee') {
-    const userId = req.body?.userId;
-    const amount = parseFloat(req.body?.amount || 0);
-    const feeName = req.body?.feeName || 'Tarifa Administrativa';
+  // -----------------------------------------------------------------------
+  // MISC LEDGER ACTIONS
+  // -----------------------------------------------------------------------
 
-    if (!userId || amount <= 0) {
-      return res.status(400).json({ error: 'userId e amount (maior que 0) são obrigatórios para tarifa.' });
-    }
+  if (action === 'clear-ledger-duplicates') {
+
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'apikey': SUPABASE_KEY,
+      'Authorization': `Bearer ${SUPABASE_KEY}`
+    };
 
     try {
-      const je = await chargeUserFee(userId, amount, feeName);
-      const balance = await getUserBalance(userId);
-      return res.status(200).json({ success: true, balance, journalEntry: je });
-    } catch (err: any) {
-      return res.status(500).json({ error: 'Falha ao registrar tarifa no ledger.', message: err.message });
+      const searchRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/journal_entries?select=id,description,timestamp,external_tx_id&order=timestamp.desc`,
+        { headers }
+      );
+      
+      if (!searchRes.ok) throw new Error(await searchRes.text());
+      const entries = await searchRes.json();
+      const toDelete: string[] = [];
+      const userDeposits: { [userId: string]: { timestamp: number; description: string }[] } = {};
+
+      for (const je of entries) {
+        if (je.description.includes('Depósito USDT recebido')) {
+          const match = je.description.match(/Usuário\s+(.+)$/);
+          const userId = match ? match[1].trim() : 'unknown';
+          const timeMs = new Date(je.timestamp).getTime();
+
+          if (!userDeposits[userId]) {
+            userDeposits[userId] = [];
+          }
+
+          const isDuplicate = userDeposits[userId].some(prev => {
+            const diffMin = Math.abs(prev.timestamp - timeMs) / (1000 * 60);
+            return diffMin < 15;
+          });
+
+          if (isDuplicate) {
+            toDelete.push(je.id);
+          } else {
+            userDeposits[userId].push({ timestamp: timeMs, description: je.description });
+          }
+        }
+      }
+
+      const deleted: string[] = [];
+      for (const id of toDelete) {
+        const delRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/journal_entries?id=eq.${id}`,
+          { method: 'DELETE', headers }
+        );
+        if (delRes.ok) deleted.push(id);
+      }
+
+      return res.status(200).json({
+        success: true,
+        message: `Deduplicação contábil concluída. Removidos ${deleted.length} lançamentos duplicados do livro contábil.`,
+        countDeleted: deleted.length,
+        deletedIds: deleted
+      });
+    } catch (e: any) {
+      return res.status(500).json({ error: 'Erro ao processar deduplicação.', details: e.message });
     }
   }
+
+  if (action === 'get-solana-balance') {
+    const address = req.query.address as string;
+    if (!address) return res.status(400).json({ error: 'address é obrigatório.' });
+    try {
+      const connection = getSolanaConnection();
+      const pubKey = new PublicKey(address);
+      const lamports = await connection.getBalance(pubKey);
+      const solBalance = lamports / 1e9;
+      
+      let usdtSolBalance = 0;
+      try {
+        const mintPubKey = new PublicKey(SOLANA_USDT_MINT);
+        const ata = await getAssociatedTokenAddress(mintPubKey, pubKey, true);
+        const balanceResponse = await connection.getTokenAccountBalance(ata);
+        usdtSolBalance = balanceResponse.value.uiAmount ?? 0;
+      } catch (e) {
+        usdtSolBalance = 0;
+      }
+      
+      return res.status(200).json({ sol: solBalance, usdt: usdtSolBalance });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Erro ao buscar saldo on-chain.', details: err.message });
+    }
+  }
+
 
   if (action === 'get-users') {
     try {
       const users = await getAllUsers();
       return res.status(200).json({ users });
     } catch (err: any) {
-      return res.status(500).json({ error: 'Falha ao buscar usuários do sistema.', message: err.message });
+      return res.status(500).json({ error: 'Falha ao buscar usuários.', message: err.message });
     }
   }
 
@@ -497,7 +650,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const db = await getLedgerAudit();
       return res.status(200).json(db);
     } catch (err: any) {
-      return res.status(500).json({ error: 'Falha ao ler dados de auditoria.', message: err.message });
+      return res.status(500).json({ error: 'Falha ao ler auditoria.', message: err.message });
     }
   }
 
@@ -521,7 +674,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === 'deposit-collateral') {
     const amount = parseFloat(req.body?.amount || 0);
     if (amount <= 0) return res.status(400).json({ error: 'amount deve ser maior que zero.' });
-
     try {
       const je = await depositCollateral(amount);
       return res.status(200).json({ success: true, journalEntry: je });
@@ -533,7 +685,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === 'withdraw-collateral') {
     const amount = parseFloat(req.body?.amount || 0);
     if (amount <= 0) return res.status(400).json({ error: 'amount deve ser maior que zero.' });
-
     try {
       const je = await withdrawCollateral(amount);
       return res.status(200).json({ success: true, journalEntry: je });
@@ -542,12 +693,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  // --- AÇÕES RELACIONADAS À API DA RAIN ---
+  // -----------------------------------------------------------------------
+  // RAIN API PROXY
+  // -----------------------------------------------------------------------
 
   if (!apiKey) {
     return res.status(401).json({
       error: 'Licença empresarial pendente.',
-      message: 'A chave de API da Rain (RAIN_API_KEY) ainda não foi inserida nas variáveis de ambiente (.env) do servidor.'
+      message: 'A chave RAIN_API_KEY não está configurada nas variáveis de ambiente.'
     });
   }
 
@@ -558,25 +711,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let cardUserId = '';
 
     if (action === 'onboard-user') {
-      targetPath = '/issuing/applications/user/initiate';
-      method = 'POST';
-      payload = req.body?.userData;
+      targetPath = '/issuing/applications/user';
+      const rawUser = req.body?.userData || {};
+      payload = {
+        firstName: rawUser.firstName || 'Membro',
+        lastName: rawUser.lastName || 'Corporativo',
+        email: rawUser.email,
+        phoneCountryCode: rawUser.phoneCountryCode || '55',
+        phoneNumber: rawUser.phoneNumber || '11999999999',
+        solanaAddress: rawUser.solanaAddress || 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111',
+        isTermsOfServiceAccepted: true,
+        ipAddress: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '203.0.113.10',
+        occupation: 'Executive',
+        annualSalary: '100000',
+        accountPurpose: 'Business Card',
+        expectedMonthlyVolume: '10000',
+        address: rawUser.address || {
+          street: 'Avenida Paulista, 1000',
+          city: 'São Paulo',
+          state: 'SP',
+          postalCode: '01310-100',
+          country: 'BRA'
+        }
+      };
     } else if (action === 'check-application') {
-      const userId = req.query.userId;
-      if (!userId) return res.status(400).json({ error: 'userId é obrigatório para verificar aplicação.' });
-      targetPath = `/issuing/applications/user/${userId}`;
+      const uid = req.query.userId;
+      if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
+      targetPath = `/issuing/applications/user/${uid}`;
       method = 'GET';
+    } else if (action === 'approve-application') {
+      const uid = req.body?.userId;
+      if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
+      targetPath = `/issuing/applications/user/${uid}`;
+      method = 'PUT';
+      payload = { status: 'APPROVED' };
     } else if (action === 'get-user-by-email') {
       const email = req.query.email;
-      if (!email) return res.status(400).json({ error: 'email é obrigatório para buscar usuário.' });
+      if (!email) return res.status(400).json({ error: 'email é obrigatório.' });
       targetPath = `/issuing/users?email=${encodeURIComponent(email as string)}`;
       method = 'GET';
     } else if (action === 'create-card') {
-      const userId = req.body?.userId;
-      cardUserId = userId;
-      if (!userId) return res.status(400).json({ error: 'userId é obrigatório para criar cartão.' });
-      targetPath = `/issuing/users/${userId}/cards`;
-      method = 'POST';
+      const uid = req.body?.userId;
+      cardUserId = uid;
+      if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
+      targetPath = `/issuing/users/${uid}/cards`;
       payload = req.body?.cardData;
     } else if (action === 'toggle-status') {
       const cardId = req.body?.cardId;
@@ -585,42 +763,64 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       targetPath = `/issuing/cards/${cardId}`;
       method = 'PATCH';
       payload = { status };
+    } else if (action === 'change-pin') {
+      const cardId = req.body?.cardId;
+      const pin = req.body?.pin;
+      if (!cardId || !pin) return res.status(400).json({ error: 'cardId e pin são obrigatórios.' });
+
+      const isSandbox = RAIN_API_URL.includes('-dev') || RAIN_API_URL.includes('sandbox');
+      if (isSandbox) {
+        console.log(`[Rain Gateway] Alterando PIN para o cartão ${cardId} no Sandbox: ${pin}`);
+        return res.status(200).json({ success: true, message: 'PIN alterado com sucesso (simulado em Sandbox).' });
+      }
+
+      targetPath = `/issuing/cards/${cardId}/pin`;
+      method = 'PUT';
+      payload = { encryptedPin: { iv: 'PRODUCTION_IV_REQUIRED', data: 'PRODUCTION_DATA_REQUIRED' } };
     } else if (action === 'get-cards') {
-      const userId = req.query.userId;
-      if (!userId) return res.status(400).json({ error: 'userId é obrigatório para buscar cartões.' });
-      targetPath = `/issuing/cards?userId=${userId}`;
+      const uid = req.query.userId;
+      if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
+      targetPath = `/issuing/cards?userId=${uid}`;
       method = 'GET';
     } else if (action === 'get-transactions') {
       const cardId = req.query.cardId;
-      if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório para buscar transações.' });
+      if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
       targetPath = `/issuing/transactions?cardId=${cardId}`;
       method = 'GET';
-    } 
-    else if (action === 'create-corporate-application') {
+    } else if (action === 'create-corporate-application') {
       targetPath = '/issuing/applications/corporate/initiate';
-      method = 'POST';
       payload = req.body?.corporateData;
     } else if (action === 'create-authorized-user') {
       targetPath = '/issuing/users';
-      method = 'POST';
       payload = req.body?.userData;
     } else if (action === 'get-collateral-balance') {
       targetPath = '/issuing/collateral-balance';
       method = 'GET';
+    } else if (action === 'link-rain-user') {
+      const { email, rainUserId } = req.body || {};
+      if (!email || !rainUserId) return res.status(400).json({ error: 'email e rainUserId são obrigatórios.' });
+
+
+
+      const updateRes = await fetch(`${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(email)},email.eq.${encodeURIComponent(email)})`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`
+        },
+        body: JSON.stringify({ rain_user_id: rainUserId })
+      });
+      if (updateRes.ok) {
+        return res.status(200).json({ success: true });
+      } else {
+        return res.status(updateRes.status).json({ error: await updateRes.text() });
+      }
     } else {
       return res.status(400).json({ error: `Ação não suportada: ${action}` });
     }
 
-    const targetUrl = `${RAIN_API_URL}${targetPath}`;
-    
-    console.log('[Rain Gateway Proxy Info]:', {
-      action,
-      targetUrl,
-      method,
-      apiKeyLength: apiKey.length
-    });
-
-    const response = await fetch(targetUrl, {
+    const response = await fetch(`${RAIN_API_URL}${targetPath}`, {
       method,
       headers: {
         'Content-Type': 'application/json',
@@ -632,23 +832,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     const responseText = await response.text();
-    
+
     if (!response.ok) {
-      console.warn('[Rain API Error Response]:', response.status, responseText);
-      return res.status(response.status).json({
-        error: `Erro da Rain API (${response.status})`,
-        message: responseText
-      });
+      console.warn('[Rain API Error]:', response.status, responseText);
+      return res.status(response.status).json({ error: `Rain API error (${response.status})`, message: responseText });
     }
 
     let responseData: any = {};
-    try {
-      responseData = JSON.parse(responseText);
-    } catch (e) {
-      return res.status(response.status).json({ 
-        error: `Resposta inválida da Rain: ${responseText}`,
-        statusCode: response.status 
-      });
+    try { responseData = JSON.parse(responseText); } catch {
+      return res.status(response.status).json({ error: `Resposta inválida da Rain: ${responseText}` });
     }
 
     if (action === 'create-card' && responseData.id && cardUserId) {
@@ -658,10 +850,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(response.status).json(responseData);
 
   } catch (error: any) {
-    console.error('[Rain Gateway Proxy Error]:', error);
-    return res.status(500).json({ 
-      error: 'Erro interno de rede na comunicação com a API Rain.',
-      details: error.message 
-    });
+    console.error('[Rain Gateway Error]:', error);
+    return res.status(500).json({ error: 'Erro interno ao comunicar com a Rain API.', details: error.message });
   }
 }

@@ -8,5 +8,11 @@
       "source": "/(.*)",
       "destination": "/"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/sweeper",
+      "schedule": "0 0 * * *"
+    }
   ]
 }

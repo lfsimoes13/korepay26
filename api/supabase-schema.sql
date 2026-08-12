@@ -72,6 +72,12 @@ CREATE POLICY "Allow service role full access cards" ON public.cards FOR ALL TO 
 CREATE POLICY "Allow service role full access journal_entries" ON public.journal_entries FOR ALL TO service_role USING (true);
 CREATE POLICY "Allow service role full access ledger_legs" ON public.ledger_legs FOR ALL TO service_role USING (true);
 
+-- Políticas RLS adicionais para usuários autenticados via JWT Privy integrado (opcional)
+CREATE POLICY "Allow users to read their own profile" ON public.users FOR SELECT TO authenticated USING (id = auth.uid() OR email = auth.jwt()->>'email');
+CREATE POLICY "Allow users to read their own cards" ON public.cards FOR SELECT TO authenticated USING (user_id = auth.uid());
+CREATE POLICY "Allow users to read their own ledger legs" ON public.ledger_legs FOR SELECT TO authenticated USING (account_id = 'user_' || auth.uid() OR account_id = 'user_' || auth.jwt()->>'email');
+CREATE POLICY "Allow users to read their own active holds" ON public.active_holds FOR SELECT TO authenticated USING (user_id = auth.uid() OR user_id = auth.jwt()->>'email');
+
 -- 5. Função RPC para inserção atômica de lançamentos de partidas dobradas (Garante transações ACID)
 CREATE OR REPLACE FUNCTION public.create_journal_entry(
   p_id TEXT,

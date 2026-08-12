@@ -37,33 +37,7 @@ function getAdminKeypair(): Keypair | null {
 }
 
 async function resolveLedgerUserId(user: { id: string; email?: string }): Promise<string> {
-  if (!user.id || !user.id.startsWith('did:privy:')) {
-    return user.email || user.id;
-  }
-
-  const SUPABASE_URL = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
-  const SUPABASE_KEY = process.env.SUPABASE_KEY || 'sb_publishable_Snz7ri8M0h3VJIo-AeY3UA_xY9-Ragc';
-  try {
-    const userRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(user.id)}&select=email`,
-      {
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`
-        }
-      }
-    );
-    if (userRes.ok) {
-      const uData = await userRes.json();
-      if (uData.length > 0 && uData[0].email) {
-        return uData[0].email;
-      }
-    }
-  } catch (err: any) {
-    console.error('[Sweeper] Erro ao mapear Privy DID para email:', err.message);
-  }
-
-  return user.email || user.id;
+  return user.id;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

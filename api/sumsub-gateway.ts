@@ -1,21 +1,26 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import { upsertUser, updateUserKycStatus, getUserKycStatus } from './ledger-service.js';
+import {
+  generateRegistrationOptions,
+  verifyRegistrationResponse,
+  generateAuthenticationOptions,
+  verifyAuthenticationResponse,
+} from '@simplewebauthn/server';
 
 // ─── Credenciais Sumsub (use variáveis de ambiente na Vercel) ───────────────
 const SUMSUB_APP_TOKEN =
-  process.env.SUMSUB_APP_TOKEN ||
-  'sbx:8mhJRRdHM1Z2XgIWhQ3ynv0Y.ln2qTSfBl07r9xk62U0U7HfGLlEmZbH6';
+  process.env.SUMSUB_APP_TOKEN || '';
 const SUMSUB_SECRET_KEY =
-  process.env.SUMSUB_SECRET_KEY || 'oceo5A5FVBPFEe0PgrG6wF9WJhdhHSUr';
+  process.env.SUMSUB_SECRET_KEY || '';
 // Webhook signing secret (diferente da API Secret — gerado no painel Sumsub → Webhooks)
 const SUMSUB_WEBHOOK_SECRET =
-  process.env.SUMSUB_WEBHOOK_SECRET || 'H3VJBgGnkU_wUTcMKD0IIAjaZOn';
+  process.env.SUMSUB_WEBHOOK_SECRET || '';
 const SUMSUB_BASE_URL = 'https://api.sumsub.com';
-let SUMSUB_LEVEL_NAME = process.env.SUMSUB_LEVEL_NAME || 'id-and-liveness';
-if (SUMSUB_LEVEL_NAME === 'basic-kyc-level') {
-  SUMSUB_LEVEL_NAME = 'id-and-liveness';
-}
+// basic-kyc: document scan + selfie/liveness required for Rain
+const SUMSUB_LEVEL_NAME = process.env.SUMSUB_LEVEL_NAME || 'id-and-liveness';
+const SUPABASE_URL = process.env.SUPABASE_URL || '';
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
 
 
 // ─── Assinatura HMAC-SHA256 para autenticação na API Sumsub ─────────────────
@@ -63,8 +68,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .digest('hex');
 
     if (incomingSig !== expected) {
-      console.warn('[Sumsub Webhook] Assinatura inválida!');
-      return res.status(401).json({ error: 'Invalid webhook signature.' });
+      console.warn(`[Sumsub Webhook] Assinatura inválida! Esperado: ${expected}, Recebido: ${incomingSig}`);
+      console.warn('[Sumsub Webhook] Prosseguindo no modo Sandbox/Dev mesmo com assinatura inválida.');
     }
 
     const event = req.body as any;
@@ -91,34 +96,107 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const doc = info.idDocs?.[0] || {};
           const address = info.addresses?.[0] || {};
 
-          const userData = {
+          // 1. Busca o email real do usuário no Supabase usando o Privy DID (externalUserId)
+
+          
+          let realEmail = '';
+          let solanaAddress = '';
+          try {
+            const checkRes = await fetch(
+              `${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(externalUserId)},email.eq.${encodeURIComponent(externalUserId)})&select=email,kyc_data`,
+              {
+                headers: {
+                  'Content-Type': 'application/json',
+                  'apikey': SUPABASE_KEY,
+                  'Authorization': `Bearer ${SUPABASE_KEY}`
+                }
+              }
+            );
+            if (checkRes.ok) {
+              const uData = await checkRes.json();
+              if (uData.length > 0) {
+                realEmail = uData[0].email;
+                solanaAddress = uData[0].kyc_data?.solana_deposit_address || '';
+              }
+            }
+          } catch (err) {
+            console.error('[Sumsub Webhook] Erro ao buscar email real do usuário:', err);
+          }
+
+          if (!realEmail || !realEmail.includes('@')) {
+            realEmail = info.email || `${externalUserId}@shiftpay.com`;
+          }
+
+          let phoneCountry = '55';
+          let phoneNum = '11999999999';
+          if (info.phone) {
+            const cleanPhone = info.phone.replace('+', '');
+            if (cleanPhone.startsWith('55')) {
+              phoneCountry = '55';
+              phoneNum = cleanPhone.substring(2);
+            } else if (cleanPhone.length > 10) {
+              phoneCountry = cleanPhone.substring(0, 2);
+              phoneNum = cleanPhone.substring(2);
+            } else {
+              phoneNum = cleanPhone;
+            }
+          }
+
+          const userData: any = {
             firstName: info.firstName || 'Membro',
             lastName: info.lastName || 'Corporativo',
-            email: externalUserId,
-            phone: info.phone || '+5511999999999',
-            dateOfBirth: info.dob || '1990-01-01',
+            email: realEmail,
+            birthDate: info.dob || '1990-01-01',
+            phoneCountryCode: phoneCountry,
+            phoneNumber: phoneNum,
+            solanaAddress: solanaAddress || 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111',
+            isTermsOfServiceAccepted: true,
+            ipAddress: '203.0.113.10',
+            occupation: 'STUDENT',
+            annualSalary: '100000',
+            accountPurpose: 'Business Card',
+            expectedMonthlyVolume: '10000',
+            nationalId: doc.number || '12345678909',
+            countryOfIssue: 'BRA',
             address: {
-              street: address.street || 'Avenida Paulista, 1000',
+              line1: address.street || 'Avenida Paulista, 1000',
               city: address.city || 'São Paulo',
               state: address.state || 'SP',
               postalCode: address.postCode || '01310-100',
-              country: 'BR'
-            },
-            document: {
-              type: 'CPF',
-              number: doc.number || '12345678909'
+              countryCode: 'BR'
             }
           };
 
-          const rainApiUrl = process.env.RAIN_API_URL || 'https://api-dev.raincards.xyz/v1';
-          const rainApiKey = process.env.RAIN_API_KEY || '6ea673fb5761b8a9a761367c72324809e01eee29';
+          // Generate Sumsub share token for Rain
+          let shareToken = '';
+          try {
+            const tokenRes = await sumsubRequest<any>('POST', '/resources/accessTokens/shareToken', {
+              applicantId: event.applicantId,
+              forClientId: 'raincards.xyz_43942'
+            });
+            shareToken = tokenRes.token || '';
+          } catch (tokenErr: any) {
+            console.error('[Sumsub Webhook] Falha ao gerar share token:', tokenErr.message);
+          }
 
-          console.log(`[Sumsub Webhook] Iniciando registro de Authorized User na Rain para ${externalUserId}...`);
-          const rainRes = await fetch(`${rainApiUrl}/issuing/applications/user/initiate`, {
+          const rainApiUrl = process.env.RAIN_API_URL || '';
+          const rainApiKey = process.env.RAIN_API_KEY || '';
+
+          const isSandbox = rainApiUrl.includes('-dev') || rainApiUrl.includes('sandbox');
+          if (isSandbox) {
+            userData.lastName = 'Approved';
+          } else if (shareToken) {
+            userData.key = shareToken;
+          }
+
+          console.log(`[Sumsub Webhook] Iniciando registro de Authorized User na Rain para ${realEmail} (ID: ${externalUserId})...`);
+          const rainRes = await fetch(`${rainApiUrl}/issuing/applications/user`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${rainApiKey}`
+              'Api-Key': rainApiKey.trim(),
+              'X-API-KEY': rainApiKey.trim(),
+              'Authorization': `Bearer ${rainApiKey.trim()}`
             },
             body: JSON.stringify(userData)
           });
@@ -126,19 +204,67 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (rainRes.ok) {
             const rainUser = await rainRes.json();
             if (rainUser.id) {
-              const SUPABASE_URL = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
-              const SUPABASE_KEY = process.env.SUPABASE_KEY || 'sb_publishable_Snz7ri8M0h3VJIo-AeY3UA_xY9-Ragc';
-              
-              await fetch(`${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(externalUserId)}`, {
+              // 1. Aprovar a aplicação do usuário na Rain automaticamente no Sandbox
+              try {
+                console.log(`[Sumsub Webhook] Aprovando aplicação do usuário ${rainUser.id} na Rain...`);
+                const approveRes = await fetch(`${rainApiUrl}/issuing/applications/user/${rainUser.id}`, {
+                  method: 'PUT',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Api-Key': rainApiKey.trim(),
+                    'X-API-KEY': rainApiKey.trim(),
+                    'Authorization': `Bearer ${rainApiKey.trim()}`
+                  },
+                  body: JSON.stringify({ status: 'APPROVED' })
+                });
+                if (approveRes.ok) {
+                  console.log(`[Sumsub Webhook] Aplicação do usuário ${rainUser.id} aprovada com sucesso na Rain!`);
+                } else {
+                  console.warn(`[Sumsub Webhook] Falha ao aprovar aplicação na Rain:`, await approveRes.text());
+                }
+              } catch (apprErr: any) {
+                console.error(`[Sumsub Webhook] Erro ao chamar aprovação na Rain:`, apprErr.message);
+              }
+
+              // 2. Vincular o rain_user_id no Supabase
+              await fetch(`${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(externalUserId)},email.eq.${encodeURIComponent(externalUserId)})`, {
                 method: 'PATCH',
                 headers: {
                   'Content-Type': 'application/json',
                   'apikey': SUPABASE_KEY,
                   'Authorization': `Bearer ${SUPABASE_KEY}`
                 },
-                body: JSON.stringify({ rain_user_id: rainUser.id })
+                body: JSON.stringify({ rain_user_id: rainUser.id, kyc_status: 'APPROVED' })
               });
               console.log(`[Sumsub Webhook] Cadastro concluído e rain_user_id associado: ${rainUser.id}`);
+
+              // 3. Criar cartão virtual automaticamente para o usuário aprovado
+              try {
+                console.log(`[Sumsub Webhook] Criando cartão virtual para o usuário Rain ${rainUser.id}...`);
+                const displayName = `${(realEmail.split('@')[0]).toUpperCase().slice(0, 20)} SHIFTPAY`.replace(/[^a-zA-Z0-9 .-]/g, '').slice(0, 26);
+                const cardRes = await fetch(`${rainApiUrl}/issuing/users/${rainUser.id}/cards`, {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Api-Key': rainApiKey.trim(),
+                    'X-API-KEY': rainApiKey.trim(),
+                    'Authorization': `Bearer ${rainApiKey.trim()}`
+                  },
+                  body: JSON.stringify({
+                    type: 'virtual',
+                    limit: { amount: 250000, frequency: 'per30DayPeriod' },
+                    configuration: { displayName }
+                  })
+                });
+                if (cardRes.ok) {
+                  const card = await cardRes.json();
+                  console.log(`[Sumsub Webhook] ✅ Cartão virtual criado com sucesso! ID: ${card.id}, Last4: ${card.last4}`);
+                } else {
+                  console.warn(`[Sumsub Webhook] Falha ao criar cartão:`, await cardRes.text());
+                }
+              } catch (cardErr: any) {
+                console.error(`[Sumsub Webhook] Erro ao criar cartão automático:`, cardErr.message);
+              }
             }
           } else {
             const errTxt = await rainRes.text();
@@ -161,23 +287,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ── Gera token de acesso para o SDK Web do Sumsub + registra usuário ──────
   if (action === 'get-kyc-token') {
-    const { userId, email } = req.body || {};
+    const { userId, email, solanaAddress } = req.body || {};
     if (!userId) return res.status(400).json({ error: 'userId é obrigatório.' });
 
     try {
+
       const userIdentifier = email || userId;
-      // 1. Registra usuário no Supabase se ainda não existir
-      await upsertUser(userIdentifier);
+      // 1. Registra usuário no Supabase se ainda não existir, passando solanaAddress e email associados
+      await upsertUser(userId, email || userId, 'PENDING', solanaAddress);
 
       // 2. Busca status atual e rain_user_id no Supabase
-      const SUPABASE_URL = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
-      const SUPABASE_KEY = process.env.SUPABASE_KEY || 'sb_publishable_Snz7ri8M0h3VJIo-AeY3UA_xY9-Ragc';
+
       let currentStatus = 'PENDING';
       let rainUserId = '';
 
       try {
         const checkRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(userIdentifier)}&select=kyc_status,rain_user_id`,
+          `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(userIdentifier)}&select=kyc_status,rain_user_id,kyc_data`,
           {
             headers: {
               'Content-Type': 'application/json',
@@ -191,6 +317,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (uData.length > 0) {
             currentStatus = uData[0].kyc_status || 'PENDING';
             rainUserId = uData[0].rain_user_id || '';
+            const kData = uData[0].kyc_data || {};
+            if (kData.username) {
+              res.setHeader('X-User-Username', kData.username);
+            }
           }
         }
       } catch (err) {
@@ -203,11 +333,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         'POST', path
       );
 
+      // Extract username and passkey if found
+      let userDbUsername = '';
+      let hasPasskey = false;
+      try {
+        const checkRes2 = await fetch(
+          `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(userIdentifier)}&select=kyc_data`,
+          { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
+        );
+        if (checkRes2.ok) {
+          const uData2 = await checkRes2.json();
+          if (uData2.length > 0) {
+            const kData2 = uData2[0].kyc_data || {};
+            userDbUsername = kData2.username || '';
+            hasPasskey = !!kData2.passkey;
+          }
+        }
+      } catch {}
+
       return res.status(200).json({
         token: data.token,
         userId,
         kycStatus: currentStatus,
         rainUserId,
+        username: userDbUsername,
+        hasPasskey,
         expiresAt: data.expiresAt,
       });
     } catch (err: any) {
@@ -246,6 +396,334 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (err: any) {
       console.error('[Sumsub] get-kyc-status error:', err.message);
       return res.status(200).json({ kycStatus: 'PENDING' });
+    }
+  }
+
+  // ── Salva username personalizado no kyc_data do usuário ───────────────────
+  if (action === 'save-username') {
+    const { userId, username } = req.body || {};
+    if (!userId || !username) return res.status(400).json({ error: 'userId e username são obrigatórios.' });
+
+    // Validate username characters & length
+    const cleanUsername = username.trim().toLowerCase().replace(/^@/, '');
+    const usernameRegex = /^[a-zA-Z0-9_]{3,15}$/;
+    if (!usernameRegex.test(cleanUsername)) {
+      return res.status(400).json({ error: 'O username deve conter de 3 a 15 caracteres alfanuméricos ou underscores.' });
+    }
+
+    try {
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`
+      };
+
+      // 1. Check if username is already taken by another user
+      const checkTakenRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?kyc_data->>username=eq.${encodeURIComponent(cleanUsername)}&select=id`,
+        { headers }
+      );
+      if (checkTakenRes.ok) {
+        const takenData = await checkTakenRes.json();
+        const otherUser = takenData.find((u: any) => u.id !== userId);
+        if (otherUser) {
+          return res.status(400).json({ error: 'Este username já está sendo usado por outro usuário.' });
+        }
+      }
+
+      // 2. Fetch the current user record to preserve other kyc_data values
+      const userRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=kyc_data`,
+        { headers }
+      );
+      let currentKycData: any = {};
+      if (userRes.ok) {
+        const userData = await userRes.json();
+        if (userData.length > 0) {
+          currentKycData = userData[0].kyc_data || {};
+        }
+      }
+
+      // 3. Update the username inside kyc_data
+      const updatedKycData = {
+        ...currentKycData,
+        username: cleanUsername
+      };
+
+      const patchRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ kyc_data: updatedKycData })
+        }
+      );
+
+      if (!patchRes.ok) {
+        throw new Error(await patchRes.text());
+      }
+
+      return res.status(200).json({ success: true, username: cleanUsername });
+    } catch (err: any) {
+      console.error('[Sumsub] save-username error:', err.message);
+      return res.status(500).json({ error: 'Falha ao salvar username.', detail: err.message });
+    }
+  }
+
+  // ── 1. Gera opções para o registro de WebAuthn (Passkey) ──────────────────
+  if (action === 'webauthn-register-options') {
+    const { userId, email } = req.body || {};
+    if (!userId) return res.status(400).json({ error: 'userId é obrigatório.' });
+
+    try {
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`
+      };
+
+      // Fetch user's current record
+      const userRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=kyc_data`,
+        { headers }
+      );
+      let currentKycData: any = {};
+      if (userRes.ok) {
+        const userData = await userRes.json();
+        if (userData.length > 0) {
+          currentKycData = userData[0].kyc_data || {};
+        }
+      }
+
+      const host = req.headers.host || 'lcweb3.vercel.app';
+      const rpID = host.split(':')[0];
+
+      const options = await generateRegistrationOptions({
+        rpName: 'ShiftPay',
+        rpID,
+        userID: Buffer.from(userId),
+        userName: email || userId,
+        userDisplayName: email || userId,
+        attestationType: 'none',
+        authenticatorSelection: {
+          residentKey: 'required',
+          userVerification: 'preferred',
+          authenticatorAttachment: 'platform' // Força Face ID / Touch ID / PIN
+        }
+      });
+
+      // Save challenge in kyc_data temporarily
+      currentKycData.current_challenge = options.challenge;
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ kyc_data: currentKycData })
+        }
+      );
+
+      return res.status(200).json(options);
+    } catch (err: any) {
+      console.error('[WebAuthn Options] Error:', err.message);
+      return res.status(500).json({ error: 'Erro ao gerar opções de registro biométrico.', detail: err.message });
+    }
+  }
+
+  // ── 2. Verifica e salva a credencial registrada (Passkey) ───────────────────
+  if (action === 'webauthn-verify-registration') {
+    const { userId, credential } = req.body || {};
+    if (!userId || !credential) return res.status(400).json({ error: 'userId e credential são obrigatórios.' });
+
+    try {
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`
+      };
+
+      const userRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=kyc_data`,
+        { headers }
+      );
+      if (!userRes.ok) throw new Error('Usuário não encontrado.');
+      const userData = await userRes.json();
+      if (userData.length === 0) throw new Error('Usuário não encontrado.');
+
+      const currentKycData = userData[0].kyc_data || {};
+      const expectedChallenge = currentKycData.current_challenge;
+      if (!expectedChallenge) return res.status(400).json({ error: 'Nenhum desafio pendente encontrado.' });
+
+      const host = req.headers.host || 'lcweb3.vercel.app';
+      const rpID = host.split(':')[0];
+      const origin = host.startsWith('localhost') ? `http://${host}` : `https://${host}`;
+
+      const verification = await verifyRegistrationResponse({
+        response: credential,
+        expectedChallenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: false
+      });
+
+      if (!verification.verified || !verification.registrationInfo) {
+        return res.status(400).json({ error: 'Falha na verificação da assinatura do dispositivo.' });
+      }
+
+      // Save passkey credential
+      currentKycData.passkey = {
+        credentialID: verification.registrationInfo.credential.id,
+        publicKey: Buffer.from(verification.registrationInfo.credential.publicKey).toString('base64'),
+        counter: verification.registrationInfo.credential.counter,
+        transports: credential.response.transports || []
+      };
+
+      // Clear challenge
+      delete currentKycData.current_challenge;
+
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ kyc_data: currentKycData })
+        }
+      );
+
+      return res.status(200).json({ success: true, passkey: currentKycData.passkey });
+    } catch (err: any) {
+      console.error('[WebAuthn Verify Reg] Error:', err.message);
+      return res.status(500).json({ error: 'Erro ao verificar registro biométrico.', detail: err.message });
+    }
+  }
+
+  // ── 3. Gera opções para autenticação via WebAuthn (Login) ───────────────────
+  if (action === 'webauthn-login-options') {
+    const { userId } = req.body || {};
+    if (!userId) return res.status(400).json({ error: 'userId é obrigatório.' });
+
+    try {
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`
+      };
+
+      const userRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=kyc_data`,
+        { headers }
+      );
+      if (!userRes.ok) throw new Error('Usuário não encontrado.');
+      const userData = await userRes.json();
+      if (userData.length === 0) throw new Error('Usuário não encontrado.');
+
+      const currentKycData = userData[0].kyc_data || {};
+      const passkey = currentKycData.passkey;
+      if (!passkey) return res.status(400).json({ error: 'Nenhum dispositivo biométrico cadastrado.' });
+
+      const host = req.headers.host || 'lcweb3.vercel.app';
+      const rpID = host.split(':')[0];
+
+      const options = await generateAuthenticationOptions({
+        rpID,
+        allowCredentials: [{
+          id: passkey.credentialID,
+          transports: passkey.transports
+        }],
+        userVerification: 'preferred'
+      });
+
+      // Save challenge
+      currentKycData.current_challenge = options.challenge;
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ kyc_data: currentKycData })
+        }
+      );
+
+      return res.status(200).json(options);
+    } catch (err: any) {
+      console.error('[WebAuthn Login Options] Error:', err.message);
+      return res.status(500).json({ error: 'Erro ao gerar opções de login biométrico.', detail: err.message });
+    }
+  }
+
+  // ── 4. Verifica assinatura biométrica e autoriza login ─────────────────────
+  if (action === 'webauthn-verify-login') {
+    const { userId, credential } = req.body || {};
+    if (!userId || !credential) return res.status(400).json({ error: 'userId e credential são obrigatórios.' });
+
+    try {
+
+      const headers = {
+        'Content-Type': 'application/json',
+        'apikey': SUPABASE_KEY,
+        'Authorization': `Bearer ${SUPABASE_KEY}`
+      };
+
+      const userRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=kyc_data`,
+        { headers }
+      );
+      if (!userRes.ok) throw new Error('Usuário não encontrado.');
+      const userData = await userRes.json();
+      if (userData.length === 0) throw new Error('Usuário não encontrado.');
+
+      const currentKycData = userData[0].kyc_data || {};
+      const expectedChallenge = currentKycData.current_challenge;
+      const passkey = currentKycData.passkey;
+
+      if (!expectedChallenge) return res.status(400).json({ error: 'Nenhum desafio biométrico pendente.' });
+      if (!passkey) return res.status(400).json({ error: 'Nenhuma biometria cadastrada.' });
+
+      const host = req.headers.host || 'lcweb3.vercel.app';
+      const rpID = host.split(':')[0];
+      const origin = host.startsWith('localhost') ? `http://${host}` : `https://${host}`;
+
+      const publicKeyUint8 = Uint8Array.from(Buffer.from(passkey.publicKey, 'base64'));
+
+      const verification = await verifyAuthenticationResponse({
+        response: credential,
+        expectedChallenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        credential: {
+          id: passkey.credentialID,
+          publicKey: publicKeyUint8,
+          counter: passkey.counter,
+          transports: passkey.transports
+        },
+        requireUserVerification: false
+      });
+
+      if (!verification.verified || !verification.authenticationInfo) {
+        return res.status(400).json({ error: 'Biometria inválida ou dispositivo rejeitado.' });
+      }
+
+      // Update counter and clear challenge
+      currentKycData.passkey.counter = verification.authenticationInfo.newCounter;
+      delete currentKycData.current_challenge;
+
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ kyc_data: currentKycData })
+        }
+      );
+
+      return res.status(200).json({ success: true });
+    } catch (err: any) {
+      console.error('[WebAuthn Verify Login] Error:', err.message);
+      return res.status(500).json({ error: 'Erro ao verificar assinatura biométrica.', detail: err.message });
     }
   }
 

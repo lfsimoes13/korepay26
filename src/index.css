@@ -8,15 +8,15 @@
   --bg-dark-card: rgba(255, 255, 255, 0.02);
   --bg-dark-input: rgba(255, 255, 255, 0.02);
   
-  --color-mint: #FF6600;
-  --color-mint-glow: rgba(255, 102, 0, 0.15);
-  --color-gold: #f0b83f;
-  --color-gold-glow: rgba(240, 184, 63, 0.1);
-  --color-red: #ff3344;
-  --color-blue: #0052ff;
+  --color-mint: #00e5a3;
+  --color-mint-glow: rgba(0, 229, 163, 0.15);
+  --color-gold: #facc15;
+  --color-gold-glow: rgba(250, 204, 21, 0.1);
+  --color-red: #ef4444;
+  --color-blue: #3b82f6;
   
   --color-primary: var(--color-mint);
-  --color-primary-hover: #E05500;
+  --color-primary-hover: #00b87c;
   --color-text-white: #ffffff;
   --color-text-gray: #8c8e8d;
   --color-text-secondary: var(--color-text-gray);
@@ -2398,7 +2398,7 @@ body {
   }
 
   /* Eliminate excessive empty space at the bottom of the screens */
-  .kast-screen > div {
+  .kast-screen > div:not(.kast-header) {
     min-height: 82vh !important;
     display: flex;
     flex-direction: column;

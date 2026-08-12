@@ -33,7 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método não suportado. Use POST.' });
   }
 
-  const signatureKey = process.env.RAIN_WEBHOOK_SIGNATURE || '94b69c070fae0d21510514458850837f98fc6034';
+  const signatureKey = process.env.RAIN_WEBHOOK_SIGNATURE || '';
   const incomingSignature = 
     req.headers['x-rain-signature'] || 
     req.headers['x-signature'] || 
@@ -69,14 +69,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.log('[Rain Webhook] Assinatura ausente ou chave não configurada. Continuando processamento sandbox.');
   }
 
-  const event = req.body?.event || req.body?.type;
-  const transactionData = req.body?.data || req.body;
+  const resource = req.body?.resource;
+  const action = req.body?.action;
 
-  if (!event) {
-    return res.status(400).json({ error: 'Parâmetro event/type não identificado no payload.' });
+  let event = req.body?.event || req.body?.type;
+  if (!event && resource && action) {
+    event = `${resource}.${action}`;
   }
 
-  console.log(`[Rain Webhook] Evento recebido: "${event}"`);
+  const transactionData = req.body?.body || req.body?.data || req.body;
+
+  if (!event) {
+    console.warn('[Rain Webhook] Payload sem event/type/resource:', JSON.stringify(req.body));
+    return res.status(400).json({ error: 'Parâmetro event/type/resource não identificado no payload.' });
+  }
+
+  console.log(`[Rain Webhook] Evento recebido: "${event}" (Resource: ${resource}, Action: ${action})`);
 
   // 1. EVENTO: SOLICITAÇÃO DE AUTORIZAÇÃO EM TEMPO REAL (REAL-TIME AUTH)
   if (event === 'transaction.authorization.request' || event === 'auth.request') {
@@ -140,7 +148,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         [
           { accountId: `user_${userId}`, book: 'card_pending', amount: totalAmountWithFee },
           { accountId: 'processor', book: 'processor_auth', amount: -amount },
-          { accountId: 'treasury', book: 'treasury_cash', amount: -feeAmount }
+          { accountId: 'treasury', book: 'fees', amount: -feeAmount }
         ],
         transactionId
       );
@@ -209,13 +217,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             // Reverte o hold contábil e a tarifa temporária
             { accountId: `user_${hold.userId}`, book: 'card_pending', amount: -(hold.amount + holdFee) }, 
             { accountId: 'processor', book: 'processor_auth', amount: hold.amount },       
-            { accountId: 'treasury', book: 'treasury_cash', amount: holdFee },       
+            { accountId: 'treasury', book: 'fees', amount: holdFee },       
 
             // Consolida a compra final e a tarifa final
             { accountId: `user_${hold.userId}`, book: 'card_posted', amount: amount },       
             { accountId: 'processor', book: 'processor_cash', amount: -amount },
             { accountId: `user_${hold.userId}`, book: 'fees', amount: clearedFee },
-            { accountId: 'treasury', book: 'treasury_cash', amount: -clearedFee }
+            { accountId: 'treasury', book: 'fees', amount: -clearedFee }
           ],
           clearingId
         );
@@ -231,7 +239,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             { accountId: `user_${userId}`, book: 'card_posted', amount: amount },
             { accountId: 'processor', book: 'processor_cash', amount: -amount },
             { accountId: `user_${userId}`, book: 'fees', amount: clearedFee },
-            { accountId: 'treasury', book: 'treasury_cash', amount: -clearedFee }
+            { accountId: 'treasury', book: 'fees', amount: -clearedFee }
           ],
           clearingId
         );
@@ -248,7 +256,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // 3. EVENTO: ATUALIZAÇÃO DE STATUS DE CARTÃO
-  if (event === 'card.status.updated' || event === 'card.status') {
+  if (event === 'card.status.updated' || event === 'card.status' || event === 'card.updated') {
     const cardId = transactionData.cardId || transactionData.id;
     const status = transactionData.status;
     console.log(`[Rain Webhook] Status do cartão ${cardId} atualizado para: ${status}`);
@@ -256,6 +264,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({
       received: true,
       message: `Status do cartão ${cardId} processado: ${status}`
+    });
+  }
+
+  // 4. EVENTO: ATUALIZAÇÃO DE USUÁRIO
+  if (event === 'user.updated' || event === 'user.created') {
+    const userId = transactionData.id;
+    const appStatus = transactionData.applicationStatus;
+    console.log(`[Rain Webhook] Status do usuário ${userId} atualizado no Rain para: ${appStatus}`);
+
+    return res.status(200).json({
+      received: true,
+      message: `Status do usuário ${userId} processado: ${appStatus}`
     });
   }
 

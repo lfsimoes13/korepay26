@@ -1,1109 +1,664 @@
 import React, { useState } from 'react';
-import { 
-  ArrowDownLeft, 
-  ArrowUpRight, 
-  History, 
-  Terminal,
-  RefreshCw,
-  Bell,
-  Home,
-  Wallet,
-  Settings as SettingsIcon,
-  Eye,
-  EyeOff,
-  X,
-  CreditCard,
-  User,
-  CheckCircle2,
-  AlertCircle,
-  Info,
-  Shield
-} from 'lucide-react';
-import type { MockWallet, MockTransaction } from '../utils/tronSim';
-import { LogsConsole } from './LogsConsole';
-import type { LogEntry } from './LogsConsole';
-// SettingsPanel is now rendered in a dedicated /admin view
-import { DepositPanel } from './DepositPanel';
+import { ArrowDownLeft, ArrowUpRight, CreditCard, History, RefreshCw, LogOut, Eye, EyeOff, ChevronRight, Search, Bell } from 'lucide-react';
+import type { AppUser, LedgerData, Transaction } from '../types';
+import DepositPanel from './DepositPanel';
 import { WithdrawPanel } from './WithdrawPanel';
 import { RainCardPanel } from './RainCardPanel';
-import { TronIcon, SolanaIcon, BaseIcon } from './NetworkIcons';
+
+// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface DashboardProps {
-  userWallet: MockWallet;
-  transactions: MockTransaction[];
-  onLogout: () => void;
-  logs: LogEntry[];
-  onClearLogs: () => void;
-  rpcUrl: string;
-  setRpcUrl: (val: string) => void;
-  privyAppId: string;
-  setPrivyAppId: (val: string) => void;
-  activeTab: 'overview' | 'swap' | 'settings';
-  setActiveTab: (tab: 'overview' | 'swap' | 'settings') => void;
+  user: AppUser;
+  ledger: LedgerData;
   balanceLoading: boolean;
-  handleManualRefresh: () => void;
-  usdtContract: string;
-  setUsdtContract: (val: string) => void;
-  solanaRpc: string;
-  setSolanaRpc: (val: string) => void;
-  solanaUsdtMint: string;
-  setSolanaUsdtMint: (val: string) => void;
-  baseRpc: string;
-  setBaseRpc: (val: string) => void;
-  baseUsdtContract: string;
-  setBaseUsdtContract: (val: string) => void;
-  ethereumRpc: string;
-  setEthereumRpc: (val: string) => void;
-  ethereumUsdtContract: string;
-  setEthereumUsdtContract: (val: string) => void;
-  isGaslessEnabled: boolean;
-  setIsGaslessEnabled: (val: boolean) => void;
-  solanaFeePayerPrivateKey?: string;
-
-  onSwap: (
-    chain: 'TRON' | 'SOLANA' | 'BASE',
-    fromToken: 'USDT' | 'TRX' | 'SOL' | 'ETH',
-    toToken: 'USDT' | 'TRX' | 'SOL' | 'ETH',
-    fromAmount: number,
-    toAmount: number,
-    quoteResponse?: any
-  ) => Promise<{ success: boolean; error?: string; txHash?: string }>;
-  logAction: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
-  onTransfer?: (recipient: string, amount: number, token: 'USDT' | 'TRX' | 'SOL' | 'ETH', chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM') => Promise<{ success: boolean; error?: string; txHash?: string }>;
   kycStatus: string;
+  onLogout: () => void;
+  onRefresh: () => void;
+  onStartKYC?: () => void;
+  logAction: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
 }
 
-type TabType = 'home' | 'card' | 'swap' | 'activity' | 'profile';
+type Tab = 'home' | 'deposit' | 'withdraw' | 'card';
 
-interface AnimatedCounterProps {
-  value: number;
-  duration?: number;
-  decimals?: number;
-}
+// ─── Animated Balance ─────────────────────────────────────────────────────────
 
-export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
-  value,
-  duration = 800,
-  decimals = 2,
-}) => {
-  const [displayValue, setDisplayValue] = React.useState(value);
-  const previousValueRef = React.useRef(value);
-  const animationRef = React.useRef<number | null>(null);
+function AnimatedBalance({ value }: { value: number }) {
+  const [display, setDisplay] = React.useState(value);
+  const prev = React.useRef(value);
 
   React.useEffect(() => {
-    const start = previousValueRef.current;
+    const start = prev.current;
     const end = value;
     if (start === end) return;
-
-    const startTime = performance.now();
-
-    const animate = (currentTime: number) => {
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-
-      // Easing function: easeOutQuad
-      const easeProgress = progress * (2 - progress);
-
-      const currentVal = start + (end - start) * easeProgress;
-      setDisplayValue(currentVal);
-
-      if (progress < 1) {
-        animationRef.current = requestAnimationFrame(animate);
-      } else {
-        previousValueRef.current = end;
-      }
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const p = Math.min((t - t0) / 700, 1);
+      setDisplay(start + (end - start) * (p * (2 - p)));
+      if (p < 1) requestAnimationFrame(tick);
+      else prev.current = end;
     };
+    requestAnimationFrame(tick);
+  }, [value]);
 
-    if (animationRef.current) {
-      cancelAnimationFrame(animationRef.current);
-    }
-    
-    animationRef.current = requestAnimationFrame(animate);
-
-    return () => {
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current);
-      }
-    };
-  }, [value, duration]);
-
-  const formatted = displayValue.toFixed(decimals);
-  
-  if (decimals === 2) {
-    const [integerPart, decimalPart] = formatted.split('.');
-    return (
-      <>
-        <span className="karta-balance-integer">{Number(integerPart).toLocaleString('pt-BR')}</span>
-        <span className="karta-balance-decimals">,{decimalPart}</span>
-      </>
-    );
-  }
-
+  const [int, dec] = display.toFixed(2).split('.');
   return (
     <span>
-      {displayValue.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}
+      <span style={{ fontSize: 34, fontWeight: 800, fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', color: '#fff' }}>${int}</span>
+      <span style={{ fontSize: 20, fontWeight: 600, color: 'rgba(255,255,255,0.45)', fontFamily: 'var(--font-display)' }}>.{dec}</span>
     </span>
   );
-};
+}
 
-export const Dashboard: React.FC<DashboardProps> = ({
-  userWallet,
-  transactions,
-  onLogout,
-  logs,
-  onClearLogs,
-  balanceLoading,
-  handleManualRefresh,
-  logAction,
-  kycStatus,
-}) => {
-  const [currentTab, setCurrentTab] = useState<TabType>('home');
-  const [balanceVisible, setBalanceVisible] = useState(true);
-  const [showLogsDrawer, setShowLogsDrawer] = useState(false);
-  const [showTxsDrawer, setShowTxsDrawer] = useState(false);
-  const [showReceiveDrawer, setShowReceiveDrawer] = useState(false);
-  const [showSendDrawer, setShowSendDrawer] = useState(false);
-  const [revealedPrivateKeyChain, setRevealedPrivateKeyChain] = useState<'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM' | null>(null);
-  const [showAvatarDrawer, setShowAvatarDrawer] = useState(false);
-  const [showRainCardDrawer, setShowRainCardDrawer] = useState(false);
+// ─── Transaction Item ─────────────────────────────────────────────────────────
 
-  // Ledger off-chain states
-  const [ledgerBalance, setLedgerBalance] = useState<{
-    due: number;
-    card_pending: number;
-    card_posted: number;
-    fees: number;
-    available: number;
-  }>({ due: 0, card_pending: 0, card_posted: 0, fees: 0, available: 0 });
-  const [ledgerTransactions, setLedgerTransactions] = useState<any[]>([]);
-  const [loadingLedger, setLoadingLedger] = useState(false);
+function TxItem({ tx }: { tx: Transaction }) {
+  const isIn = tx.impact > 0;
+  const date = new Date(tx.timestamp);
+  const timeStr = date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const dateStr = date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 
-  const fetchLedger = async () => {
-    if (!userWallet.email) {
-      setLedgerBalance({ due: 0, card_pending: 0, card_posted: 0, fees: 0, available: 0 });
-      setLedgerTransactions([]);
-      return;
-    }
-    const email = userWallet.email;
-    const realUserId = localStorage.getItem(`rain_user_id_${email}`);
-    if (!realUserId) {
-      setLedgerBalance({ due: 0, card_pending: 0, card_posted: 0, fees: 0, available: 0 });
-      setLedgerTransactions([]);
-      return;
-    }
-    setLoadingLedger(true);
-    try {
-      const res = await fetch(`/api/rain-gateway?action=get-ledger-balance&userId=${realUserId}`);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.balance) {
-          setLedgerBalance(data.balance);
-        }
-        if (data.transactions) {
-          setLedgerTransactions(data.transactions);
-        }
-      }
-    } catch (err) {
-      console.error('Error fetching ledger:', err);
-    } finally {
-      setLoadingLedger(false);
-    }
-  };
-
-  React.useEffect(() => {
-    fetchLedger();
-  }, [userWallet.email]);
-
-  const onRefreshAll = () => {
-    handleManualRefresh();
-    fetchLedger();
-  };
-
-  // Toast UI notifications state
-  interface Toast {
-    id: string;
-    type: 'info' | 'success' | 'error' | 'web3';
-    message: string;
-    removing?: boolean;
-  }
-
-  const [toasts, setToasts] = useState<Toast[]>([]);
-
-  const addToast = (type: 'info' | 'success' | 'error' | 'web3', message: string) => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setToasts((prev) => [...prev, { id, type, message }]);
-    
-    setTimeout(() => {
-      setToasts((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, removing: true } : t))
-      );
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 300);
-    }, 2900);
-  };
-
-  const wrappedLogAction = (type: 'info' | 'success' | 'error' | 'web3', msg: string) => {
-    logAction(type, msg);
-    
-    const lowercaseMsg = msg.toLowerCase();
-    const isVerboseInfo = type === 'info' && (
-      lowercaseMsg.includes('consultando') ||
-      lowercaseMsg.includes('pipeline') ||
-      lowercaseMsg.includes('iniciando derivação') ||
-      lowercaseMsg.includes('sincronizando') ||
-      lowercaseMsg.includes('aguarde')
-    );
-    if (!isVerboseInfo) {
-      addToast(type, msg);
-    }
-  };
-
-  const email = userWallet.email;
-  const realUserId = localStorage.getItem(`rain_user_id_${email}`);
-
-  // Total balance summation:
-  // Se o usuário está cadastrado no sandbox (banking mode), o saldo principal é o saldo contábil disponível.
-  // Caso contrário, somamos os saldos on-chain das carteiras Web3 do Privy.
-  const totalUsdt = realUserId 
-    ? ledgerBalance.available 
-    : (userWallet.usdtBalance + 
-       (userWallet.usdtSolBalance || 0) + 
-       (userWallet.usdtBaseBalance || 0) +
-       (userWallet.usdtEthBalance || 0));
-
-  // Filter transactions belonging to this user
-  const userTxs = transactions.filter((tx) => {
-    const isFromMe = 
-      tx.from === userWallet.address || 
-      tx.from === userWallet.solAddress || 
-      tx.from === userWallet.baseAddress;
-    const isToMe = 
-      tx.to === userWallet.address || 
-      tx.to === userWallet.solAddress || 
-      tx.to === userWallet.baseAddress;
-    return isFromMe || isToMe;
-  });
-
-
-  const truncateAddress = (addr: string) => {
-    if (!addr || addr === 'Não derivada') return '';
-    return `${addr.substring(0, 8)}...${addr.substring(addr.length - 8)}`;
-  };
-
-  const ShiftPayLogo = () => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-      <img src="/logo.png" alt="ShiftPay Logo" style={{ height: '22px', objectFit: 'contain' }} />
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 12,
+      padding: '12px 14px',
+      background: 'rgba(255, 255, 255, 0.02)',
+      borderRadius: '16px',
+      border: '1px solid rgba(255, 255, 255, 0.04)',
+      marginBottom: '8px'
+    }}>
+      <div style={{
+        width: 38, height: 38, borderRadius: '50%', flexShrink: 0,
+        background: isIn ? 'rgba(0,229,163,0.1)' : 'rgba(255,255,255,0.05)',
+        border: `1px solid ${isIn ? 'rgba(0,229,163,0.25)' : 'rgba(255,255,255,0.08)'}`,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: isIn ? 'var(--color-mint)' : 'rgba(255,255,255,0.7)'
+      }}>
+        {isIn ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#fff', marginBottom: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {tx.description}
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{dateStr} · {timeStr}</div>
+      </div>
+      <div style={{ textAlign: 'right', flexShrink: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 700, color: isIn ? 'var(--color-mint)' : '#fff' }}>
+          {isIn ? '+' : ''}{tx.impact.toFixed(2)}
+        </div>
+        <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>USDT</div>
+      </div>
     </div>
   );
+}
+
+// ─── Bottom Nav ───────────────────────────────────────────────────────────────
+
+function BottomNav({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Início', icon: <span style={{ fontSize: 18 }}>⌂</span> },
+    { id: 'deposit', label: 'Receber', icon: <ArrowDownLeft size={18} /> },
+    { id: 'withdraw', label: 'Pagar', icon: <ArrowUpRight size={18} /> },
+    { id: 'card', label: 'Cartão', icon: <CreditCard size={18} /> },
+  ];
+
+  return (
+    <div style={{
+      position: 'absolute', bottom: 0, left: 0, right: 0, height: 68,
+      background: 'rgba(5, 7, 12, 0.95)', backdropFilter: 'blur(30px)',
+      borderTop: '1px solid rgba(255,255,255,0.06)',
+      display: 'flex', alignItems: 'center', padding: '0 4px', zIndex: 100
+    }}>
+      {tabs.map(t => {
+        const isActive = active === t.id;
+        return (
+          <button key={t.id} onClick={() => onChange(t.id)}
+            style={{
+              flex: 1, height: '100%', display: 'flex', flexDirection: 'column',
+              alignItems: 'center', justifyContent: 'center', gap: 4,
+              background: 'none', border: 'none', cursor: 'pointer',
+              color: isActive ? 'var(--color-mint)' : 'var(--color-text-muted)',
+              transition: 'color 0.2s', padding: 0
+            }}
+          >
+            <div style={{
+              width: 36, height: 28, display: 'flex', alignItems: 'center', justifyContent: 'center',
+              borderRadius: 8, background: isActive ? 'rgba(0,229,163,0.12)' : 'transparent',
+              transition: 'background 0.2s'
+            }}>
+              {t.icon}
+            </div>
+            <span style={{ fontSize: 10, fontWeight: isActive ? 700 : 500, fontFamily: 'var(--font-sans)' }}>
+              {t.label}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── Main Dashboard ───────────────────────────────────────────────────────────
+
+export const Dashboard: React.FC<DashboardProps> = ({
+  user, ledger, balanceLoading, kycStatus, onLogout, onRefresh, onStartKYC, logAction
+}) => {
+  const [tab, setTab] = useState<Tab>('home');
+  const [hideBalance, setHideBalance] = useState(false);
+  const [depositBanner, setDepositBanner] = useState(false);
+
+  // Username states
+  const [userUsername, setUserUsername] = useState(user.username || '');
+  const [showUsernameModal, setShowUsernameModal] = useState(!user.username);
+  const [modalInput, setModalInput] = useState('');
+  const [modalError, setModalError] = useState('');
+  const [modalLoading, setModalLoading] = useState(false);
+
+  // Passkey states
+  const [userHasPasskey, setUserHasPasskey] = useState(user.hasPasskey || false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [passkeyError, setPasskeyError] = useState('');
+
+  const { available } = ledger.balance;
+  const displayUsername = userUsername ? `@${userUsername}` : user.email.split('@')[0];
+  const initials = (userUsername || user.email || 'SH').slice(0, 2).toUpperCase();
+  const recentTxs = [...ledger.transactions].slice(0, 8);
+
+  function handleDepositSuccess(amount: number) {
+    setDepositBanner(true);
+    logAction('success', `Depósito de ${amount} USDT creditado!`);
+    onRefresh();
+    setTimeout(() => setDepositBanner(false), 4000);
+  }
 
   return (
     <div className="kast-backdrop">
-      {/* Phone Mockup Frame / Widescreen App Container */}
-      <div className="kast-phone-frame kast-widescreen-frame">
-        {/* Dynamic Island Notch */}
-        <div className="kast-dynamic-island"></div>
+      <div className="kast-phone-frame" style={{ background: '#05070c' }}>
+        
+        {/* Glow ambient background effects */}
+        <div style={{
+          position: 'absolute', top: 0, left: 0, right: 0, height: '220px',
+          background: 'radial-gradient(circle at 50% -20%, rgba(59, 130, 246, 0.2), rgba(139, 92, 246, 0.05) 60%, transparent)',
+          pointerEvents: 'none', zIndex: 1
+        }} />
+        
+        <div className="kast-dynamic-island" style={{ zIndex: 10 }} />
 
-        {/* Floating Toast Container */}
-        {toasts.length > 0 && (
-          <div className="shift-toast-container">
-            {toasts.map((toast) => (
-              <div 
-                key={toast.id} 
-                className={`shift-toast-item ${toast.removing ? 'removing' : ''}`}
-              >
-                <div className={`shift-toast-icon ${toast.type}`}>
-                  {toast.type === 'success' && <CheckCircle2 size={14} />}
-                  {toast.type === 'error' && <AlertCircle size={14} />}
-                  {toast.type === 'info' && <Info size={14} />}
-                  {toast.type === 'web3' && <Terminal size={14} />}
-                </div>
-                <div className="shift-toast-message">{toast.message}</div>
+        <div className="kast-screen" style={{ zIndex: 2, display: 'flex', flexDirection: 'column' }}>
+
+          {/* ── Header ── */}
+          <div className="kast-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 28, zIndex: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{
+                width: 36, height: 36, borderRadius: '50%',
+                background: 'linear-gradient(135deg, #10b981, #059669)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 13, fontWeight: 800, color: '#fff', fontFamily: 'var(--font-display)',
+                boxShadow: '0 4px 10px rgba(16, 185, 129, 0.2)'
+              }}>
+                {initials}
               </div>
-            ))}
-          </div>
-        )}
-
-        {/* Desktop Sidebar (Visible on screens > 1024px) */}
-        <aside className="desktop-sidebar">
-          {/* Brand Logo */}
-          <div className="sidebar-brand" style={{ padding: '20px 24px', display: 'flex', alignItems: 'center', justifyContent: 'flex-start', borderBottom: '1px solid rgba(255, 255, 255, 0.03)', marginBottom: '16px', gap: '8px' }}>
-            <ShiftPayLogo />
-          </div>
-
-          {/* Mini-Widget Profile */}
-          <div className="sidebar-profile" onClick={() => setCurrentTab('profile')} title="Opções de Conta">
-            <div className="sidebar-avatar" style={{ border: '1px solid var(--color-mint)' }}>
-              {userWallet.email ? userWallet.email.charAt(0).toUpperCase() : 'U'}
+              <div style={{ textAlign: 'left' }}>
+                <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Bem-vindo de volta,</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {displayUsername}
+                </div>
+              </div>
             </div>
-            <div className="sidebar-profile-info">
-              <span className="profile-name">Minha Conta</span>
-              <span className="profile-email">{userWallet.email || 'Usuário Web3'}</span>
-            </div>
-          </div>
-
-          {/* Nav vertical options */}
-          <nav className="sidebar-nav">
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'home' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('home')}
-            >
-              <Home size={18} />
-              <span>Home</span>
-            </button>
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'card' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('card')}
-            >
-              <CreditCard size={18} />
-              <span>Cartão</span>
-            </button>
-
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'activity' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('activity')}
-            >
-              <History size={18} />
-              <span>Atividade</span>
-            </button>
-            <button 
-              className={`sidebar-nav-item ${currentTab === 'profile' ? 'active' : ''}`} 
-              onClick={() => setCurrentTab('profile')}
-            >
-              <User size={18} />
-              <span>Perfil</span>
-            </button>
-          </nav>
-
-          {/* Footer Actions */}
-          <div className="sidebar-footer">
-            <button 
-              className="sidebar-footer-btn logs-btn" 
-              onClick={() => setShowLogsDrawer(true)}
-              style={{ color: logs.some(l => l.type === 'error') ? 'var(--color-red)' : 'var(--color-mint)' }}
-            >
-              <Terminal size={14} />
-              <span>Logs Técnicos</span>
-            </button>
-            <button 
-              className="sidebar-footer-btn logout-btn" 
-              onClick={onLogout}
-            >
-              <ArrowUpRight size={14} style={{ transform: 'rotate(90deg)' }} />
-              <span>Desconectar / Sair</span>
-            </button>
-          </div>
-        </aside>
-
-        {/* Screen Scroll Container */}
-        <div className="kast-screen fade-in">
-          
-          {/* Header section matching high fidelity mockups */}
-          <header className="karta-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: '52px', marginBottom: '24px' }}>
-            <div onClick={() => setCurrentTab('home')} style={{ cursor: 'pointer' }}>
-              <ShiftPayLogo />
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              {/* Scan / Maximize button */}
-              <button 
-                onClick={() => alert("Leitor de QR Code para pagamentos em desenvolvimento para a próxima versão.")}
-                style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', cursor: 'pointer' }}
-                title="Scan QR Code"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-                  <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-                  <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-                  <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
-                </svg>
+            
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button style={iconBtnStyle}><Search size={14} /></button>
+              <button style={iconBtnStyle}><Bell size={14} /></button>
+              <button onClick={onRefresh} style={iconBtnStyle}>
+                <RefreshCw size={14} style={{ animation: balanceLoading ? 'spin 1s linear infinite' : 'none' }} />
               </button>
-
-              <button 
-                className="karta-chat-btn" 
-                onClick={() => setShowLogsDrawer(!showLogsDrawer)}
-                title="Mostrar Logs Técnicos"
-                style={{ 
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '50%',
-                  background: 'rgba(255,255,255,0.03)',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: logs.some(l => l.type === 'error') ? 'var(--color-red)' : '#ffffff',
-                  position: 'relative'
-                }}
-              >
-                <Bell size={18} />
-                {logs.length > 0 && (
-                  <span style={{ position: 'absolute', top: '2px', right: '2px', width: '8px', height: '8px', borderRadius: '50%', background: '#ff6600' }} />
-                )}
-              </button>
+              <button onClick={onLogout} style={iconBtnStyle}><LogOut size={14} /></button>
             </div>
-          </header>
+          </div>
 
-          {/* TAB 1: HOME (KARTA STYLE REDESIGN) */}
-          {currentTab === 'home' && (() => {
+          {/* ── Tab title (non-home) ── */}
+          {tab !== 'home' && (
+            <div style={{ fontSize: 18, fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: 20, color: '#fff', zIndex: 10 }}>
+              {{ deposit: 'Receber USDT', withdraw: 'Pagar / Sacar', card: 'Cartão Virtual' }[tab]}
+            </div>
+          )}
 
-            return (
-              <div className="tab-slide-fade">
-                {/* Total Balance Card */}
-                <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', position: 'relative', marginBottom: '24px' }}>
-                  <div style={{ fontSize: '10px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.12em', marginBottom: '8px', textTransform: 'uppercase' }}>
-                    {realUserId ? 'Saldo Disponível (Cartão/Ledger)' : 'Saldo Total Cripto'}
+          {/* ══════════════════════════ HOME ══════════════════════════ */}
+          {tab === 'home' && (
+            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflowY: 'auto', paddingBottom: 72 }} className="hide-scrollbar">
+              
+              {/* Balance centralizado */}
+              <div style={{ textAlign: 'center', marginBottom: 28, zIndex: 5 }}>
+                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 6, fontWeight: 500, letterSpacing: '0.05em' }}>
+                  Saldo Total
+                </div>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10, justifyContent: 'center' }}>
+                  {hideBalance
+                    ? <span style={{ fontSize: 32, fontWeight: 800, letterSpacing: 4, color: 'var(--color-text-muted)' }}>••••••</span>
+                    : balanceLoading
+                      ? <span style={{ fontSize: 32, fontWeight: 800, color: 'var(--color-text-muted)' }}>···</span>
+                      : <AnimatedBalance value={available} />
+                  }
+                  <button onClick={() => setHideBalance(!hideBalance)} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.3)', cursor: 'pointer', padding: 4 }}>
+                    {hideBalance ? <Eye size={16} /> : <EyeOff size={16} />}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginTop: 10 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-mint)', background: 'rgba(16, 185, 129, 0.08)', padding: '2px 8px', borderRadius: 12, border: '1px solid rgba(16, 185, 129, 0.15)' }}>
+                    ↗ +0.00%
+                  </div>
+                </div>
+              </div>
+
+              {/* Action buttons (Receber, Pagar, Cartão) - Premium Circular Pills */}
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 20, marginBottom: 26, zIndex: 5 }}>
+                
+                {/* RECEBER */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                  <button onClick={() => setTab('deposit')} style={actionCircleStyle}>
+                    <ArrowDownLeft size={20} color="var(--color-mint)" />
+                  </button>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>Receber</span>
+                </div>
+
+                {/* PAGAR */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                  <button onClick={() => setTab('withdraw')} style={actionCircleStyle}>
+                    <ArrowUpRight size={20} color="#fff" />
+                  </button>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>Pagar</span>
+                </div>
+
+                {/* CARTÃO */}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                  <button onClick={() => setTab('card')} style={actionCircleStyle}>
+                    <CreditCard size={18} color="#60a5fa" />
+                  </button>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>Cartão</span>
+                </div>
+
+              </div>
+
+              {/* Glowing Card (Portfolio Highlight / Banner) */}
+              <div style={{
+                background: 'linear-gradient(135deg, rgba(79, 70, 229, 0.15) 0%, rgba(124, 58, 237, 0.15) 100%)',
+                border: '1px solid rgba(139, 92, 246, 0.25)',
+                borderRadius: 22, padding: '18px 20px', marginBottom: 24, position: 'relative', overflow: 'hidden',
+                boxShadow: '0 8px 32px rgba(124, 58, 237, 0.08)'
+              }}>
+                <div style={{
+                  position: 'absolute', top: -30, right: -30, width: 90, height: 90, borderRadius: '50%',
+                  background: 'radial-gradient(circle, rgba(124, 58, 237, 0.3) 0%, transparent 70%)', pointerEvents: 'none'
+                }} />
+                
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#818cf8' }} />
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#818cf8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Cartão Virtual
+                  </span>
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#fff', lineHeight: 1.4, marginBottom: 6 }}>
+                  Pague com seu saldo USDT
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.6)', lineHeight: 1.5, marginBottom: 12 }}>
+                  Use o seu saldo contábil instantaneamente para fazer compras físicas ou online em milhões de estabelecimentos de forma segura.
+                </div>
+                
+                <button onClick={() => setTab('card')} style={{
+                  background: 'rgba(255,255,255,0.08)', border: 'none', color: '#fff',
+                  padding: '6px 12px', borderRadius: 10, fontSize: 10, fontWeight: 700,
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, transition: 'all 0.2s'
+                }}>
+                  Ativar ou ver meu cartão <ChevronRight size={10} />
+                </button>
+              </div>
+
+              {/* Ativos / Portfólio */}
+              <div style={{ marginBottom: 24 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.4)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 12 }}>
+                  Ativos
+                </div>
+                
+                {/* USDT Row */}
+                <div style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  padding: '14px 16px', background: 'rgba(255,255,255,0.02)',
+                  border: '1px solid rgba(255,255,255,0.05)', borderRadius: 18
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <div style={{
+                      width: 36, height: 36, borderRadius: '50%',
+                      background: 'rgba(16, 185, 129, 0.1)',
+                      border: '1px solid rgba(16, 185, 129, 0.2)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      fontSize: 16, color: 'var(--color-mint)'
+                    }}>
+                      T
+                    </div>
+                    <div style={{ textAlign: 'left' }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>USDT (Tether)</div>
+                      <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Solana Network</div>
+                    </div>
                   </div>
                   
-                  <div style={{ display: 'flex', alignItems: 'baseline' }}>
-                    <span style={{ fontSize: '24px', fontWeight: 500, color: '#ffffff', marginRight: '6px', fontFamily: 'var(--font-display)' }}>$</span>
-                    {balanceLoading ? (
-                      <div className="skeleton-loading" style={{ width: '140px', height: '42px', borderRadius: '12px' }} />
-                    ) : (
-                      <span style={{ fontSize: '42px', fontWeight: 800, fontFamily: 'var(--font-display)', color: '#ffffff', letterSpacing: '-0.02em', lineHeight: '1' }}>
-                        {balanceVisible ? (
-                          <AnimatedCounter value={totalUsdt} />
-                        ) : (
-                          '••••••'
-                        )}
-                      </span>
-                    )}
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(0, 229, 163, 0.08)', padding: '4px 12px', borderRadius: '12px', border: '1px solid rgba(0, 229, 163, 0.15)' }}>
-                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-mint)' }} />
-                      <span style={{ fontSize: '11px', color: 'var(--color-mint)', fontWeight: 800 }}>Conexão Segura</span>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#fff' }}>
+                      {available.toFixed(2)} USDT
                     </div>
-
-                    <button 
-                      onClick={() => setBalanceVisible(!balanceVisible)}
-                      style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8c8e8d', cursor: 'pointer', transition: 'all 0.2s' }}
-                      onMouseEnter={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
-                      onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.05)'}
-                    >
-                      {balanceVisible ? <Eye size={16} /> : <EyeOff size={16} />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Quick Actions Row */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px', marginBottom: '28px' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setShowSendDrawer(true)}>
-                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: '#ff6600', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease', boxShadow: '0 4px 12px rgba(255, 102, 0, 0.2)' }}>
-                      <ArrowUpRight size={22} style={{ transform: 'rotate(45deg)' }} />
-                    </div>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Enviar</span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setShowReceiveDrawer(true)}>
-                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ffffff', transition: 'all 0.2s ease' }}>
-                      <ArrowDownLeft size={22} style={{ transform: 'rotate(45deg)' }} />
-                    </div>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Receber</span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer' }} onClick={() => setCurrentTab('card')}>
-                    <div style={{ width: '60px', height: '60px', borderRadius: '20px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s ease' }}>
-                      <span style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '15px', color: '#ffffff', letterSpacing: '-0.05em' }}>VISA</span>
-                    </div>
-                    <span style={{ fontSize: '11px', fontWeight: 600, color: '#8c8e8d' }}>Visa Card</span>
-                  </div>
-                </div>
-
-                {/* Assets List Section */}
-                <div className="ativos-section-header">
-                  <span className="ativos-title">SALDO CONTÁBIL</span>
-                </div>
-
-                <div className="ativos-list">
-                  <div className="ativo-card" style={{ cursor: 'default', background: 'rgba(0, 229, 163, 0.02)', border: '1px solid rgba(0, 229, 163, 0.08)' }}>
-                    <div className="ativo-left">
-                      <div className="ativo-logo-circle" style={{ background: 'rgba(0, 229, 163, 0.08)', border: '1px solid rgba(0, 229, 163, 0.15)', color: 'var(--color-mint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <Shield size={16} />
-                      </div>
-                      <div>
-                        <span className="ativo-name" style={{ color: '#fff', fontWeight: 'bold' }}>Saldo ShiftPay (USDT)</span>
-                        <span className="ativo-symbol">Fundo Garantido de Tesouraria</span>
-                      </div>
-                    </div>
-                    <div className="ativo-right">
-                      <span className="ativo-price" style={{ color: 'var(--color-mint)', fontWeight: 'bold' }}>$ {ledgerBalance.available.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                      <span className="ativo-change up" style={{ color: 'var(--color-mint)', fontSize: '10px' }}>DISPONÍVEL</span>
+                    <div style={{ fontSize: 10, color: 'var(--color-text-gray)' }}>
+                      $ {available.toFixed(2)}
                     </div>
                   </div>
-                </div>
-
-                {/* Manual Faucet Sync Helper */}
-                <div style={{ display: 'flex', justifyContent: 'center', marginTop: '24px', gap: '12px' }}>
-                  <button 
-                    onClick={onRefreshAll} 
-                    style={{ background: 'transparent', border: 'none', color: '#8c8e8d', fontSize: '10px', textDecoration: 'underline', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    <RefreshCw size={10} className={(balanceLoading || loadingLedger) ? "spin-animation" : ""} />
-                    Reatualizar Saldos
-                  </button>
                 </div>
               </div>
-            );
-          })()}
 
-          {/* TAB 2: CARTÃO (MANAGEMENT SYSTEM) */}
-          {currentTab === 'card' && (
-            <div className="tab-slide-fade">
-              <RainCardPanel 
-                userWallet={userWallet}
-                logAction={wrappedLogAction}
-                kycStatus={kycStatus}
-              />
-            </div>
-          )}
-
-          {/* TAB 4: CONSOLIDATED REAL-TIME HISTORY */}
-          {currentTab === 'activity' && (
-            <div className="tab-slide-fade" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div>
-                <h2 style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-display)', marginBottom: '4px' }}>Minhas Transações</h2>
-                <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', marginBottom: '12px', lineHeight: '1.4' }}>Histórico consolidado de transações contábeis do cartão e transferências on-chain.</p>
-              </div>
-
-              {/* SECTION 1: LEDGER TRANSACTION HISTORY (OFF-CHAIN) */}
-              {realUserId && (
-                <div>
-                  <h3 style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--color-mint)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: '10px' }}>Cartão Visa & Ledger (Off-Chain)</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    {ledgerTransactions.length === 0 ? (
-                      <div style={{ textAlign: 'center', padding: '24px 0', color: '#8c8e8d', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '14px', fontSize: '11px' }}>
-                        Nenhuma movimentação contábil no Ledger de cartões.
-                      </div>
-                    ) : (
-                      ledgerTransactions.map((lt: any) => {
-                        const isNegative = lt.impact < 0;
-                        const dateStr = new Date(lt.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-                        return (
-                          <div key={lt.id} className="ativo-card" style={{ cursor: 'default' }}>
-                            <div className="ativo-left">
-                              <div className="ativo-logo-circle" style={{ color: isNegative ? 'var(--color-red)' : 'var(--color-mint)', background: isNegative ? 'rgba(255, 51, 68, 0.05)' : 'rgba(0, 229, 163, 0.05)' }}>
-                                {isNegative ? '↑' : '↓'}
-                              </div>
-                              <div>
-                                <span className="ativo-name" style={{ fontWeight: 600 }}>{lt.description}</span>
-                                <span className="ativo-symbol">{dateStr} • Ledger ID: {lt.id}</span>
-                              </div>
-                            </div>
-                            <div className="ativo-right">
-                              <span className="ativo-price" style={{ color: isNegative ? '#ffffff' : 'var(--color-mint)', fontWeight: 600 }}>
-                                {isNegative ? '-' : '+'}${Math.abs(lt.impact).toFixed(2)}
-                              </span>
-                              <span className="ativo-change" style={{ fontSize: '9px', color: '#8c8e8d' }}>USD</span>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+              {/* Deposit banner */}
+              {depositBanner && (
+                <div style={{ padding: '10px 14px', marginBottom: 14, background: 'rgba(0,229,163,0.08)', border: '1px solid rgba(0,229,163,0.25)', borderRadius: 12, color: 'var(--color-mint)', fontSize: 12, fontWeight: 600, animation: 'fadeIn 0.3s ease' }}>
+                  ✅ Recebimento creditado com sucesso!
                 </div>
               )}
 
-              {/* SECTION 2: WEB3 TRANSACTION HISTORY (ON-CHAIN) */}
+              {/* Transactions */}
               <div>
-                <h3 style={{ fontSize: '12px', fontWeight: 'bold', color: '#ff6600', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: '10px', marginTop: realUserId ? '14px' : '0' }}>Carteiras Cripto (On-Chain)</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {userTxs.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--color-text-muted)', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '14px', fontSize: '11px' }}>
-                      Nenhuma transação on-chain registrada.
-                    </div>
-                  ) : (
-                    userTxs.map((tx) => {
-                      const isSend = 
-                        tx.from === userWallet.address || 
-                        tx.from === userWallet.solAddress || 
-                        tx.from === userWallet.baseAddress;
-                      const dateStr = new Date(tx.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-                      
-                      let scanUrl = '#';
-                      if (tx.chain === 'TRON') scanUrl = `https://nile.tronscan.org/#/transaction/${tx.hash}`;
-                      else if (tx.chain === 'SOLANA') scanUrl = `https://solscan.io/tx/${tx.hash}?cluster=devnet`;
-                      else if (tx.chain === 'BASE') scanUrl = `https://sepolia.basescan.org/tx/${tx.hash}`;
-
-                      return (
-                        <a 
-                          key={tx.hash}
-                          href={scanUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="ativo-card"
-                          style={{ textDecoration: 'none', color: '#fff' }}
-                        >
-                          <div className="ativo-left">
-                            <div className="ativo-logo-circle" style={{ color: isSend ? 'var(--color-red)' : '#34c759' }}>
-                              {isSend ? '↑' : '↓'}
-                            </div>
-                            <div>
-                              <span className="ativo-name">{isSend ? `Envio ${tx.token}` : `Recebimento ${tx.token}`}</span>
-                              <span className="ativo-symbol">{dateStr} • {tx.chain}</span>
-                            </div>
-                          </div>
-                          <div className="ativo-right">
-                            <span className="ativo-price" style={{ color: isSend ? '#ffffff' : '#34c759' }}>
-                              {isSend ? '-' : '+'}{tx.amount.toFixed(2)} {tx.token}
-                            </span>
-                            {tx.fee > 0 && (
-                              <span className="ativo-symbol" style={{ fontSize: '9px' }}>taxa: {tx.fee.toFixed(4)}</span>
-                            )}
-                          </div>
-                        </a>
-                      );
-                    })
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.4)', letterSpacing: '0.05em', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <History size={13} /> Histórico Contábil
+                  </div>
+                  {recentTxs.length > 0 && (
+                    <span style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>{recentTxs.length} registros</span>
                   )}
                 </div>
+
+                {recentTxs.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '28px 20px', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: 16 }}>
+                    <div style={{ fontSize: 26, marginBottom: 10 }}>🌱</div>
+                    <p style={{ fontSize: 12, color: 'var(--color-text-muted)', lineHeight: 1.6, margin: 0 }}>
+                      Nenhuma transação ainda.<br />Faça seu primeiro recebimento USDT!
+                    </p>
+                  </div>
+                ) : (
+                  recentTxs.map(tx => <TxItem key={tx.id} tx={tx} />)
+                )}
               </div>
             </div>
           )}
 
-          {/* TAB 5: UNIFIED PROFILE SETTINGS */}
-          {currentTab === 'profile' && (
-            <div className="tab-slide-fade" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ 
-                background: 'rgba(255,255,255,0.015)', 
-                border: '1px solid rgba(255,255,255,0.04)', 
-                borderRadius: '24px', 
-                padding: '20px', 
-                textAlign: 'center'
-              }}>
-                <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.08)', border: '1px solid rgba(255, 102, 0, 0.2)', display: 'flex', alignItems: 'center', margin: '0 auto 12px auto', color: '#ff6600', justifyContent: 'center', fontSize: '18px', fontWeight: 'bold' }}>
-                  {userWallet.email ? userWallet.email.charAt(0).toUpperCase() : 'U'}
-                </div>
-                <div style={{ fontSize: '11px', color: '#8c8e8d', marginBottom: '4px' }}>Conectado via Privy</div>
-                <div style={{ fontSize: '15px', fontWeight: 700, color: '#fff', wordBreak: 'break-all' }}>{userWallet.email || 'Usuário Web3'}</div>
-              </div>
+          {/* ══════════════════════════ DEPOSIT ══════════════════════════ */}
+          {tab === 'deposit' && (
+            <DepositPanel
+              userId={user.userId}
+              userAddress={user.solanaAddress}
+              onDepositSuccess={handleDepositSuccess}
+            />
+          )}
 
-              {/* Private Keys Reveal section */}
-              <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '20px' }}>
-                <h4 style={{ fontSize: '13px', fontWeight: 800, color: 'white', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>Minhas Chaves Privadas</h4>
-                
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {(['TRON', 'SOLANA', 'BASE', 'ETHEREUM'] as const).map((ch) => {
-                    const addrMap = {
-                      TRON: userWallet.address,
-                      SOLANA: userWallet.solAddress || '',
-                      BASE: userWallet.baseAddress || '',
-                      ETHEREUM: userWallet.baseAddress || ''
-                    };
-                    const keyMap = {
-                      TRON: userWallet.privateKey,
-                      SOLANA: userWallet.solPrivateKey || '',
-                      BASE: userWallet.basePrivateKey || '',
-                      ETHEREUM: userWallet.basePrivateKey || ''
-                    };
-                    const address = addrMap[ch];
-                    const privKey = keyMap[ch];
+          {/* ══════════════════════════ WITHDRAW ══════════════════════════ */}
+          {tab === 'withdraw' && (
+            <WithdrawPanel
+              userId={user.userId}
+              availableBalance={available}
+              onWithdrawSuccess={() => { onRefresh(); setTab('home'); }}
+              logAction={logAction}
+            />
+          )}
 
-                    return (
-                      <div key={ch} style={{ padding: '12px', background: 'rgba(0,0,0,0.15)', borderRadius: '16px', border: '1px solid rgba(255,255,255,0.02)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                          <span style={{ fontSize: '11px', fontWeight: 700, color: '#ff6600' }}>{ch} Wallet</span>
-                          <span style={{ fontSize: '10px', color: '#8c8e8d', fontFamily: 'var(--font-mono)' }}>{truncateAddress(address)}</span>
-                        </div>
-
-                        {revealedPrivateKeyChain === ch ? (
-                          <div 
-                            style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'rgba(255, 51, 68, 0.05)', padding: '8px 12px', borderRadius: '10px', border: '1px solid rgba(255, 51, 68, 0.15)' }}
-                            onClick={() => {
-                              navigator.clipboard.writeText(privKey);
-                              logAction('success', `Chave privada ${ch} copiada.`);
-                            }}
-                          >
-                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'white', wordBreak: 'break-all', flex: 1, cursor: 'pointer' }}>{privKey.substring(0, 16)}... (Copiar)</span>
-                            <button 
-                              onClick={(e) => { e.stopPropagation(); setRevealedPrivateKeyChain(null); }}
-                              style={{ background: 'none', border: 'none', color: '#ff3344', cursor: 'pointer', fontSize: '10px', fontWeight: 'bold' }}
-                            >
-                              Fechar
-                            </button>
-                          </div>
-                        ) : (
-                          <button 
-                            onClick={() => {
-                              const confirmReveal = confirm(`🚨 CUIDADO: Revelar a chave privada de ${ch} expõe seus fundos. Nunca a compartilhe. Deseja revelar?`);
-                              if (confirmReveal) setRevealedPrivateKeyChain(ch);
-                            }}
-                            style={{ width: '100%', height: '32px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '10px', color: '#ffffff', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                          >
-                            <Eye size={12} />
-                            <span>Revelar Chave Privada</span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* RPC & Network settings link */}
-              {userWallet.email === 'lucas@simoes.tec.br' ? (
-                <div style={{ background: 'rgba(0, 229, 163, 0.03)', border: '1px solid rgba(0, 229, 163, 0.15)', borderRadius: '24px', padding: '28px', textAlign: 'center', marginTop: '10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' }}>
-                  <span style={{ fontSize: '24px' }}>⚙️</span>
-                  <div>
-                    <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#fff', display: 'block', marginBottom: '4px' }}>Painel do Administrador</span>
-                    <span style={{ fontSize: '12px', color: '#8c8e8d', lineHeight: '1.5', display: 'block' }}>Você está conectado como o administrador principal. Os controles contábeis, Smart Contracts de garantia e simuladores do sandbox foram movidos para a consola separada.</span>
-                  </div>
-                  <button 
-                    onClick={() => {
-                      window.history.pushState({}, '', '/admin');
-                      window.dispatchEvent(new PopStateEvent('popstate'));
-                    }}
-                    className="kast-action-btn"
-                    style={{ background: 'var(--color-primary)', color: '#000', border: 'none', padding: '12px 24px', borderRadius: '12px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.2s', width: '100%', maxWidth: '220px' }}
-                  >
-                    Acessar Backoffice ShiftPay
-                  </button>
-                </div>
-              ) : (
-                <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '24px', padding: '24px', textAlign: 'center', marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'rgba(255,255,255,0.85)' }}>Ajustes de Conta</span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', lineHeight: '1.4' }}>As configurações e chaves técnicas do sistema são gerenciadas exclusivamente pela equipe de tesouraria ShiftPay.</span>
-                </div>
-              )}
-
-              <button 
-                onClick={onLogout}
-                style={{ width: '100%', height: '52px', background: 'rgba(255, 51, 68, 0.08)', color: '#ff3344', border: '1px solid rgba(255, 51, 68, 0.15)', borderRadius: '16px', fontWeight: 700, fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'all 0.2s', marginBottom: '16px' }}
-              >
-                Desconectar Carteira / Sair
-              </button>
-            </div>
+          {/* ══════════════════════════ CARD ══════════════════════════ */}
+          {tab === 'card' && (
+            <RainCardPanel
+              userWallet={{ address: user.solanaAddress, email: user.email } as any}
+              logAction={logAction}
+              kycStatus={kycStatus}
+              onStartKYC={onStartKYC}
+            />
           )}
 
         </div>
 
-        {/* BOTTOM TAB BAR NAVIGATION — 5 Tabs: Home, Cartão, Swap, Atividade, Perfil */}
-        <nav className="kast-bottom-nav">
-          <button className={`kast-nav-item ${currentTab === 'home' ? 'active' : ''}`} onClick={() => setCurrentTab('home')}>
-            <Home size={20} />
-            <span className="kast-nav-text">Home</span>
-            {currentTab === 'home' && <div className="kast-nav-dot" />}
-          </button>
-
-          <button className={`kast-nav-item ${currentTab === 'card' ? 'active' : ''}`} onClick={() => setCurrentTab('card')}>
-            <CreditCard size={20} />
-            <span className="kast-nav-text">Cartão</span>
-            {currentTab === 'card' && <div className="kast-nav-dot" />}
-          </button>
-
-
-
-          <button className={`kast-nav-item ${currentTab === 'activity' ? 'active' : ''}`} onClick={() => setCurrentTab('activity')}>
-            <History size={20} />
-            <span className="kast-nav-text">Atividade</span>
-            {currentTab === 'activity' && <div className="kast-nav-dot" />}
-          </button>
-
-          <button className={`kast-nav-item ${currentTab === 'profile' ? 'active' : ''}`} onClick={() => setCurrentTab('profile')}>
-            <User size={20} />
-            <span className="kast-nav-text">Perfil</span>
-            {currentTab === 'profile' && <div className="kast-nav-dot" />}
-          </button>
-        </nav>
-
-        {/* DRAWER 1: DEPOSIT / RECEIVE DRAWER */}
-        {showReceiveDrawer && (
-          <div className="kast-drawer-overlay" onClick={() => setShowReceiveDrawer(false)}>
-            <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)' }}>
-              <div className="kast-drawer-handle" />
-              <div className="kast-drawer-header">
-                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <ArrowDownLeft size={18} style={{ color: 'var(--color-mint)' }} />
-                  <span>Depositar USDT</span>
-                </h3>
-                <button className="kast-drawer-close" onClick={() => setShowReceiveDrawer(false)}>
-                  <X size={16} />
-                </button>
-              </div>
-              <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
-                <DepositPanel 
-                  userId={userWallet.email || ''}
-                  userWallet={userWallet}
-                  onDepositSuccess={onRefreshAll}
-                  logAction={wrappedLogAction}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* DRAWER 2: DETAILED TRANSACTIONS LIST DRAWER */}
-        {showTxsDrawer && (
-          <div className="kast-drawer-overlay" onClick={() => setShowTxsDrawer(false)}>
-            <div className="kast-drawer" onClick={(e) => e.stopPropagation()}>
-              <div className="kast-drawer-handle" />
-              <div className="kast-drawer-header">
-                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <History size={18} style={{ color: 'var(--color-mint)' }} />
-                  <span>Histórico Consolidado</span>
-                </h3>
-                <button className="kast-drawer-close" onClick={() => setShowTxsDrawer(false)}>
-                  <X size={16} />
-                </button>
-              </div>
-              
-              <div className="kast-logs-content" style={{ maxHeight: '420px', background: '#050605', border: '1px solid var(--border-fine)' }}>
-                {userTxs.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--color-text-muted)' }}>
-                    Nenhuma transação registrada.
-                  </div>
-                ) : (
-                  userTxs.map((tx) => {
-                    const isSend = 
-                      tx.from === userWallet.address || 
-                      tx.from === userWallet.solAddress || 
-                      tx.from === userWallet.baseAddress;
-                    const dateStr = new Date(tx.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-                    
-                    let scanUrl = '#';
-                    if (tx.chain === 'TRON') scanUrl = `https://nile.tronscan.org/#/transaction/${tx.hash}`;
-                    else if (tx.chain === 'SOLANA') scanUrl = `https://solscan.io/tx/${tx.hash}?cluster=devnet`;
-                    else if (tx.chain === 'BASE') scanUrl = `https://sepolia.basescan.org/tx/${tx.hash}`;
-
-                    return (
-                      <a 
-                        key={tx.hash}
-                        href={scanUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '14px', textDecoration: 'none', color: '#fff', transition: 'var(--transition-fast)' }}
-                        onMouseEnter={(e) => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'}
-                        onMouseLeave={(e) => e.currentTarget.style.borderColor = 'var(--border-fine)'}
-                      >
-                        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                          <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: isSend ? 'rgba(255,51,68,0.08)' : 'rgba(0,229,163,0.08)', color: isSend ? 'var(--color-red)' : 'var(--color-mint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            {isSend ? <ArrowUpRight size={14} /> : <ArrowDownLeft size={14} />}
-                          </div>
-                          <div>
-                            <div style={{ fontSize: '11px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              {tx.chain === 'TRON' && <TronIcon size={12} />}
-                              {tx.chain === 'SOLANA' && <SolanaIcon size={12} />}
-                              {tx.chain === 'BASE' && <BaseIcon size={12} />}
-                              <span className={`kast-tx-badge ${tx.chain.toLowerCase()}`}>{tx.chain}</span>
-                              <span style={{ color: '#fff' }}>{isSend ? 'Envio' : 'Depósito'}</span>
-                            </div>
-                            <div style={{ fontSize: '9px', color: 'var(--color-text-muted)', marginTop: '2px' }}>{dateStr}</div>
-                          </div>
-                        </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontSize: '13px', fontWeight: 800, color: isSend ? '#fff' : 'var(--color-mint)' }}>
-                            {isSend ? '-' : '+'}{tx.amount.toFixed(2)} {tx.token}
-                          </div>
-                          {tx.fee > 0 && (
-                            <div style={{ fontSize: '8px', color: 'var(--color-text-muted)' }}>taxa: {tx.fee.toFixed(5)}</div>
-                          )}
-                        </div>
-                      </a>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* DRAWER 3: TECHNICAL LOGS CONSOLE (Toggled via Notification Bell icon) */}
-        {showLogsDrawer && (
-          <div className="kast-drawer-overlay" onClick={() => setShowLogsDrawer(false)}>
-            <div className="kast-drawer kast-logs-drawer" onClick={(e) => e.stopPropagation()}>
-              <div className="kast-drawer-handle" />
-              <div className="kast-drawer-header">
-                <h3 className="kast-logs-title">
-                  <Terminal size={14} />
-                  <span>Technical Web3 Console Logs</span>
-                </h3>
-                <button className="kast-drawer-close" onClick={() => setShowLogsDrawer(false)}>
-                  <X size={16} />
-                </button>
-              </div>
-              <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '9px', color: 'var(--color-text-muted)' }}>Depuração em tempo real de requisições e assinaturas on-chain</span>
-                <button onClick={onClearLogs} style={{ background: 'transparent', border: 'none', color: 'var(--color-mint)', fontSize: '10px', cursor: 'pointer', textDecoration: 'underline' }}>Limpar Logs</button>
-              </div>
-              <LogsConsole logs={logs} onClear={onClearLogs} inline={true} />
-            </div>
-          </div>
-        )}
-
-        {/* DRAWER 4: AVATAR / PROFILE MENU DRAWER */}
-        {showAvatarDrawer && (
-          <div className="kast-drawer-overlay" onClick={() => setShowAvatarDrawer(false)}>
-            <div className="kast-drawer" onClick={(e) => e.stopPropagation()}>
-              <div className="kast-drawer-handle" />
-              <div className="kast-drawer-header">
-                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <div className="kast-avatar" style={{ width: '28px', height: '28px', fontSize: '12px', cursor: 'default' }}>
-                    {userWallet.email ? userWallet.email.charAt(0).toUpperCase() : 'U'}
-                  </div>
-                  <span>Opções de Conta</span>
-                </h3>
-                <button className="kast-drawer-close" onClick={() => setShowAvatarDrawer(false)}>
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div style={{ padding: '8px 4px 16px 4px' }}>
-                <div style={{ 
-                  background: 'rgba(255,255,255,0.02)', 
-                  border: '1px solid var(--border-fine)', 
-                  borderRadius: '14px', 
-                  padding: '16px', 
-                  marginBottom: '20px',
-                  textAlign: 'center'
-                }}>
-                  <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginBottom: '4px' }}>
-                    Conectado via Privy
-                  </div>
-                  <div style={{ fontSize: '14px', fontWeight: 700, color: '#fff', wordBreak: 'break-all' }}>
-                    {userWallet.email || 'Usuário Web3'}
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <button 
-                    className="kast-action-btn"
-                    onClick={() => {
-                      setCurrentTab('profile');
-                      setShowAvatarDrawer(false);
-                    }}
-                    style={{ 
-                      width: '100%', 
-                      height: '48px', 
-                      background: 'rgba(255, 255, 255, 0.05)', 
-                      color: '#fff', 
-                      borderRadius: '12px', 
-                      fontWeight: 600, 
-                      fontSize: '13px', 
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    <Wallet size={16} style={{ color: 'var(--color-mint)' }} />
-                    Visualizar Minhas Contas
-                  </button>
-
-                  <button 
-                    className="kast-action-btn"
-                    onClick={() => {
-                      setCurrentTab('profile');
-                      setShowAvatarDrawer(false);
-                    }}
-                    style={{ 
-                      width: '100%', 
-                      height: '48px', 
-                      background: 'rgba(255, 255, 255, 0.05)', 
-                      color: '#fff', 
-                      borderRadius: '12px', 
-                      fontWeight: 600, 
-                      fontSize: '13px', 
-                      border: '1px solid rgba(255, 255, 255, 0.08)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    <SettingsIcon size={16} style={{ color: 'var(--color-mint)' }} />
-                    Ir para Ajustes & Redes
-                  </button>
-
-                  <div style={{ height: '1px', background: 'var(--border-fine)', margin: '8px 0' }} />
-
-                  <button 
-                    className="kast-action-btn"
-                    onClick={() => {
-                      setShowAvatarDrawer(false);
-                      onLogout();
-                    }}
-                    style={{ 
-                      width: '100%', 
-                      height: '48px', 
-                      background: 'rgba(255, 51, 68, 0.1)', 
-                      color: 'var(--color-red)', 
-                      borderRadius: '12px', 
-                      fontWeight: 700, 
-                      fontSize: '13px', 
-                      border: '1px solid rgba(255, 51, 68, 0.2)',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px',
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    Desconectar Carteira / Sair
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* DRAWER 5: RAIN VISA CARD MANAGEMENT DRAWER */}
-        {showRainCardDrawer && (
-          <div className="kast-drawer-overlay" onClick={() => setShowRainCardDrawer(false)}>
-            <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)' }}>
-              <div className="kast-drawer-handle" />
-              <div className="kast-drawer-header">
-                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <CreditCard size={18} style={{ color: 'var(--color-mint)' }} />
-                  <span>Cartão Visa ShiftPay</span>
-                </h3>
-                <button className="kast-drawer-close" onClick={() => setShowRainCardDrawer(false)}>
-                  <X size={16} />
-                </button>
-              </div>
-              <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
-                <RainCardPanel 
-                  userWallet={userWallet}
-                  logAction={wrappedLogAction}
-                  kycStatus={kycStatus}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* DRAWER 6: SEND USDT / ENVIAR DRAWER */}
-        {showSendDrawer && (
-          <div className="kast-drawer-overlay" onClick={() => setShowSendDrawer(false)}>
-            <div className="kast-drawer" onClick={(e) => e.stopPropagation()} style={{ background: 'var(--bg-dark-app)' }}>
-              <div className="kast-drawer-handle" />
-              <div className="kast-drawer-header">
-                <h3 className="kast-drawer-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <ArrowUpRight size={18} style={{ color: 'var(--color-mint)' }} />
-                  <span>Sacar USDT</span>
-                </h3>
-                <button className="kast-drawer-close" onClick={() => setShowSendDrawer(false)}>
-                  <X size={16} />
-                </button>
-              </div>
-              <div style={{ padding: '8px 4px 16px 4px', maxHeight: '520px', overflowY: 'auto' }}>
-                <WithdrawPanel 
-                  userId={userWallet.email || ''}
-                  availableBalance={ledgerBalance.available}
-                  onWithdrawSuccess={onRefreshAll}
-                  logAction={wrappedLogAction}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
+        <BottomNav active={tab} onChange={setTab} />
       </div>
+
+      {/* ── Instagram-Style Username Registration Modal ── */}
+      {showUsernameModal && (
+        <div style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(16px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          padding: '24px', zIndex: 99999, animation: 'fadeIn 0.25s ease-out'
+        }}>
+          <div style={{
+            background: 'linear-gradient(135deg, rgba(25,25,35,0.95) 0%, rgba(10,10,15,0.98) 100%)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: '32px', padding: '32px 24px',
+            width: '100%', maxWidth: '340px', textAlign: 'center',
+            boxShadow: '0 24px 60px rgba(0,0,0,0.8), 0 0 32px rgba(0,229,163,0.05)'
+          }}>
+            {/* High-tech Icon */}
+            <div style={{
+              width: '60px', height: '60px', borderRadius: '20px',
+              background: 'rgba(0,229,163,0.08)', border: '1px solid rgba(0,229,163,0.15)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              margin: '0 auto 20px', fontSize: '24px', color: 'var(--color-mint)',
+              boxShadow: '0 0 20px rgba(0,229,163,0.05)'
+            }}>
+              @
+            </div>
+
+            <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', margin: '0 0 8px', fontFamily: 'var(--font-display)' }}>Escolha seu @username</h3>
+            <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.5)', lineHeight: 1.5, margin: '0 0 24px' }}>
+              Crie sua identidade de pagamentos. Seus contatos poderão enviar USDT para você usando seu handle.
+            </p>
+
+            <div style={{ position: 'relative', marginBottom: '18px' }}>
+              <span style={{
+                position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)',
+                fontSize: '15px', fontWeight: 700, color: 'var(--color-mint)'
+              }}>
+                @
+              </span>
+              <input
+                type="text"
+                placeholder="seu_handle"
+                value={modalInput}
+                onChange={(e) => {
+                  setModalInput(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+                  setModalError('');
+                }}
+                disabled={modalLoading}
+                style={{
+                  width: '100%', height: '50px',
+                  background: 'rgba(0,0,0,0.3)',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  borderRadius: '14px',
+                  padding: '0 16px 0 32px',
+                  color: '#fff', fontSize: '15px', fontWeight: 600,
+                  outline: 'none', transition: 'border-color 0.2s',
+                  borderColor: modalError ? '#ff3344' : 'rgba(255,255,255,0.08)'
+                }}
+              />
+            </div>
+
+            {modalError && (
+              <p style={{ fontSize: '11px', color: '#ff3344', margin: '-10px 0 16px', fontWeight: 500 }}>
+                ⚠️ {modalError}
+              </p>
+            )}
+
+            <button
+              onClick={async () => {
+                const handle = modalInput.trim();
+                if (handle.length < 3 || handle.length > 15) {
+                  setModalError('O username deve ter entre 3 e 15 caracteres.');
+                  return;
+                }
+                setModalLoading(true);
+                try {
+                  const res = await fetch('/api/sumsub-gateway', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'save-username', userId: user.userId, username: handle })
+                  });
+                  const data = await res.json();
+                  if (!res.ok) throw new Error(data.error || 'Erro ao salvar username.');
+                  
+                  setUserUsername(data.username);
+                  setShowUsernameModal(false);
+                  logAction('success', `Username @${data.username} registrado!`);
+                } catch (err: any) {
+                  setModalError(err.message);
+                } finally {
+                  setModalLoading(false);
+                }
+              }}
+              disabled={modalLoading || modalInput.trim().length < 3}
+              style={{
+                width: '100%', height: '48px',
+                background: 'linear-gradient(135deg, #00e5a3, #00b87c)',
+                border: 'none', borderRadius: '14px',
+                color: '#000', fontSize: '14px', fontWeight: 800,
+                cursor: 'pointer', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', boxShadow: '0 4px 16px rgba(0,229,163,0.2)',
+                transition: 'opacity 0.2s',
+                opacity: (modalLoading || modalInput.trim().length < 3) ? 0.6 : 1
+              }}
+            >
+              {modalLoading ? 'Salvando...' : 'Confirmar Username'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Passkey / Device Registration Modal ── */}
+      {!showUsernameModal && !userHasPasskey && (
+        <div style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(16px)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          padding: '24px', zIndex: 99998, animation: 'fadeIn 0.25s ease-out'
+        }}>
+          <div style={{
+            background: 'linear-gradient(135deg, rgba(25,25,35,0.95) 0%, rgba(10,10,15,0.98) 100%)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: '32px', padding: '32px 24px',
+            width: '100%', maxWidth: '340px', textAlign: 'center',
+            boxShadow: '0 24px 60px rgba(0,0,0,0.8), 0 0 32px rgba(0,229,163,0.05)'
+          }}>
+            {/* High-tech Fingerprint Lock Icon */}
+            <div style={{
+              width: '60px', height: '60px', borderRadius: '20px',
+              background: 'rgba(0,229,163,0.08)', border: '1px solid rgba(0,229,163,0.15)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              margin: '0 auto 20px', fontSize: '24px', color: 'var(--color-mint)',
+              boxShadow: '0 0 20px rgba(0,229,163,0.05)'
+            }}>
+              🔑
+            </div>
+
+            <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', margin: '0 0 8px', fontFamily: 'var(--font-display)' }}>Dispositivo Confiável</h3>
+            <p style={{ fontSize: '12px', color: 'rgba(255,255,255,0.5)', lineHeight: 1.5, margin: '0 0 24px' }}>
+              Ative a biometria nativa deste dispositivo (Face ID, Touch ID ou PIN). Isso garante o acesso rápido e seguro apenas por este celular/computador.
+            </p>
+
+            {passkeyError && (
+              <p style={{ fontSize: '11px', color: '#ff3344', margin: '0 0 16px', fontWeight: 500 }}>
+                ⚠️ {passkeyError}
+              </p>
+            )}
+
+            <button
+              onClick={async () => {
+                setPasskeyLoading(true);
+                setPasskeyError('');
+                try {
+                  // 1. Get registration options from backend
+                  const optRes = await fetch('/api/sumsub-gateway', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'webauthn-register-options', userId: user.userId, email: user.email })
+                  });
+                  const options = await optRes.json();
+                  if (!optRes.ok) throw new Error(options.error || 'Erro ao iniciar registro de passkey.');
+
+                  // 2. start registration with browser WebAuthn API
+                  const { startRegistration } = await import('@simplewebauthn/browser');
+                  const regResult = await startRegistration({ optionsJSON: options });
+
+                  // 3. verify registration response on backend
+                  const verRes = await fetch('/api/sumsub-gateway', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'webauthn-verify-registration', userId: user.userId, credential: regResult })
+                  });
+                  const verData = await verRes.json();
+                  if (!verRes.ok) throw new Error(verData.error || 'Erro ao salvar credencial.');
+
+                  setUserHasPasskey(true);
+                  // Update parent session as well
+                  user.hasPasskey = true;
+                  logAction('success', 'Dispositivo confiável registrado com sucesso!');
+                } catch (err: any) {
+                  console.error('[WebAuthn Reg] Error:', err);
+                  setPasskeyError(err.message || 'Falha ao registrar biometria.');
+                } finally {
+                  setPasskeyLoading(false);
+                }
+              }}
+              disabled={passkeyLoading}
+              style={{
+                width: '100%', height: '48px',
+                background: 'linear-gradient(135deg, #00e5a3, #00b87c)',
+                border: 'none', borderRadius: '14px',
+                color: '#000', fontSize: '14px', fontWeight: 800,
+                cursor: 'pointer', display: 'flex', alignItems: 'center',
+                justifyContent: 'center', boxShadow: '0 4px 16px rgba(0,229,163,0.2)',
+                transition: 'opacity 0.2s',
+                opacity: passkeyLoading ? 0.6 : 1
+              }}
+            >
+              {passkeyLoading ? 'Verificando...' : 'Ativar Biometria / Face ID'}
+            </button>
+
+            <button
+              onClick={onLogout}
+              style={{
+                background: 'none', border: 'none',
+                color: 'rgba(255, 255, 255, 0.4)', fontSize: '11px',
+                cursor: 'pointer', fontFamily: 'var(--font-sans)',
+                marginTop: '16px'
+              }}
+            >
+              Cancelar e Sair
+            </button>
+          </div>
+        </div>
+      )}
+
+      <style>{`
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      `}</style>
     </div>
   );
+};
+
+// ─── Styles & sub-components ─────────────────────────────────────────────────
+
+const iconBtnStyle: React.CSSProperties = {
+  width: 32, height: 32, borderRadius: '50%',
+  background: 'rgba(255,255,255,0.04)',
+  border: '1px solid rgba(255,255,255,0.06)',
+  color: 'rgba(255,255,255,0.7)', cursor: 'pointer',
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+  transition: 'all 0.15s'
+};
+
+const actionCircleStyle: React.CSSProperties = {
+  width: 54, height: 54, borderRadius: '50%',
+  background: 'rgba(255, 255, 255, 0.03)',
+  border: '1px solid rgba(255, 255, 255, 0.08)',
+  cursor: 'pointer',
+  display: 'flex', alignItems: 'center', justifyContent: 'center',
+  transition: 'all 0.2s',
+  boxShadow: '0 4px 15px rgba(0, 0, 0, 0.2)'
 };

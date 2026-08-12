@@ -1,228 +1,265 @@
-import React, { useState } from 'react';
-import { Copy, Check, ShieldAlert, CheckCircle2, Loader2, ArrowDownLeft } from 'lucide-react';
-import { BaseIcon, TronIcon, SolanaIcon } from './NetworkIcons';
-import confetti from 'canvas-confetti';
+import { useState } from 'react';
 
 interface DepositPanelProps {
-  userId: string; // user email or id
-  userWallet: any;
-  onDepositSuccess: () => void;
-  logAction: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
+  userId: string;
+  userAddress?: string;
+  onDepositSuccess?: (amount: number) => void;
 }
 
-export const DepositPanel: React.FC<DepositPanelProps> = ({
-  userId,
-  userWallet,
-  onDepositSuccess,
-  logAction
-}) => {
-  const [chain, setChain] = useState<'BASE' | 'TRON' | 'SOLANA'>('BASE');
-  const [amountInput, setAmountInput] = useState(''); // Used for sandbox simulated deposits
-  const [loading, setLoading] = useState(false);
-  const [successData, setSuccessData] = useState<{ amount: number; txHash: string; simulated: boolean } | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+export default function DepositPanel({ userId, userAddress, onDepositSuccess }: DepositPanelProps) {
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<{ success: boolean; message: string; amount?: number } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [network, setNetwork] = useState<'solana' | 'ethereum'>('solana');
 
-  const getUserAddress = () => {
-    if (chain === 'BASE') return userWallet?.address || '0x0000000000000000000000000000000000000000';
-    if (chain === 'TRON') {
-      // Mock derived TRON address from EVM address to look authentic
-      const cleanAddr = (userWallet?.address || '0x0000000000000000000000000000000000000000').replace('0x', '');
-      return `TYWz${cleanAddr.substring(0, 30)}`;
-    }
-    // Solana address
-    if (userWallet?.solAddress && userWallet.solAddress !== 'treasury-mode') {
-      return userWallet.solAddress;
-    }
-    // Derived Solana address from EVM to look authentic
-    const cleanAddr = (userWallet?.address || '0x0000000000000000000000000000000000000000').replace('0x', '');
-    return `D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf${cleanAddr.substring(0, 10)}`;
-  };
+  const depositAddress = userAddress || 'Carregando...';
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(getUserAddress());
+  function copyAddress() {
+    if (!userAddress) return;
+    navigator.clipboard.writeText(userAddress);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  };
+  }
 
-  const handleCheckDeposits = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setSuccessData(null);
-
-    const userAddr = getUserAddress();
-    setLoading(true);
-    
-    const simulateAmt = parseFloat(amountInput) || 0;
-    if (simulateAmt > 0) {
-      logAction('info', `Simulando depósito de ${simulateAmt} USDT na sua carteira ${chain}...`);
-    } else {
-      logAction('info', `Verificando depósitos USDT on-chain no seu endereço ${chain} (${userAddr.slice(0, 8)}...)...`);
-    }
+  async function handleCheck() {
+    if (!userId || !userAddress) return;
+    setChecking(true);
+    setResult(null);
 
     try {
-      const res = await fetch('/api/rain-gateway', {
+      const body = { userId, userAddress };
+
+      const resp = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'check-user-deposits',
-          userId,
-          userAddress: userAddr,
-          chain,
-          simulateAmount: simulateAmt
-        })
+        body: JSON.stringify({ action: 'check-user-deposits', ...body })
       });
+      const data = await resp.json();
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || data.message || 'Falha ao processar varredura de depósito.');
+      if (data.success && data.swept) {
+        setResult({ success: true, message: `✅ $${data.amount.toFixed(2)} USDT creditados com sucesso!`, amount: data.amount });
+        onDepositSuccess?.(data.amount);
+      } else if (data.success && !data.swept) {
+        setResult({ success: false, message: data.message || 'Nenhum depósito pendente encontrado ainda. Certifique-se de que enviou USDT na rede Solana.' });
+      } else {
+        setResult({ success: false, message: data.error || 'Erro ao verificar depósito.' });
       }
-
-      if (data.amount <= 0) {
-        throw new Error('Nenhum depósito novo detectado neste endereço. Envie USDT e tente novamente.');
-      }
-
-      setSuccessData({
-        amount: data.amount,
-        txHash: data.txHash || 'sweep_hash',
-        simulated: !!data.simulated
-      });
-
-      logAction('success', `Varredura concluída! ${data.amount} USDT transferido para a Tesouraria e creditado no seu saldo contábil.`);
-      
-      // Trigger confetti
-      confetti({ particleCount: 100, spread: 70, origin: { y: 0.8 } });
-      
-      onDepositSuccess();
-      setAmountInput('');
     } catch (err: any) {
-      setErrorMsg(err.message);
-      logAction('error', `Falha na verificação de depósito: ${err.message}`);
+      setResult({ success: false, message: 'Erro de conexão: ' + err.message });
     } finally {
-      setLoading(false);
+      setChecking(false);
     }
-  };
+  }
 
   return (
-    <div style={{ padding: '16px', fontFamily: "'Inter', sans-serif", color: '#fff' }}>
-      {successData ? (
-        <div style={{ textAlign: 'center', padding: '32px 16px', background: 'rgba(0, 229, 163, 0.03)', border: '1px solid rgba(0, 229, 163, 0.15)', borderRadius: '20px' }}>
-          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(0,229,163,0.1)', border: '1.5px solid var(--color-mint)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: 'var(--color-mint)' }}>
-            <CheckCircle2 size={28} />
-          </div>
-          <h4 style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 8px' }}>Depósito Recebido!</h4>
-          <p style={{ fontSize: '13px', color: '#8c8e8d', margin: '0 0 24px', lineHeight: 1.5 }}>
-            O valor de <strong style={{ color: 'var(--color-mint)' }}>{successData.amount.toFixed(2)} USDT</strong> foi varrido para a tesouraria e creditado no seu saldo disponível para compras.
-          </p>
-          <div style={{ fontSize: '11px', color: '#555', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '12px', padding: '12px', wordBreak: 'break-all' }}>
-            Tx Sweep: {successData.txHash}
-            {successData.simulated && <span style={{ display: 'block', color: '#facc15', marginTop: '4px', fontWeight: 'bold' }}>[VARREDURA SIMULADA - SANDBOX]</span>}
-          </div>
-          <button
-            onClick={() => setSuccessData(null)}
-            style={{ width: '100%', height: '48px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: '#fff', fontSize: '14px', fontWeight: 700, cursor: 'pointer', marginTop: '24px', transition: 'all 0.2s' }}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', padding: '8px 4px', maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box' }}>
+      
+      {/* 1. Title & Subtitle */}
+      <div style={{ textAlign: 'left', marginTop: '4px' }}>
+        <h2 style={{ 
+          fontSize: '25px', 
+          fontWeight: 800, 
+          color: 'var(--color-primary)', 
+          margin: '0 0 6px',
+          fontFamily: 'var(--font-display)',
+          letterSpacing: '-0.02em',
+          background: 'linear-gradient(135deg, #00e5a3 0%, #00b3ff 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent'
+        }}>
+          Receber Pagamento
+        </h2>
+        <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', margin: 0, lineHeight: 1.4 }}>
+          Selecione a rede e compartilhe seu QR Code.
+        </p>
+      </div>
+
+      {/* 2. QR Code Box (Mesh Container) */}
+      <div style={{
+        background: 'rgba(0,0,0,0.4)',
+        border: '1.5px solid rgba(0, 229, 163, 0.25)',
+        boxShadow: '0 8px 32px rgba(0, 229, 163, 0.05), inset 0 1px 1px rgba(255,255,255,0.05)',
+        borderRadius: '24px',
+        padding: '24px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        aspectRatio: '1/1',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        {/* Decorative corner borders */}
+        <div style={{ position: 'absolute', top: 12, left: 12, width: 14, height: 14, borderTop: '2px solid var(--color-mint)', borderLeft: '2px solid var(--color-mint)', borderRadius: '4px 0 0 0' }} />
+        <div style={{ position: 'absolute', top: 12, right: 12, width: 14, height: 14, borderTop: '2px solid var(--color-mint)', borderRight: '2px solid var(--color-mint)', borderRadius: '0 4px 0 0' }} />
+        <div style={{ position: 'absolute', bottom: 12, left: 12, width: 14, height: 14, borderBottom: '2px solid var(--color-mint)', borderLeft: '2px solid var(--color-mint)', borderRadius: '0 0 0 4px' }} />
+        <div style={{ position: 'absolute', bottom: 12, right: 12, width: 14, height: 14, borderBottom: '2px solid var(--color-mint)', borderRight: '2px solid var(--color-mint)', borderRadius: '0 0 4px 0' }} />
+
+        {userAddress ? (
+          <img 
+            src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&color=ffffff&bgcolor=000000&qzone=1&data=${encodeURIComponent(depositAddress)}`} 
+            alt="Solana Deposit QR Code"
+            style={{
+              width: '85%',
+              height: '85%',
+              objectFit: 'contain',
+              borderRadius: '16px',
+              border: '2px solid rgba(255,255,255,0.08)',
+              padding: '6px',
+              background: '#000'
+            }}
+          />
+        ) : (
+          <div style={{ color: 'var(--color-text-muted)', fontSize: '13px', fontFamily: 'var(--font-mono)' }}>Gerando carteira...</div>
+        )}
+      </div>
+
+      {/* 3. Network selector pill */}
+      <div style={{
+        display: 'flex',
+        background: 'rgba(255,255,255,0.03)',
+        border: '1px solid rgba(255,255,255,0.05)',
+        borderRadius: '100px',
+        padding: '3px',
+        width: '100%',
+        boxSizing: 'border-box'
+      }}>
+        <button
+          onClick={() => setNetwork('solana')}
+          style={{
+            flex: 1,
+            padding: '10px 0',
+            borderRadius: '100px',
+            border: 'none',
+            background: network === 'solana' ? 'var(--color-mint)' : 'transparent',
+            color: network === 'solana' ? '#000' : 'var(--color-text-gray)',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)'
+          }}
+        >
+          Solana
+        </button>
+        <button
+          onClick={() => {
+            alert('Ethereum (ERC-20) estará disponível em breve!');
+          }}
+          style={{
+            flex: 1,
+            padding: '10px 0',
+            borderRadius: '100px',
+            border: 'none',
+            background: 'transparent',
+            color: 'var(--color-text-muted)',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            transition: 'all 0.25s'
+          }}
+        >
+          Ethereum
+        </button>
+      </div>
+
+      {/* 4. Wallet Address Display */}
+      <div style={{
+        background: 'rgba(255,255,255,0.015)',
+        border: '1px solid rgba(255,255,255,0.04)',
+        borderRadius: '16px',
+        padding: '12px 14px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '6px'
+      }}>
+        <div style={{ fontSize: '9px', fontWeight: 800, color: 'var(--color-text-gray)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+          Endereço da Carteira
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+          <span style={{ 
+            fontFamily: 'var(--font-mono)', 
+            fontSize: '12px', 
+            color: '#fff',
+            letterSpacing: '0.02em',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            flex: 1
+          }}>
+            {depositAddress}
+          </span>
+          <button 
+            onClick={copyAddress}
+            disabled={!userAddress}
+            style={{
+              padding: '6px 12px',
+              borderRadius: '8px',
+              border: 'none',
+              background: copied ? 'rgba(0,229,163,0.15)' : 'rgba(255,255,255,0.05)',
+              color: copied ? 'var(--color-mint)' : '#fff',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'all 0.2s ease'
+            }}
           >
-            Fazer Novo Depósito
+            {copied ? 'Copiado!' : 'Copiar'}
           </button>
         </div>
-      ) : (
-        <form onSubmit={handleCheckDeposits}>
-          {/* Step 1: Send funds */}
-          <div style={{ marginBottom: '24px' }}>
-            <label style={{ fontSize: '11px', fontWeight: 800, color: '#8c8e8d', letterSpacing: '0.05em', textTransform: 'uppercase', display: 'block', marginBottom: '12px' }}>
-              1. Selecione a Rede de Envio
-            </label>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
-              {(['BASE', 'TRON', 'SOLANA'] as const).map((c) => {
-                const active = chain === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => { setChain(c); setErrorMsg(null); }}
-                    style={{ height: '48px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px', background: active ? 'rgba(0, 229, 163, 0.05)' : 'rgba(255,255,255,0.02)', border: active ? '1.5px solid var(--color-mint)' : '1px solid rgba(255,255,255,0.05)', borderRadius: '14px', color: active ? 'var(--color-mint)' : '#8c8e8d', cursor: 'pointer', fontWeight: 700, fontSize: '12px' }}
-                  >
-                    {c === 'BASE' && <BaseIcon size={14} />}
-                    {c === 'TRON' && <TronIcon size={14} />}
-                    {c === 'SOLANA' && <SolanaIcon size={14} />}
-                    <span>{c}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+      </div>
 
-          <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '18px', padding: '16px', marginBottom: '24px' }}>
-            <p style={{ fontSize: '12px', color: '#8c8e8d', margin: '0 0 12px', lineHeight: 1.4 }}>
-              Envie USDT na rede <strong style={{ color: '#fff' }}>{chain}</strong> diretamente para o seu endereço de depósito único:
-            </p>
-            
-            <div style={{ display: 'flex', alignItems: 'center', background: '#050505', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '12px', padding: '12px 14px', justifyContent: 'space-between', gap: '8px' }}>
-              <span style={{ fontSize: '12px', color: '#fff', wordBreak: 'break-all', fontFamily: 'monospace', letterSpacing: '-0.02em', flex: 1 }}>
-                {getUserAddress()}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopy}
-                style={{ background: 'transparent', border: 'none', color: copied ? 'var(--color-mint)' : '#8c8e8d', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                {copied ? <Check size={16} /> : <Copy size={16} />}
-              </button>
-            </div>
-            
-            <span style={{ fontSize: '11px', color: '#666', marginTop: '10px', display: 'block', lineHeight: 1.3 }}>
-              🔒 Seus fundos serão varridos automaticamente para a tesouraria e creditados na sua conta.
-            </span>
-          </div>
 
-          {/* Sandbox Simulation Tool */}
-          <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '16px', padding: '16px', marginBottom: '24px' }}>
-            <label style={{ fontSize: '11px', fontWeight: 800, color: '#facc15', letterSpacing: '0.05em', textTransform: 'uppercase', display: 'block', marginBottom: '8px' }}>
-              🧪 Simulação de Depósito (Sandbox)
-            </label>
-            <p style={{ fontSize: '11px', color: '#8c8e8d', margin: '0 0 12px', lineHeight: 1.3 }}>
-              Para testar sem precisar fazer uma transação real na blockchain, defina um valor abaixo:
-            </p>
-            <input
-              type="number"
-              placeholder="Ex: 250 USDT"
-              value={amountInput}
-              onChange={(e) => setAmountInput(e.target.value)}
-              style={{ width: '100%', height: '44px', background: '#050505', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 12px', color: '#fff', fontSize: '13px', outline: 'none' }}
-            />
-          </div>
 
-          {errorMsg && (
-            <div style={{ display: 'flex', gap: '8px', background: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.15)', borderRadius: '12px', padding: '12px', color: '#ef4444', fontSize: '12px', marginBottom: '20px' }}>
-              <ShieldAlert size={16} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>{errorMsg}</div>
-            </div>
-          )}
+      {/* 7. Action Button at the bottom (Verify Deposit) */}
+      <button
+        onClick={handleCheck}
+        disabled={checking || !userAddress}
+        style={{
+          width: '100%',
+          height: '50px',
+          borderRadius: '16px',
+          border: 'none',
+          background: checking ? 'rgba(0,229,163,0.3)' : 'var(--color-mint)',
+          boxShadow: '0 4px 18px rgba(0, 229, 163, 0.15)',
+          color: '#000',
+          fontSize: '13px',
+          fontWeight: 800,
+          cursor: checking ? 'not-allowed' : 'pointer',
+          fontFamily: 'var(--font-sans)',
+          transition: 'all 0.2s',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+          marginTop: '6px'
+        }}
+      >
+        {checking ? (
+          <span>Buscando depósitos...</span>
+        ) : (
+          <>
+            <span>🔍 Verificar Depósito On-Chain</span>
+          </>
+        )}
+      </button>
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{ width: '100%', height: '52px', background: 'var(--color-mint)', border: 'none', borderRadius: '14px', color: '#000', fontSize: '15px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', transition: 'all 0.2s', opacity: loading ? 0.7 : 1 }}
-          >
-            {loading ? (
-              <>
-                <Loader2 size={18} className="kyc-spin" />
-                <span>Escaneando Carteira...</span>
-              </>
-            ) : (
-              <>
-                <ArrowDownLeft size={18} />
-                <span>Verificar Meu Depósito</span>
-              </>
-            )}
-          </button>
-        </form>
+      {/* 8. Result feedback toast-like */}
+      {result && (
+        <div style={{
+          padding: '12px 14px',
+          borderRadius: '14px',
+          border: `1px solid ${result.success ? 'rgba(0,229,163,0.25)' : 'rgba(239,68,68,0.25)'}`,
+          background: result.success ? 'rgba(0,229,163,0.05)' : 'rgba(239,68,68,0.05)',
+          color: result.success ? 'var(--color-mint)' : '#ff3b30',
+          fontSize: '12px',
+          lineHeight: 1.5,
+          fontWeight: 500,
+          textAlign: 'center'
+        }}>
+          {result.message}
+        </div>
       )}
 
-      <style>{`
-        @keyframes kyc-spin { to { transform: rotate(360deg); } }
-        .kyc-spin { animation: kyc-spin 1s linear infinite; }
-      `}</style>
     </div>
   );
-};
+}
