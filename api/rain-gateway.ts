@@ -833,8 +833,69 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } else if (action === 'get-card-secrets') {
       const cardId = req.query.cardId || req.body?.cardId;
       if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
-      targetPath = `/issuing/cards/${cardId}/secrets`;
-      method = 'GET';
+
+      const isDev = RAIN_API_URL.includes('-dev') || RAIN_API_URL.includes('sandbox');
+      const devPem = `-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4LPy3Nlj7AiPUmCxQ2rG\nVb2PEr36xTz7Zqnoav9e6fWJzR+IPUpQqTerrrfQaNg6xAXhvNVuTbZfRHV0LDtX\ncpco43nhupBMPzWbjIP2C0QlOXxD1NT9p0vuRBPLnT8z3JHnL7fWqx0dx3v6BeFq\nhMo235xR68qLDDjFXIV0FOmI6x1SJS76MwwlAqRHsxSEWJix4WxuK4Z/RrqIuX5J\nO1yRInG4ENBtFbUmc3CO6fVVUpuuSCMwFmFrxQKFcOdWIc2pzN8NDhvlbGRXg2N9\nvX8g1OQt4F6WxX39C917niCksen2lqTWoaR6qoW3JxehivLsnWgfM3vWOrUTaH2L\nOQIDAQAB\n-----END PUBLIC KEY-----`;
+      const prodPem = `-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAowLTDgfW/U8+2dy6Uu8L\nhOnfjaW6YVriYqkmtZMoI86h1xonzf5cJ4BO9ejrdl2kTDtOFiNj7JcMWc35o5x+\nzooA6AmRArl0HQV+Ir7wd5vF91107jKq2f1XB3HQA80UW61VWe1fhpSJwu1ye5k5\n6Eqrgmg1R3ypmXuMVm5897z+w/zCQZ2IOqb3cVbrRdcte6028eUjVGrSVD/ooShg\nHh7BZ6p0GSzbJ2KbxOM4UfcAo3XCz0/VTnerbPdmHkaGVIElFOnxGXM8wEWueRQQ\nDmdHnDe/o/kuyO5uSUc8fvso2V6iZC9b5PGADU4bbTtuVuUulLky3RwaACWA6q4Q\ncwIDAQAB\n-----END PUBLIC KEY-----`;
+
+      const pem = isDev ? devPem : prodPem;
+
+      // 1. Generate ephemeral session secret (32-character hex) and base64 format required by Rain
+      const secretKeyHex = crypto.randomUUID().replace(/-/g, '');
+      const hbytes = Buffer.from(secretKeyHex, 'hex');
+      const secretKeyBase64 = hbytes.toString('base64');
+
+      // 2. Encrypt with Rain RSA Public Key (RSA-OAEP with SHA-512)
+      const encryptedSessionId = crypto.publicEncrypt(
+        {
+          key: pem,
+          padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
+          oaepHash: 'sha512'
+        },
+        Buffer.from(secretKeyBase64, 'utf8')
+      ).toString('base64');
+
+      // 3. Request secrets from Rain
+      const secretsRes = await fetch(`${RAIN_API_URL}/issuing/cards/${cardId}/secrets`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Api-Key': apiKey.trim(),
+          'X-API-KEY': apiKey.trim(),
+          'Authorization': `Bearer ${apiKey.trim()}`,
+          'SessionId': encryptedSessionId,
+          'sessionid': encryptedSessionId
+        }
+      });
+
+      if (!secretsRes.ok) {
+        const errText = await secretsRes.text();
+        return res.status(secretsRes.status).json({ error: 'Erro ao consultar secrets na Rain', details: errText });
+      }
+
+      const secretsData = await secretsRes.json();
+
+      // 4. Decrypt PAN and CVC using AES-128-GCM
+      const decryptField = (encData: string, encIv: string) => {
+        const iv = Buffer.from(encIv, 'base64');
+        const ciphertext = Buffer.from(encData, 'base64');
+        const tag = ciphertext.subarray(ciphertext.length - 16);
+        const dataWithoutTag = ciphertext.subarray(0, ciphertext.length - 16);
+        const decipher = crypto.createDecipheriv('aes-128-gcm', hbytes, iv);
+        decipher.setAuthTag(tag);
+        let dec = decipher.update(dataWithoutTag, undefined, 'utf8');
+        dec += decipher.final('utf8');
+        return dec;
+      };
+
+      const pan = decryptField(secretsData.encryptedPan.data, secretsData.encryptedPan.iv);
+      const cvc = decryptField(secretsData.encryptedCvc.data, secretsData.encryptedCvc.iv);
+
+      return res.status(200).json({
+        success: true,
+        pan,
+        cvc
+      });
     } else {
       return res.status(400).json({ error: `Ação não suportada: ${action}` });
     }

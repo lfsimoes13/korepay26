@@ -511,8 +511,9 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         throw new Error(data.message || data.error || 'Erro ao consultar secrets do cartão.');
       }
       setCardSecrets(data);
+      setRevealSensitive(true);
       setSecretsModalOpen(true);
-      logAction('success', 'Dados confidenciais (/secrets) obtidos com sucesso!');
+      logAction('success', 'Dados do cartão descriptografados com sucesso!');
     } catch (err: any) {
       console.error(err);
       logAction('error', `Falha ao buscar secrets: ${err.message}`);
@@ -950,7 +951,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
         {/* Card Number */}
         <div 
-          onClick={() => copyToClipboard(card.cardNumber, 'NUMBER')}
+          onClick={() => copyToClipboard(cardSecrets?.pan || card.cardNumber, 'NUMBER')}
           title="Clique para copiar"
           style={{ 
             fontSize: '19px', 
@@ -966,7 +967,13 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             zIndex: 2
           }}
         >
-          <span>{revealSensitive ? card.cardNumber : `•••• •••• •••• ${card.cardNumber.slice(-4)}`}</span>
+          <span>
+            {revealSensitive && cardSecrets?.pan
+              ? cardSecrets.pan.replace(/(\d{4})/g, '$1 ').trim()
+              : revealSensitive
+              ? card.cardNumber
+              : `•••• •••• •••• ${card.cardNumber.slice(-4)}`}
+          </span>
           {copiedText === 'NUMBER' ? <Check size={14} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.4 }} />}
         </div>
 
@@ -983,7 +990,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                 onClick={() => setRevealSensitive(!revealSensitive)}
                 style={{ fontSize: '11px', fontWeight: 'bold', color: '#fff', fontFamily: 'var(--font-mono)', cursor: 'pointer', borderBottom: '1px dotted rgba(255,255,255,0.4)' }}
               >
-                {revealSensitive ? card.cvv : '•••'}
+                {revealSensitive ? (cardSecrets?.cvc || card.cvv) : '•••'}
               </span>
             </div>
           </div>
@@ -1111,41 +1118,98 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         <div 
           className="fade-in"
           style={{
-            background: 'rgba(15, 15, 20, 0.95)',
-            border: '1px solid rgba(0, 229, 163, 0.3)',
+            background: 'rgba(15, 15, 20, 0.98)',
+            border: '1px solid rgba(0, 229, 163, 0.35)',
             borderRadius: '20px',
-            padding: '18px',
+            padding: '20px',
             color: '#fff',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+            boxShadow: '0 12px 40px rgba(0,0,0,0.6)',
             textAlign: 'left'
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ShieldCheck size={18} color="#00e5a3" />
-              <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 800 }}>Dados de Secrets da Visa</h4>
+              <ShieldCheck size={20} color="#00e5a3" />
+              <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800 }}>Dados Reais do Cartão Visa</h4>
             </div>
             <button 
               onClick={() => setSecretsModalOpen(false)}
-              style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '16px' }}
+              style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '18px' }}
             >
               ✕
             </button>
           </div>
 
-          <pre style={{
-            background: 'rgba(0,0,0,0.6)',
-            padding: '12px',
-            borderRadius: '12px',
-            fontSize: '11px',
-            fontFamily: 'monospace',
-            color: '#00e5a3',
-            overflowX: 'auto',
-            maxHeight: '220px',
-            margin: 0
-          }}>
-            {JSON.stringify(cardSecrets, null, 2)}
-          </pre>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {/* PAN */}
+            <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
+              <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Número do Cartão (16 Dígitos)</div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '16px', fontWeight: 'bold', letterSpacing: '0.1em', fontFamily: 'var(--font-mono)', color: '#00e5a3' }}>
+                  {cardSecrets.pan ? cardSecrets.pan.replace(/(\d{4})/g, '$1 ').trim() : 'N/A'}
+                </span>
+                <button
+                  onClick={() => copyToClipboard(cardSecrets.pan, 'NUMBER')}
+                  style={{
+                    background: copiedText === 'NUMBER' ? 'rgba(0,229,163,0.2)' : 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(0,229,163,0.3)',
+                    color: '#fff',
+                    borderRadius: '8px',
+                    padding: '6px 12px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px'
+                  }}
+                >
+                  {copiedText === 'NUMBER' ? <Check size={12} color="#00e5a3" /> : <Copy size={12} />}
+                  {copiedText === 'NUMBER' ? 'Copiado!' : 'Copiar'}
+                </button>
+              </div>
+            </div>
+
+            {/* EXP & CVV */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px', textTransform: 'uppercase' }}>Validade</div>
+                <div style={{ fontSize: '16px', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>{card.expiryDate}</div>
+              </div>
+              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px', textTransform: 'uppercase' }}>Código CVV</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '16px', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: '#00e5a3' }}>
+                    {cardSecrets.cvc || 'N/A'}
+                  </span>
+                  <button
+                    onClick={() => {
+                      if (cardSecrets.cvc) {
+                        navigator.clipboard.writeText(cardSecrets.cvc);
+                        setCopiedText('ADDRESS');
+                        setTimeout(() => setCopiedText(null), 2000);
+                      }
+                    }}
+                    style={{
+                      background: copiedText === 'ADDRESS' ? 'rgba(0,229,163,0.2)' : 'rgba(255,255,255,0.08)',
+                      border: '1px solid rgba(0,229,163,0.3)',
+                      color: '#fff',
+                      borderRadius: '8px',
+                      padding: '4px 8px',
+                      fontSize: '11px',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {copiedText === 'ADDRESS' ? '✓' : 'Copiar'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ fontSize: '11px', color: '#8a8f98', lineHeight: 1.5, background: 'rgba(0, 229, 163, 0.05)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(0,229,163,0.15)' }}>
+              🔒 <strong>Cartão Visa Virtual Ativo:</strong> Você já pode copiar esses dados e cadastrar na sua <strong>Apple Wallet</strong>, Google Pay ou usar em qualquer estabelecimento online.
+            </div>
+          </div>
         </div>
       )}
 
