@@ -130,6 +130,52 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     fetchCardStatus();
   }, []);
 
+  const handleAutoOnboard = async () => {
+    setLoading(true);
+    setErrorMessage(null);
+    logAction('info', 'Cadastrando usuário corporativo na Rain Produção...');
+    try {
+      localStorage.removeItem(`rain_user_id_${userWallet.email}`);
+      const onboardRes = await fetch('/api/rain-gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'onboard-user',
+          userData: {
+            email: userWallet.email,
+            solanaAddress: userWallet.address
+          }
+        })
+      });
+      const onboardData = await onboardRes.json();
+      if (onboardRes.ok && onboardData.id) {
+        localStorage.setItem(`rain_user_id_${userWallet.email}`, onboardData.id);
+        logAction('success', `Usuário cadastrado com sucesso na Rain Produção! ID: ${onboardData.id}`);
+
+        // Link in Supabase
+        await fetch('/api/rain-gateway', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'link-rain-user',
+            email: userWallet.email,
+            rainUserId: onboardData.id
+          })
+        });
+
+        // Emit card immediately for newly created user
+        logAction('info', 'Emitindo cartão virtual Visa de produção...');
+        await emitCardForApprovedUser(onboardData.id);
+      } else {
+        throw new Error(onboardData.message || onboardData.error || 'Falha ao registrar usuário na Rain.');
+      }
+    } catch (onboardErr: any) {
+      logAction('error', `Falha no onboarding: ${onboardErr.message}`);
+      setErrorMessage(onboardErr.message);
+      setLoading(false);
+    }
+  };
+
   const fetchCardStatus = async () => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const hasValidEmail = userWallet.email && emailRegex.test(userWallet.email);
@@ -195,55 +241,21 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
       
       if (!realUserId) {
-        logAction('info', 'Iniciando cadastro do usuário na rede de produção da Rain...');
-        try {
-          const onboardRes = await fetch('/api/rain-gateway', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'onboard-user',
-              userData: {
-                email: userWallet.email,
-                solanaAddress: userWallet.address
-              }
-            })
-          });
-          const onboardData = await onboardRes.json();
-          if (onboardRes.ok && onboardData.id) {
-            realUserId = onboardData.id;
-            localStorage.setItem(`rain_user_id_${userWallet.email}`, onboardData.id);
-            logAction('success', `Usuário cadastrado com sucesso na Rain! ID: ${onboardData.id}`);
-
-            // Link in Supabase
-            await fetch('/api/rain-gateway', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'link-rain-user',
-                email: userWallet.email,
-                rainUserId: onboardData.id
-              })
-            });
-
-            // Emit card immediately for newly created user
-            logAction('info', 'Emitindo cartão virtual Visa de produção...');
-            await emitCardForApprovedUser(onboardData.id);
-            return;
-          } else {
-            throw new Error(onboardData.message || onboardData.error || 'Falha ao registrar usuário na Rain.');
-          }
-        } catch (onboardErr: any) {
-          logAction('error', `Falha no onboarding: ${onboardErr.message}`);
-          setErrorMessage(onboardErr.message);
-          setLoading(false);
-          return;
-        }
+        await handleAutoOnboard();
+        return;
       }
 
       // Check application status first to see if they are approved
       const appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${realUserId}`);
       const appData = await appRes.json();
       
+      // If user ID from old sandbox is not found in Rain production, wipe it and auto-onboard!
+      if (appRes.status === 404 || (appData.message && appData.message.toLowerCase().includes('not found'))) {
+        logAction('info', 'ID salvo pertencia ao ambiente anterior (não encontrado na Produção). Criando novo usuário...');
+        await handleAutoOnboard();
+        return;
+      }
+
       if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved' && kycStatus !== 'APPROVED') {
         const completionLinkObj = appData.applicationCompletionLink || appData.applicationExternalVerificationLink;
         let completionUrl = '';
@@ -386,6 +398,11 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
       const cardResData = await cardRes.json();
       if (!cardRes.ok) {
+        if (cardRes.status === 404 || (cardResData.message && cardResData.message.toLowerCase().includes('not found'))) {
+          logAction('info', 'ID de usuário antigo inválido na Rain. Criando novo cadastro...');
+          await handleAutoOnboard();
+          return;
+        }
         throw new Error(cardResData.message || cardResData.error || 'Falha ao emitir cartão na Visa.');
       }
 
