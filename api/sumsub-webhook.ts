@@ -144,7 +144,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${RAIN_API_KEY}`
+                'Api-Key': RAIN_API_KEY.trim(),
+                'Authorization': `Bearer ${RAIN_API_KEY.trim()}`
               },
               body: JSON.stringify(userData)
             });

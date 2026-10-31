@@ -755,7 +755,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       cardUserId = uid;
       if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
       targetPath = `/issuing/users/${uid}/cards`;
-      payload = req.body?.cardData;
+      
+      const cardData = req.body?.cardData || { type: 'virtual' };
+      const productId = process.env.RAIN_PRODUCT_ID || '406';
+      const virtualCardArt = process.env.RAIN_VIRTUAL_CARD_ART || '0c515d7eb0a140fa8f938f8242b0780a';
+      
+      cardData.type = cardData.type || 'virtual';
+      cardData.configuration = {
+        productId,
+        virtualCardArt,
+        ...(cardData.configuration || {})
+      };
+      payload = cardData;
     } else if (action === 'toggle-status') {
       const cardId = req.body?.cardId;
       const status = req.body?.status;

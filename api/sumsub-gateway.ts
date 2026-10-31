@@ -253,7 +253,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                   body: JSON.stringify({
                     type: 'virtual',
                     limit: { amount: 250000, frequency: 'per30DayPeriod' },
-                    configuration: { displayName }
+                    configuration: {
+                      productId: process.env.RAIN_PRODUCT_ID || '406',
+                      virtualCardArt: process.env.RAIN_VIRTUAL_CARD_ART || '0c515d7eb0a140fa8f938f8242b0780a',
+                      displayName
+                    }
                   })
                 });
                 if (cardRes.ok) {
