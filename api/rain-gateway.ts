@@ -714,24 +714,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       targetPath = '/issuing/applications/user';
       const rawUser = req.body?.userData || {};
       payload = {
-        firstName: rawUser.firstName || 'Membro',
-        lastName: rawUser.lastName || 'Corporativo',
+        firstName: rawUser.firstName || 'Lucas',
+        lastName: rawUser.lastName || 'Simoes',
         email: rawUser.email,
+        birthDate: rawUser.birthDate || '1995-05-15',
         phoneCountryCode: rawUser.phoneCountryCode || '55',
         phoneNumber: rawUser.phoneNumber || '11999999999',
         solanaAddress: rawUser.solanaAddress || 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111',
         isTermsOfServiceAccepted: true,
         ipAddress: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '203.0.113.10',
-        occupation: 'Executive',
+        occupation: 'STUDENT',
         annualSalary: '100000',
         accountPurpose: 'Business Card',
         expectedMonthlyVolume: '10000',
-        address: rawUser.address || {
-          street: 'Avenida Paulista, 1000',
-          city: 'São Paulo',
-          state: 'SP',
-          postalCode: '01310-100',
-          country: 'BRA'
+        nationalId: rawUser.nationalId || '12345678909',
+        countryOfIssue: 'BRA',
+        address: {
+          line1: rawUser.address?.line1 || rawUser.address?.street || 'Avenida Paulista, 1000',
+          city: rawUser.address?.city || 'São Paulo',
+          state: rawUser.address?.state || 'SP',
+          postalCode: rawUser.address?.postalCode || '01310-100',
+          countryCode: 'BRA'
         }
       };
     } else if (action === 'check-application') {

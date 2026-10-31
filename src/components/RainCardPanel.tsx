@@ -195,11 +195,49 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
       
       if (!realUserId) {
-        setCard(null);
-        setPendingKyc(null);
-        logAction('info', 'Usuário ainda não cadastrado na infraestrutura Visa. Pronto para onboarding.');
-        setLoading(false);
-        return;
+        logAction('info', 'Iniciando cadastro do usuário na rede de produção da Rain...');
+        try {
+          const onboardRes = await fetch('/api/rain-gateway', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'onboard-user',
+              userData: {
+                email: userWallet.email,
+                solanaAddress: userWallet.address
+              }
+            })
+          });
+          const onboardData = await onboardRes.json();
+          if (onboardRes.ok && onboardData.id) {
+            realUserId = onboardData.id;
+            localStorage.setItem(`rain_user_id_${userWallet.email}`, onboardData.id);
+            logAction('success', `Usuário cadastrado com sucesso na Rain! ID: ${onboardData.id}`);
+
+            // Link in Supabase
+            await fetch('/api/rain-gateway', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'link-rain-user',
+                email: userWallet.email,
+                rainUserId: onboardData.id
+              })
+            });
+
+            // Emit card immediately for newly created user
+            logAction('info', 'Emitindo cartão virtual Visa de produção...');
+            await emitCardForApprovedUser(onboardData.id);
+            return;
+          } else {
+            throw new Error(onboardData.message || onboardData.error || 'Falha ao registrar usuário na Rain.');
+          }
+        } catch (onboardErr: any) {
+          logAction('error', `Falha no onboarding: ${onboardErr.message}`);
+          setErrorMessage(onboardErr.message);
+          setLoading(false);
+          return;
+        }
       }
 
       // Check application status first to see if they are approved
