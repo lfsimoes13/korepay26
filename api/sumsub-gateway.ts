@@ -403,6 +403,138 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  // ── Sincroniza KYC aprovado do Sumsub diretamente para a Rain ────────────
+  if (action === 'sync-kyc-to-rain') {
+    const userId = (req.query.userId || req.body?.userId) as string;
+    const email = (req.query.email || req.body?.email) as string;
+    if (!userId && !email) return res.status(400).json({ error: 'userId ou email é obrigatório.' });
+
+    try {
+      let id = userId || email;
+      if (!id.startsWith('did:privy:')) {
+        try {
+          const uRes = await fetch(`${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email || id)}&select=id`, {
+            headers: {
+              'apikey': SUPABASE_KEY,
+              'Authorization': `Bearer ${SUPABASE_KEY}`
+            }
+          });
+          if (uRes.ok) {
+            const uList = await uRes.json();
+            if (uList.length > 0 && uList[0].id) {
+              id = uList[0].id;
+            }
+          }
+        } catch (_) {}
+      }
+
+      const path = `/resources/applicants/-;externalUserId=${encodeURIComponent(id)}/one`;
+      const applicant = await sumsubRequest<any>('GET', path);
+
+      if (!applicant || !applicant.id) {
+        return res.status(404).json({ error: 'Aplicante não encontrado no Sumsub.' });
+      }
+
+      // 1. Gera o Sumsub Share Token para a Rain
+      let shareToken = '';
+      const clientIds = [
+        process.env.SUMSUB_RAIN_CLIENT_ID,
+        'raincards.xyz_43942',
+        'rain.xyz',
+        'rain'
+      ].filter(Boolean) as string[];
+
+      for (const forClientId of clientIds) {
+        try {
+          const tokenRes = await sumsubRequest<any>('POST', '/resources/accessTokens/shareToken', {
+            applicantId: applicant.id,
+            forClientId
+          });
+          if (tokenRes?.token) {
+            shareToken = tokenRes.token;
+            console.log(`[Sumsub] ShareToken gerado com sucesso para ${forClientId}!`);
+            break;
+          }
+        } catch (e: any) {
+          console.warn(`[Sumsub] ShareToken fail for ${forClientId}:`, e.message);
+        }
+      }
+
+      // 2. Busca o rain_user_id do usuário no Supabase
+      let rainUserId = '';
+      try {
+        const checkRes = await fetch(
+          `${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(id)},email.eq.${encodeURIComponent(id)})&select=rain_user_id,email`,
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': SUPABASE_KEY,
+              'Authorization': `Bearer ${SUPABASE_KEY}`
+            }
+          }
+        );
+        if (checkRes.ok) {
+          const uData = await checkRes.json();
+          if (uData.length > 0) {
+            rainUserId = uData[0].rain_user_id || '';
+          }
+        }
+      } catch (_) {}
+
+      const rainApiUrl = process.env.RAIN_API_URL || 'https://api.rain.xyz/v1';
+      const rainApiKey = (process.env.RAIN_API_KEY || '').trim();
+
+      let rainResult: any = null;
+
+      // 3. Se tiver rainUserId e shareToken, envia PATCH
+      if (rainUserId && shareToken) {
+        const patchRes = await fetch(`${rainApiUrl}/issuing/applications/user/${rainUserId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Api-Key': rainApiKey
+          },
+          body: JSON.stringify({
+            sumsubShareToken: shareToken,
+            key: shareToken
+          })
+        });
+        rainResult = await patchRes.json();
+      }
+
+      // 4. Checa status da aplicação na Rain
+      let appStatus = 'needsVerification';
+      let completionLink = '';
+      if (rainUserId) {
+        const statusRes = await fetch(`${rainApiUrl}/issuing/applications/user/${rainUserId}`, {
+          method: 'GET',
+          headers: { 'Api-Key': rainApiKey }
+        });
+        if (statusRes.ok) {
+          const sData = await statusRes.json();
+          appStatus = sData.applicationStatus || appStatus;
+          const linkObj = sData.applicationCompletionLink || sData.applicationExternalVerificationLink;
+          if (linkObj) {
+            completionLink = `${linkObj.url}?userId=${linkObj.params?.userId || rainUserId}&signature=${linkObj.params?.signature || ''}`;
+          }
+        }
+      }
+
+      return res.status(200).json({
+        success: true,
+        applicantId: applicant.id,
+        hasShareToken: !!shareToken,
+        rainUserId,
+        applicationStatus: appStatus,
+        completionLink,
+        rainResult
+      });
+    } catch (err: any) {
+      console.error('[Sumsub] sync-kyc-to-rain error:', err.message);
+      return res.status(500).json({ error: 'Falha ao sincronizar KYC com a Rain.', detail: err.message });
+    }
+  }
+
   // ── Salva username personalizado no kyc_data do usuário ───────────────────
   if (action === 'save-username') {
     const { userId, username } = req.body || {};

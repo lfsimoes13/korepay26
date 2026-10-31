@@ -256,7 +256,26 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         return;
       }
 
-      if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved' && kycStatus !== 'APPROVED') {
+      if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved') {
+        logAction('info', `Status da aplicação na Rain: "${appData.applicationStatus}". Tentando sincronizar com Sumsub...`);
+        try {
+          const syncRes = await fetch('/api/sumsub-gateway', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'sync-kyc-to-rain',
+              email: userWallet.email,
+              userId: userWallet.email
+            })
+          });
+          const syncData = await syncRes.json();
+          if (syncData.applicationStatus === 'approved') {
+            logAction('success', 'KYC validado com sucesso na Rain Produção!');
+            await emitCardForApprovedUser(realUserId);
+            return;
+          }
+        } catch (_) {}
+
         const completionLinkObj = appData.applicationCompletionLink || appData.applicationExternalVerificationLink;
         let completionUrl = '';
         if (completionLinkObj) {
@@ -268,7 +287,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           status: appData.applicationStatus
         });
         setCard(null);
-        logAction('info', `Status da verificação KYC pendente na Visa: "${appData.applicationStatus}".`);
+        logAction('info', `Status da verificação KYC na Visa: "${appData.applicationStatus}".`);
         setLoading(false);
         return;
       }
@@ -339,8 +358,22 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
  
   const checkApplicationStatus = async (userId: string) => {
     setCheckingKyc(true);
-    logAction('info', 'Verificando status de aprovação de KYC...');
+    logAction('info', 'Sincronizando aprovação de KYC com o emissor...');
     try {
+      // 1. Tenta sincronizar KYC do Sumsub para a Rain primeiro
+      try {
+        await fetch('/api/sumsub-gateway', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'sync-kyc-to-rain',
+            email: userWallet.email,
+            userId: userWallet.email
+          })
+        });
+      } catch (_) {}
+
+      // 2. Consulta o status atualizado na Rain
       const res = await fetch(`/api/rain-gateway?action=check-application&userId=${userId}`);
       const data = await res.json();
       
@@ -357,8 +390,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         // Proceed to emit card
         await emitCardForApprovedUser(userId);
       } else {
-        alert(`Seu status de KYC atual é: "${data.applicationStatus}". Por favor, conclua a verificação no portal da Rain.`);
-        logAction('info', `KYC ainda pendente. Status: ${data.applicationStatus}`);
+        logAction('info', `KYC ainda em validação. Status: ${data.applicationStatus}`);
       }
     } catch (err: any) {
       console.error(err);
@@ -398,6 +430,23 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
       const cardResData = await cardRes.json();
       if (!cardRes.ok) {
+        if (cardRes.status === 403 && (cardResData.message && cardResData.message.toLowerCase().includes('not approved'))) {
+          logAction('info', 'Usuário existe na Rain mas requer validação do KYC. Abrindo portal...');
+          const appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${userId}`);
+          const appData = await appRes.json();
+          const completionLinkObj = appData.applicationCompletionLink || appData.applicationExternalVerificationLink;
+          let completionUrl = '';
+          if (completionLinkObj) {
+            completionUrl = `${completionLinkObj.url}?userId=${completionLinkObj.params?.userId || userId}&signature=${completionLinkObj.params?.signature || ''}`;
+          }
+          setPendingKyc({
+            userId,
+            verificationUrl: completionUrl,
+            status: appData.applicationStatus || 'needsVerification'
+          });
+          setLoading(false);
+          return;
+        }
         if (cardRes.status === 404 || (cardResData.message && cardResData.message.toLowerCase().includes('not found'))) {
           logAction('info', 'ID de usuário antigo inválido na Rain. Criando novo cadastro...');
           await handleAutoOnboard();
@@ -721,7 +770,32 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
 
           {/* Control Actions */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {pendingKyc.verificationUrl && (
+              <a 
+                href={pendingKyc.verificationUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-primary"
+                style={{
+                  height: '48px',
+                  fontWeight: 800,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  borderRadius: '14px',
+                  textDecoration: 'none',
+                  background: 'linear-gradient(135deg, #00e5a3, #00b87c)',
+                  color: '#000',
+                  fontSize: '13px'
+                }}
+              >
+                Completar Verificação Visa (1-Clique) →
+              </a>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
             <button 
               type="button"
               className="btn btn-secondary" 
@@ -748,6 +822,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             >
               Reiniciar
             </button>
+            </div>
           </div>
         </div>
       </div>
