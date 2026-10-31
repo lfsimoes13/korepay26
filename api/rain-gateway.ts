@@ -830,18 +830,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else {
         return res.status(updateRes.status).json({ error: await updateRes.text() });
       }
+    } else if (action === 'get-card-secrets') {
+      const cardId = req.query.cardId || req.body?.cardId;
+      if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
+      targetPath = `/issuing/cards/${cardId}/secrets`;
+      method = 'GET';
     } else {
       return res.status(400).json({ error: `Ação não suportada: ${action}` });
     }
 
+    const incomingSessionId = (req.headers['sessionid'] as string) || (req.query.sessionId as string) || '';
+    const reqHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Api-Key': apiKey.trim(),
+      'X-API-KEY': apiKey.trim(),
+      'Authorization': `Bearer ${apiKey.trim()}`
+    };
+    if (incomingSessionId) {
+      reqHeaders['sessionid'] = incomingSessionId;
+      reqHeaders['SessionId'] = incomingSessionId;
+    }
+
     const response = await fetch(`${RAIN_API_URL}${targetPath}`, {
       method,
-      headers: {
-        'Content-Type': 'application/json',
-        'Api-Key': apiKey.trim(),
-        'X-API-KEY': apiKey.trim(),
-        'Authorization': `Bearer ${apiKey.trim()}`
-      },
+      headers: reqHeaders,
       body: method !== 'GET' && payload ? JSON.stringify(payload) : undefined
     });
 

@@ -97,6 +97,9 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   
   // Card reveal states
   const [revealSensitive, setRevealSensitive] = useState(false);
+  const [fetchingSecrets, setFetchingSecrets] = useState(false);
+  const [cardSecrets, setCardSecrets] = useState<any>(null);
+  const [secretsModalOpen, setSecretsModalOpen] = useState(false);
   const [copiedText, setCopiedText] = useState<'NUMBER' | 'ADDRESS' | null>(null);
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [_cardTransactions, setCardTransactions] = useState<any[]>([]);
@@ -494,6 +497,28 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
     } catch (e) {
       console.error('Error fetching card transactions:', e);
+    }
+  };
+
+  const handleFetchSecrets = async () => {
+    if (!card) return;
+    setFetchingSecrets(true);
+    logAction('info', 'Consultando endpoint /secrets do cartão na Rain...');
+    try {
+      const res = await fetch(`/api/rain-gateway?action=get-card-secrets&cardId=${card.id}`);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || data.error || 'Erro ao consultar secrets do cartão.');
+      }
+      setCardSecrets(data);
+      setSecretsModalOpen(true);
+      logAction('success', 'Dados confidenciais (/secrets) obtidos com sucesso!');
+    } catch (err: any) {
+      console.error(err);
+      logAction('error', `Falha ao buscar secrets: ${err.message}`);
+      alert(`Rain Secrets API:\n${err.message}`);
+    } finally {
+      setFetchingSecrets(false);
     }
   };
  
@@ -1043,12 +1068,9 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           <span style={{ fontSize: '12px', fontWeight: 700 }}>Alterar PIN</span>
         </div>
 
-        {/* Action: Detalhes */}
+        {/* Action: Detalhes / Secrets */}
         <div 
-          onClick={() => {
-            setRevealSensitive(!revealSensitive);
-            logAction('info', 'Exibindo dados sensíveis do cartão.');
-          }}
+          onClick={handleFetchSecrets}
           style={{ 
             display: 'flex', 
             flexDirection: 'column',
@@ -1057,15 +1079,16 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             gap: '6px', 
             padding: '12px 6px',
             borderRadius: '18px', 
-            background: revealSensitive ? 'rgba(0,229,163,0.08)' : 'rgba(255,255,255,0.015)', 
-            border: revealSensitive ? '1px solid rgba(0,229,163,0.25)' : '1px solid rgba(255,255,255,0.04)', 
+            background: secretsModalOpen ? 'rgba(0,229,163,0.08)' : 'rgba(255,255,255,0.015)', 
+            border: secretsModalOpen ? '1px solid rgba(0,229,163,0.25)' : '1px solid rgba(255,255,255,0.04)', 
             color: '#ffffff', 
-            cursor: 'pointer',
+            cursor: fetchingSecrets ? 'not-allowed' : 'pointer',
             transition: 'all 0.2s',
-            textAlign: 'center'
+            textAlign: 'center',
+            opacity: fetchingSecrets ? 0.7 : 1
           }}
-          onMouseEnter={(e) => { if (!revealSensitive) e.currentTarget.style.background = 'rgba(255,255,255,0.03)' }}
-          onMouseLeave={(e) => { if (!revealSensitive) e.currentTarget.style.background = 'rgba(255,255,255,0.015)' }}
+          onMouseEnter={(e) => { if (!secretsModalOpen) e.currentTarget.style.background = 'rgba(255,255,255,0.03)' }}
+          onMouseLeave={(e) => { if (!secretsModalOpen) e.currentTarget.style.background = 'rgba(255,255,255,0.015)' }}
         >
           <div style={{
             width: '32px', height: '32px', borderRadius: '50%',
@@ -1074,12 +1097,57 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             color: '#fff',
             marginBottom: '4px'
           }}>
-            <Unlock size={16} />
+            {fetchingSecrets ? <RefreshCw size={16} className="spin-animation" /> : <Unlock size={16} />}
           </div>
-          <span style={{ fontSize: '12px', fontWeight: 700 }}>Detalhes</span>
+          <span style={{ fontSize: '12px', fontWeight: 700 }}>
+            {fetchingSecrets ? 'Buscando...' : 'Detalhes'}
+          </span>
         </div>
 
       </div>
+
+      {/* Secrets Display Box */}
+      {secretsModalOpen && cardSecrets && (
+        <div 
+          className="fade-in"
+          style={{
+            background: 'rgba(15, 15, 20, 0.95)',
+            border: '1px solid rgba(0, 229, 163, 0.3)',
+            borderRadius: '20px',
+            padding: '18px',
+            color: '#fff',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+            textAlign: 'left'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <ShieldCheck size={18} color="#00e5a3" />
+              <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 800 }}>Dados de Secrets da Visa</h4>
+            </div>
+            <button 
+              onClick={() => setSecretsModalOpen(false)}
+              style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '16px' }}
+            >
+              ✕
+            </button>
+          </div>
+
+          <pre style={{
+            background: 'rgba(0,0,0,0.6)',
+            padding: '12px',
+            borderRadius: '12px',
+            fontSize: '11px',
+            fontFamily: 'monospace',
+            color: '#00e5a3',
+            overflowX: 'auto',
+            maxHeight: '220px',
+            margin: 0
+          }}>
+            {JSON.stringify(cardSecrets, null, 2)}
+          </pre>
+        </div>
+      )}
 
       {/* Inline Form: Alterar PIN */}
       {isChangingPin && (
