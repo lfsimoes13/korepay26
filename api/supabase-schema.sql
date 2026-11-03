@@ -114,6 +114,187 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- 6. Função RPC para autorização atômica de transações de cartão (Partner-Managed Real-Time Auth)
+CREATE OR REPLACE FUNCTION public.authorize_card_transaction(
+  p_tx_id TEXT,
+  p_user_id TEXT,
+  p_card_id TEXT,
+  p_amount NUMERIC,
+  p_fee NUMERIC,
+  p_merchant_name TEXT,
+  p_je_id TEXT
+) RETURNS JSONB AS $$
+DECLARE
+  v_user_status TEXT;
+  v_card_status TEXT;
+  v_available NUMERIC := 0;
+  v_total_required NUMERIC := p_amount + p_fee;
+  v_account_id TEXT := 'user_' || p_user_id;
+BEGIN
+  -- 1. Idempotência: Se já existe em journal_entries ou active_holds, retorna ALREADY_APPROVED
+  IF EXISTS (SELECT 1 FROM public.journal_entries WHERE external_tx_id = p_tx_id) OR
+     EXISTS (SELECT 1 FROM public.active_holds WHERE tx_id = p_tx_id) THEN
+    RETURN jsonb_build_object('status', 'ALREADY_APPROVED', 'approved', true);
+  END IF;
 
--- Lançar alguns registros de teste iniciais se desejado (Opcional)
--- INSERT INTO public.users (id, email, kyc_status) VALUES ('usr_sandbox_default', 'suporte@shiftpay.com.br', 'APPROVED') ON CONFLICT DO NOTHING;
+  -- 2. Validar se o usuário existe e não está suspenso
+  SELECT kyc_status INTO v_user_status FROM public.users WHERE id = p_user_id OR rain_user_id = p_user_id LIMIT 1;
+  IF v_user_status IS NOT NULL AND v_user_status = 'REJECTED' THEN
+    RETURN jsonb_build_object('status', 'DECLINED', 'approved', false, 'rejectionCode', 'NOT_PERMITTED', 'reason', 'User KYC rejected or suspended');
+  END IF;
+
+  -- 3. Validar status do cartão (se cadastrado)
+  IF p_card_id IS NOT NULL THEN
+    SELECT status INTO v_card_status FROM public.cards WHERE id = p_card_id LIMIT 1;
+    IF v_card_status IS NOT NULL AND v_card_status != 'ACTIVE' THEN
+      RETURN jsonb_build_object('status', 'DECLINED', 'approved', false, 'rejectionCode', 'NOT_PERMITTED', 'reason', 'Card is not active');
+    END IF;
+  END IF;
+
+  -- 4. Cálculo Atômico de Saldo: available = -(due + card_pending + card_posted + fees)
+  SELECT -COALESCE(SUM(amount), 0)
+  INTO v_available
+  FROM public.ledger_legs
+  WHERE account_id = v_account_id;
+
+  IF v_available < v_total_required THEN
+    RETURN jsonb_build_object(
+      'status', 'DECLINED',
+      'approved', false,
+      'rejectionCode', 'INSUFFICIENT_FUNDS',
+      'available', v_available,
+      'required', v_total_required
+    );
+  END IF;
+
+  -- 5. Inserir Journal Entry
+  INSERT INTO public.journal_entries (id, description, external_tx_id)
+  VALUES (p_je_id, 'Auth Hold: ' || p_merchant_name, p_tx_id);
+
+  -- 6. Inserir Pernas do Ledger
+  -- Perna 1: Débito temporário pendente do usuário
+  INSERT INTO public.ledger_legs (journal_entry_id, account_id, book, amount)
+  VALUES (p_je_id, v_account_id, 'card_pending', v_total_required);
+
+  -- Perna 2: Crédito na conta da processadora
+  INSERT INTO public.ledger_legs (journal_entry_id, account_id, book, amount)
+  VALUES (p_je_id, 'processor', 'processor_auth', -p_amount);
+
+  -- Perna 3: Crédito na tesouraria (tarifa)
+  INSERT INTO public.ledger_legs (journal_entry_id, account_id, book, amount)
+  VALUES (p_je_id, 'treasury', 'fees', -p_fee);
+
+  -- 7. Registrar Active Hold
+  INSERT INTO public.active_holds (tx_id, user_id, amount, merchant_name)
+  VALUES (p_tx_id, p_user_id, p_amount, p_merchant_name)
+  ON CONFLICT (tx_id) DO NOTHING;
+
+  RETURN jsonb_build_object(
+    'status', 'APPROVED',
+    'approved', true,
+    'holdAmount', p_amount,
+    'totalReserved', v_total_required,
+    'newAvailable', v_available - v_total_required
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- 7. Função RPC para Reconciliação / Reversão / Liquidação de Transação de Cartão
+CREATE OR REPLACE FUNCTION public.reconcile_card_transaction(
+  p_action TEXT, -- 'REVERSAL', 'SETTLEMENT', 'REFUND'
+  p_auth_id TEXT,
+  p_clearing_id TEXT,
+  p_final_amount NUMERIC,
+  p_merchant_name TEXT,
+  p_fallback_user_id TEXT
+) RETURNS JSONB AS $$
+DECLARE
+  v_hold RECORD;
+  v_user_id TEXT;
+  v_hold_amount NUMERIC := 0;
+  v_hold_fee NUMERIC := 0;
+  v_final_fee NUMERIC := 0;
+  v_je_id TEXT := 'je_' || substr(md5(random()::text), 1, 9);
+BEGIN
+  -- Idempotência: Se já processamos este clearingId ou reversão
+  IF p_clearing_id IS NOT NULL AND EXISTS (SELECT 1 FROM public.journal_entries WHERE external_tx_id = p_clearing_id) THEN
+    RETURN jsonb_build_object('status', 'ALREADY_PROCESSED', 'action', p_action);
+  END IF;
+
+  -- Buscar Hold existente
+  SELECT * INTO v_hold FROM public.active_holds WHERE tx_id = p_auth_id LIMIT 1;
+
+  IF FOUND THEN
+    v_user_id := v_hold.user_id;
+    v_hold_amount := v_hold.amount;
+    v_hold_fee := ROUND(v_hold_amount * 0.01, 4);
+  ELSE
+    v_user_id := p_fallback_user_id;
+    v_hold_amount := 0;
+    v_hold_fee := 0;
+  END IF;
+
+  v_final_fee := ROUND(p_final_amount * 0.01, 4);
+
+  IF p_action = 'REVERSAL' THEN
+    -- Cancelamento / Expiração de Autorização: remove o hold contábil
+    IF FOUND THEN
+      INSERT INTO public.journal_entries (id, description, external_tx_id)
+      VALUES (v_je_id, 'Reversão de Auth Hold: ' || v_hold.merchant_name, p_clearing_id);
+
+      INSERT INTO public.ledger_legs (journal_entry_id, account_id, book, amount)
+      VALUES
+        (v_je_id, 'user_' || v_user_id, 'card_pending', -(v_hold_amount + v_hold_fee)),
+        (v_je_id, 'processor', 'processor_auth', v_hold_amount),
+        (v_je_id, 'treasury', 'fees', v_hold_fee);
+
+      DELETE FROM public.active_holds WHERE tx_id = p_auth_id;
+      RETURN jsonb_build_object('status', 'REVERSED', 'releasedAmount', v_hold_amount);
+    ELSE
+      RETURN jsonb_build_object('status', 'NO_HOLD_FOUND', 'authId', p_auth_id);
+    END IF;
+
+  ELSIF p_action = 'SETTLEMENT' THEN
+    -- Liquidação final (clearing)
+    INSERT INTO public.journal_entries (id, description, external_tx_id)
+    VALUES (v_je_id, 'Liquidação Visa: ' || COALESCE(v_hold.merchant_name, p_merchant_name), p_clearing_id);
+
+    IF FOUND THEN
+      INSERT INTO public.ledger_legs (journal_entry_id, account_id, book, amount)
+      VALUES
+        (v_je_id, 'user_' || v_user_id, 'card_pending', -(v_hold_amount + v_hold_fee)),
+        (v_je_id, 'processor', 'processor_auth', v_hold_amount),
+        (v_je_id, 'treasury', 'fees', v_hold_fee),
+        (v_je_id, 'user_' || v_user_id, 'card_posted', p_final_amount),
+        (v_je_id, 'processor', 'processor_cash', -p_final_amount),
+        (v_je_id, 'user_' || v_user_id, 'fees', v_final_fee),
+        (v_je_id, 'treasury', 'fees', -v_final_fee);
+
+      DELETE FROM public.active_holds WHERE tx_id = p_auth_id;
+    ELSE
+      INSERT INTO public.ledger_legs (journal_entry_id, account_id, book, amount)
+      VALUES
+        (v_je_id, 'user_' || v_user_id, 'card_posted', p_final_amount),
+        (v_je_id, 'processor', 'processor_cash', -p_final_amount),
+        (v_je_id, 'user_' || v_user_id, 'fees', v_final_fee),
+        (v_je_id, 'treasury', 'fees', -v_final_fee);
+    END IF;
+
+    RETURN jsonb_build_object('status', 'SETTLED', 'amount', p_final_amount);
+
+  ELSIF p_action = 'REFUND' THEN
+    INSERT INTO public.journal_entries (id, description, external_tx_id)
+    VALUES (v_je_id, 'Reembolso Visa: ' || p_merchant_name, p_clearing_id);
+
+    INSERT INTO public.ledger_legs (journal_entry_id, account_id, book, amount)
+    VALUES
+      (v_je_id, 'user_' || v_user_id, 'card_posted', -p_final_amount),
+      (v_je_id, 'processor', 'processor_cash', p_final_amount);
+
+    RETURN jsonb_build_object('status', 'REFUNDED', 'amount', p_final_amount);
+  END IF;
+
+  RETURN jsonb_build_object('status', 'UNKNOWN_ACTION');
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+

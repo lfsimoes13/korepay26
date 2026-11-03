@@ -1,287 +1,345 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import {
-  getUserBalance,
-  createJournalEntry,
-  registerHold,
-  releaseHold,
+  authorizeTransactionRpc,
+  reconcileTransactionRpc,
   getUserIdByCard,
-  mapCardToUser,
-  hasTransactionProcessed
+  mapCardToUser
 } from './ledger-service.js';
+
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
+/**
+ * Lê o corpo bruto da requisição exatamente como recebido pela rede
+ */
+async function getRawBody(req: VercelRequest): Promise<Buffer> {
+  if (Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === 'string') return Buffer.from(req.body, 'utf-8');
+  if (req.body && typeof req.body === 'object') {
+    return Buffer.from(JSON.stringify(req.body), 'utf-8');
+  }
+
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Validação de Assinatura HMAC-SHA256 resistente a Timing Attacks (conforme docs da Rain)
+ */
+function verifySignature(rawBody: Buffer, headerSignature: string, secret: string): boolean {
+  if (!headerSignature || !secret) return false;
+  try {
+    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    const a = Buffer.from(expected, 'hex');
+    const b = Buffer.from(headerSignature.trim(), 'hex');
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Rain API Real-Time Transaction Authorization Webhook Handler
  * Endpoint: /api/rain-webhook
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // CORS Configuration
+  // Configuração CORS
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, x-rain-signature, signature'
+    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, signature, secondary-signature, x-rain-signature'
   );
 
   if (req.method === 'OPTIONS') {
-    res.status(200).end();
-    return;
+    return res.status(200).end();
   }
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não suportado. Use POST.' });
   }
 
-  const signatureKey = process.env.RAIN_WEBHOOK_SIGNATURE || '';
-  const incomingSignature = 
-    req.headers['x-rain-signature'] || 
-    req.headers['x-signature'] || 
-    req.headers['signature'];
+  const signingKey = (
+    process.env.RAIN_WEBHOOK_SIGNING_KEY ||
+    process.env.RAIN_WEBHOOK_SIGNATURE ||
+    process.env.RAIN_WEBHOOK_SECRET ||
+    ''
+  ).trim();
 
-  console.log('[Rain Webhook] Recebida nova chamada de webhook.');
-  console.log('[Rain Webhook] Headers:', JSON.stringify(req.headers));
-  console.log('[Rain Webhook] Payload:', JSON.stringify(req.body));
+  const signatureHeader = (
+    req.headers['signature'] ||
+    req.headers['x-rain-signature'] ||
+    req.headers['x-signature']
+  ) as string | undefined;
 
-  // Verify Webhook Signature if key is set in .env
-  if (signatureKey && incomingSignature) {
-    try {
-      const payloadString = JSON.stringify(req.body);
-      const computedSignature = crypto
-        .createHmac('sha256', signatureKey)
-        .update(payloadString)
-        .digest('hex');
+  const secondarySignatureHeader = (
+    req.headers['secondary-signature'] ||
+    req.headers['x-secondary-signature']
+  ) as string | undefined;
 
-      if (computedSignature !== incomingSignature) {
-        console.warn('[Rain Webhook] Assinatura do webhook inválida. Rejeitando transação.');
-        return res.status(401).json({
-          approved: false,
-          status: 'DECLINED',
-          error: 'Assinatura do webhook inválida.'
-        });
-      }
-      console.log('[Rain Webhook] Assinatura do webhook verificada com sucesso via HMAC-SHA256.');
-    } catch (err: any) {
-      console.error('[Rain Webhook] Falha ao validar assinatura:', err);
-      console.warn('[Rain Webhook] Continuando em modo de tolerância sandbox...');
+  const rawBody = await getRawBody(req);
+
+  // 1. Verificação Criptográfica de Assinatura (Fail-Close)
+  if (signingKey) {
+    const isPrimaryValid = signatureHeader ? verifySignature(rawBody, signatureHeader, signingKey) : false;
+    const isSecondaryValid = secondarySignatureHeader ? verifySignature(rawBody, secondarySignatureHeader, signingKey) : false;
+
+    if (!isPrimaryValid && !isSecondaryValid) {
+      console.warn('[Rain Webhook] Assinatura HMAC inválida ou ausente. Rejeitando requisição (401).');
+      return res.status(401).json({
+        success: false,
+        error: 'Assinatura do webhook inválida.'
+      });
     }
   } else {
-    console.log('[Rain Webhook] Assinatura ausente ou chave não configurada. Continuando processamento sandbox.');
+    const isProduction = process.env.NODE_ENV === 'production' && !process.env.RAIN_API_URL?.includes('-dev');
+    if (isProduction) {
+      console.error('[Rain Webhook] CRÍTICO: Chave de webhook não configurada em produção. Rejeitando requisição (401).');
+      return res.status(401).json({
+        success: false,
+        error: 'Chave de assinatura de webhook não configurada.'
+      });
+    }
+    console.warn('[Rain Webhook] AVISO: Chave de assinatura não configurada. Prosseguindo em modo sandbox dev.');
   }
 
-  const resource = req.body?.resource;
-  const action = req.body?.action;
+  // 2. Parser do Payload
+  let payload: any = {};
+  try {
+    payload = JSON.parse(rawBody.toString('utf-8'));
+  } catch (err: any) {
+    console.error('[Rain Webhook] Erro ao decodificar JSON do body:', err.message);
+    return res.status(400).json({ error: 'Payload JSON inválido.' });
+  }
 
-  let event = req.body?.event || req.body?.type;
+  const resource = payload.resource;
+  const action = payload.action;
+  const version = payload.version;
+  const body = payload.body || {};
+
+  let event = payload.event || payload.type;
   if (!event && resource && action) {
     event = `${resource}.${action}`;
   }
 
-  const transactionData = req.body?.body || req.body?.data || req.body;
+  console.log(`[Rain Webhook] Evento recebido: "${event}" (Resource: ${resource}, Action: ${action}, Version: ${version})`);
 
-  if (!event) {
-    console.warn('[Rain Webhook] Payload sem event/type/resource:', JSON.stringify(req.body));
-    return res.status(400).json({ error: 'Parâmetro event/type/resource não identificado no payload.' });
-  }
-
-  console.log(`[Rain Webhook] Evento recebido: "${event}" (Resource: ${resource}, Action: ${action})`);
-
-  // 1. EVENTO: SOLICITAÇÃO DE AUTORIZAÇÃO EM TEMPO REAL (REAL-TIME AUTH)
-  if (event === 'transaction.authorization.request' || event === 'auth.request') {
-    const amount = parseFloat(transactionData.amount || 0);
-    const currency = transactionData.currency || 'USD';
-    const cardId = transactionData.cardId;
-    const merchantName = transactionData.merchant?.name || 'Estabelecimento Visa';
-    const transactionId = transactionData.id || `tx_${crypto.randomBytes(8).toString('hex')}`;
-    
-    // Filtro de Idempotência: Se já processamos essa transação, retorna aprovado de imediato
-    if (await hasTransactionProcessed(transactionId)) {
-      console.log(`[Rain Webhook] Transação ${transactionId} já processada anteriormente. Retornando aprovação idempotente.`);
-      return res.status(200).json({
-        approved: true,
-        status: 'APPROVED',
-        transactionId,
-        message: 'Transação já autorizada anteriormente (idempotente).'
-      });
+  // =========================================================================
+  // 1. SOLICITAÇÃO DE AUTORIZAÇÃO EM TEMPO REAL: transaction.requested
+  // =========================================================================
+  if (
+    (resource === 'transaction' && action === 'requested') ||
+    event === 'transaction.requested' ||
+    event === 'transaction.authorization.request' ||
+    event === 'auth.request'
+  ) {
+    // Valida se o tipo da transação é spend (compra)
+    if (body.type && body.type !== 'spend') {
+      console.log(`[Rain Webhook] Evento de tipo "${body.type}" recebido em requested. Aprovado automaticamente (não spend).`);
+      return res.status(200).json({ success: true, message: `Tipo ${body.type} aprovado.` });
     }
 
-    // Identifica o usuário da transação (Rain ID)
-    let userId = transactionData.userId || 
-                 transactionData.card?.userId || 
-                 transactionData.accountId;
+    const spend = body.spend || body;
+    const txId = body.id || spend.id || `tx_${crypto.randomBytes(8).toString('hex')}`;
+    const cardId = spend.cardId || body.cardId;
+    const merchantName = spend.merchantName || spend.merchant?.name || 'Estabelecimento Visa';
 
+    // Conversão de Centavos de Dólar para USD Decimal
+    // Em autorizações incrementais, authorizedAmount traz o incremento solicitado.
+    const amountCents = typeof spend.authorizedAmount === 'number'
+      ? spend.authorizedAmount
+      : (typeof spend.amount === 'number' ? spend.amount : 0);
+
+    const amount = Number((amountCents / 100).toFixed(2));
+    const fee = Number((amount * 0.01).toFixed(2));
+
+    // Identificação do Usuário
+    let userId = spend.userId || body.userId || spend.accountId;
     if (!userId && cardId) {
       userId = await getUserIdByCard(cardId);
     }
-
     if (!userId) {
       userId = 'usr_sandbox_default';
-      console.log(`[Rain Webhook] Usuário não mapeado para o cartão ${cardId}. Usando conta fallback: ${userId}`);
     }
 
     if (cardId && userId && userId !== 'usr_sandbox_default') {
-      await mapCardToUser(cardId, userId);
+      // Mapeamento não-bloqueante para acelerar latência
+      mapCardToUser(cardId, userId).catch(e => console.error('[Rain Webhook] mapCardToUser background error:', e.message));
     }
 
-    console.log(`[Rain Webhook] Analisando autorização de ${amount} ${currency} no estabelecimento "${merchantName}" para o usuário "${userId}".`);
+    console.log(`[Rain Webhook] Analisando autorização de $${amount} (cents: ${amountCents}) no estabelecimento "${merchantName}" para o usuário "${userId}".`);
 
     try {
-      const balances = await getUserBalance(userId);
-      console.log(`[Rain Webhook] Balanço contábil do usuário ${userId}:`, JSON.stringify(balances));
+      // Autorização Atômica via RPC Supabase
+      const authResult = await authorizeTransactionRpc({
+        txId,
+        userId,
+        cardId,
+        amount,
+        fee,
+        merchantName
+      });
 
-      const feeAmount = amount * 0.01;
-      const totalAmountWithFee = amount + feeAmount;
-
-      if (balances.available < totalAmountWithFee) {
-        console.warn(`[Rain Webhook] Autorização Recusada! Saldo disponível ($${balances.available}) menor que o solicitado + 1% de tarifa ($${totalAmountWithFee}).`);
+      if (authResult.approved) {
+        console.log(`[Rain Webhook] Autorização APROVADA! Hold registrado no ledger para a transação ${txId}.`);
         return res.status(200).json({
-          approved: false,
+          success: true,
+          status: 'APPROVED',
+          transactionId: txId
+        });
+      } else {
+        // Recusa na Rain exige status HTTP NÃO-2xx (400 ou 401) com rejectionCode oficial
+        const rejectionCode = authResult.rejectionCode || 'INSUFFICIENT_FUNDS';
+        console.warn(`[Rain Webhook] Autorização RECUSADA (${rejectionCode}) para a transação ${txId}. Motivo: ${authResult.reason || 'Saldo insuficiente'}`);
+        return res.status(400).json({
+          success: false,
+          rejectionCode,
           status: 'DECLINED',
-          transactionId,
-          message: `Saldo insuficiente para cobrir compra + 1% tarifa. Disponível: $${balances.available}, Necessário: $${totalAmountWithFee}`
+          transactionId: txId,
+          reason: authResult.reason || 'Saldo insuficiente para autorização'
         });
       }
-
-      // Cria lançamento contábil gravando o externalTxId para futuras checagens de idempotência
-      await createJournalEntry(
-        `Bloqueio temporário (Auth Hold) - ${merchantName} (ID: ${transactionId})`,
-        [
-          { accountId: `user_${userId}`, book: 'card_pending', amount: totalAmountWithFee },
-          { accountId: 'processor', book: 'processor_auth', amount: -amount },
-          { accountId: 'treasury', book: 'fees', amount: -feeAmount }
-        ],
-        transactionId
-      );
-
-      // Registra o hold ativo na base contábil para o clearing posterior
-      await registerHold(transactionId, userId, amount, merchantName);
-
-      console.log(`[Rain Webhook] Autorização Aprovada! Bloqueio de $${amount} criado com sucesso no ledger.`);
-
-      return res.status(200).json({
-        approved: true,
-        status: 'APPROVED',
-        transactionId,
-        message: 'Transação aprovada com sucesso e hold registrado no Ledger.'
-      });
     } catch (err: any) {
-      console.error('[Rain Webhook] Erro ao processar autorização contábil:', err);
-      return res.status(500).json({ error: 'Erro contábil interno durante a autorização.', details: err.message });
+      console.error('[Rain Webhook] Erro crítico ao autorizar transação:', err);
+      return res.status(500).json({
+        success: false,
+        rejectionCode: 'UNKNOWN',
+        error: 'Erro contábil interno durante a autorização'
+      });
     }
   }
 
-  // 2. EVENTO: LIQUIDAÇÃO DE TRANSAÇÃO (SETTLEMENT / CLEARING)
-  if (event === 'clearing.created' || event === 'transaction.completed') {
-    const amount = parseFloat(transactionData.amount || 0);
-    const cardId = transactionData.cardId;
-    const merchantName = transactionData.merchant?.name || 'Estabelecimento Visa';
-    const authId = transactionData.authorizationId || transactionData.id;
-    const clearingId = `clear_${authId || crypto.randomBytes(8).toString('hex')}`;
+  // =========================================================================
+  // 2. CRIAÇÃO DE TRANSAÇÃO: transaction.created
+  // =========================================================================
+  if (
+    (resource === 'transaction' && action === 'created') ||
+    event === 'transaction.created'
+  ) {
+    const txId = body.id || body.spend?.id;
+    console.log(`[Rain Webhook] transaction.created recebido para ${txId}. Hold confirmado.`);
+    return res.status(200).json({
+      success: true,
+      received: true,
+      status: 'CONFIRMED'
+    });
+  }
 
-    // Filtro de Idempotência: Se já processamos essa liquidação, ignora
-    if (await hasTransactionProcessed(clearingId)) {
-      console.log(`[Rain Webhook] Liquidação ${clearingId} já processada anteriormente. Ignorando.`);
-      return res.status(200).json({
-        received: true,
-        message: 'Liquidação já processada anteriormente (idempotente).'
-      });
+  // =========================================================================
+  // 3. ATUALIZAÇÃO / REVERSÃO: transaction.updated
+  // =========================================================================
+  if (
+    (resource === 'transaction' && action === 'updated') ||
+    event === 'transaction.updated'
+  ) {
+    const spend = body.spend || body;
+    const txId = body.id || spend.id;
+    const merchantName = spend.merchantName || 'Estabelecimento Visa';
+    const status = spend.status || body.status;
+
+    console.log(`[Rain Webhook] transaction.updated recebido para ${txId}. Status atual: ${status}`);
+
+    // Reversão / Cancelamento de autorização
+    if (status === 'reversed' || status === 'canceled' || status === 'declined') {
+      try {
+        const revResult = await reconcileTransactionRpc({
+          action: 'REVERSAL',
+          authId: txId,
+          clearingId: `rev_${txId}`,
+          finalAmount: 0,
+          merchantName
+        });
+        console.log(`[Rain Webhook] Reversão de hold processada para ${txId}:`, revResult);
+      } catch (err: any) {
+        console.error('[Rain Webhook] Erro ao processar reversão:', err.message);
+      }
     }
 
-    const direction = transactionData.direction || transactionData.type;
-    const isRefund = direction === 'credit' || direction === 'refund' || transactionData.type === 'refund';
+    return res.status(200).json({
+      success: true,
+      received: true
+    });
+  }
 
-    const hold = (!isRefund && authId) ? await releaseHold(authId) : null;
+  // =========================================================================
+  // 4. LIQUIDAÇÃO / SETTLEMENT: transaction.completed ou clearing.created
+  // =========================================================================
+  if (
+    (resource === 'transaction' && action === 'completed') ||
+    event === 'transaction.completed' ||
+    event === 'clearing.created'
+  ) {
+    const spend = body.spend || body;
+    const authId = spend.authorizationId || body.authorizationId || body.id;
+    const clearingId = `clear_${authId || crypto.randomBytes(8).toString('hex')}`;
+    const merchantName = spend.merchantName || spend.merchant?.name || 'Estabelecimento Visa';
+
+    const amountCents = typeof spend.amount === 'number'
+      ? spend.amount
+      : (typeof body.amount === 'number' ? body.amount : 0);
+    const finalAmount = Number((amountCents / 100).toFixed(2));
+
+    const direction = spend.direction || body.direction || body.type;
+    const isRefund = direction === 'credit' || direction === 'refund' || body.type === 'refund';
+    const fallbackUserId = spend.userId || body.userId || 'usr_sandbox_default';
 
     try {
-      if (isRefund) {
-        let userId = transactionData.userId || (cardId ? await getUserIdByCard(cardId) : null) || 'usr_sandbox_default';
-        console.log(`[Rain Webhook] Processando REEMBOLSO (Refund) contábil para o usuário ${userId}. Valor: $${amount}`);
-        
-        await createJournalEntry(
-          `Reembolso consolidado - ${merchantName}`,
-          [
-            { accountId: `user_${userId}`, book: 'card_posted', amount: -amount }, // Reduz despesas, aumentando saldo disponível
-            { accountId: 'processor', book: 'processor_cash', amount: amount }     // Debita processadora
-          ],
-          clearingId
-        );
-      } else if (hold) {
-        console.log(`[Rain Webhook] Consolidando transação. Hold encontrado de $${hold.amount} do usuário ${hold.userId}.`);
-        
-        const holdFee = hold.amount * 0.01;
-        const clearedFee = amount * 0.01;
-
-        await createJournalEntry(
-          `Compra consolidada - ${hold.merchantName}`,
-          [
-            // Reverte o hold contábil e a tarifa temporária
-            { accountId: `user_${hold.userId}`, book: 'card_pending', amount: -(hold.amount + holdFee) }, 
-            { accountId: 'processor', book: 'processor_auth', amount: hold.amount },       
-            { accountId: 'treasury', book: 'fees', amount: holdFee },       
-
-            // Consolida a compra final e a tarifa final
-            { accountId: `user_${hold.userId}`, book: 'card_posted', amount: amount },       
-            { accountId: 'processor', book: 'processor_cash', amount: -amount },
-            { accountId: `user_${hold.userId}`, book: 'fees', amount: clearedFee },
-            { accountId: 'treasury', book: 'fees', amount: -clearedFee }
-          ],
-          clearingId
-        );
-      } else {
-        let userId = transactionData.userId || (cardId ? await getUserIdByCard(cardId) : null) || 'usr_sandbox_default';
-        const clearedFee = amount * 0.01;
-        
-        console.log(`[Rain Webhook] Consolidando transação sem hold prévio para o usuário ${userId}. Valor: $${amount}`);
-        
-        await createJournalEntry(
-          `Compra direta consolidada - ${merchantName}`,
-          [
-            { accountId: `user_${userId}`, book: 'card_posted', amount: amount },
-            { accountId: 'processor', book: 'processor_cash', amount: -amount },
-            { accountId: `user_${userId}`, book: 'fees', amount: clearedFee },
-            { accountId: 'treasury', book: 'fees', amount: -clearedFee }
-          ],
-          clearingId
-        );
-      }
-
+      const settleResult = await reconcileTransactionRpc({
+        action: isRefund ? 'REFUND' : 'SETTLEMENT',
+        authId,
+        clearingId,
+        finalAmount,
+        merchantName,
+        fallbackUserId
+      });
+      console.log(`[Rain Webhook] Liquidação concluída para ${clearingId}:`, settleResult);
       return res.status(200).json({
+        success: true,
         received: true,
-        message: 'Liquidação processada e registrada com sucesso no Ledger.'
+        message: 'Liquidação processada no Ledger.'
       });
     } catch (err: any) {
-      console.error('[Rain Webhook] Erro ao liquidar transação no ledger:', err);
-      return res.status(500).json({ error: 'Erro contábil interno durante a liquidação.', details: err.message });
+      console.error('[Rain Webhook] Erro ao liquidar transação:', err.message);
+      return res.status(500).json({ error: 'Erro contábil na liquidação' });
     }
   }
 
-  // 3. EVENTO: ATUALIZAÇÃO DE STATUS DE CARTÃO
-  if (event === 'card.status.updated' || event === 'card.status' || event === 'card.updated') {
-    const cardId = transactionData.cardId || transactionData.id;
-    const status = transactionData.status;
+  // =========================================================================
+  // 5. ATUALIZAÇÃO DE STATUS DE CARTÃO / USUÁRIO
+  // =========================================================================
+  if (
+    (resource === 'card' && (action === 'updated' || action === 'status')) ||
+    event === 'card.status.updated' ||
+    event === 'card.updated'
+  ) {
+    const cardId = body.cardId || body.id;
+    const status = body.status;
     console.log(`[Rain Webhook] Status do cartão ${cardId} atualizado para: ${status}`);
-    
-    return res.status(200).json({
-      received: true,
-      message: `Status do cartão ${cardId} processado: ${status}`
-    });
+    return res.status(200).json({ success: true, message: `Status do cartão atualizado: ${status}` });
   }
 
-  // 4. EVENTO: ATUALIZAÇÃO DE USUÁRIO
-  if (event === 'user.updated' || event === 'user.created') {
-    const userId = transactionData.id;
-    const appStatus = transactionData.applicationStatus;
-    console.log(`[Rain Webhook] Status do usuário ${userId} atualizado no Rain para: ${appStatus}`);
-
-    return res.status(200).json({
-      received: true,
-      message: `Status do usuário ${userId} processado: ${appStatus}`
-    });
+  if (
+    (resource === 'user' && (action === 'updated' || action === 'created')) ||
+    event === 'user.updated' ||
+    event === 'user.created'
+  ) {
+    const userId = body.id;
+    const appStatus = body.applicationStatus;
+    console.log(`[Rain Webhook] Status do usuário ${userId} atualizado para: ${appStatus}`);
+    return res.status(200).json({ success: true, message: `Status do usuário atualizado: ${appStatus}` });
   }
 
-  // Eventos secundários padrão
+  // Eventos padrão informativos
   return res.status(200).json({
-    received: true,
-    message: `Evento de webhook "${event}" recebido e ignorado (não contábil).`
+    success: true,
+    message: `Evento "${event}" recebido e registrado.`
   });
 }

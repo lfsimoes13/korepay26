@@ -24,19 +24,19 @@ export interface LedgerDatabase {
   };
 }
 
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
-// service_role bypasses RLS — required for all backend write operations
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
+const getSupabaseUrl = () => process.env.SUPABASE_URL || '';
+const getSupabaseKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
 
 export const isSupabaseConfigured = (): boolean => {
-  return !!SUPABASE_URL && !!SUPABASE_KEY;
+  return !!getSupabaseUrl() && !!getSupabaseKey();
 };
 
 function getSupabaseHeaders() {
+  const key = getSupabaseKey();
   return {
     'Content-Type': 'application/json',
-    'apikey': SUPABASE_KEY,
-    'Authorization': `Bearer ${SUPABASE_KEY}`,
+    'apikey': key,
+    'Authorization': `Bearer ${key}`,
     'Prefer': 'return=representation'
   };
 }
@@ -45,7 +45,7 @@ export async function hasTransactionProcessed(txId: string): Promise<boolean> {
   if (!txId) return false;
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/journal_entries?external_tx_id=eq.${txId}&select=id`, {
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/journal_entries?external_tx_id=eq.${txId}&select=id`, {
     headers: getSupabaseHeaders()
   });
   if (res.ok) {
@@ -59,7 +59,7 @@ export async function mapCardToUser(cardId: string, userId: string): Promise<voi
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
   // 1. Garantir que o usuário exista na tabela users do Supabase
-  await fetch(`${SUPABASE_URL}/rest/v1/users`, {
+  await fetch(`${getSupabaseUrl()}/rest/v1/users`, {
     method: 'POST',
     headers: {
       ...getSupabaseHeaders(),
@@ -73,7 +73,7 @@ export async function mapCardToUser(cardId: string, userId: string): Promise<voi
   });
 
   // 2. Mapear o cartão
-  const cardRes = await fetch(`${SUPABASE_URL}/rest/v1/cards`, {
+  const cardRes = await fetch(`${getSupabaseUrl()}/rest/v1/cards`, {
     method: 'POST',
     headers: {
       ...getSupabaseHeaders(),
@@ -96,7 +96,7 @@ export async function mapCardToUser(cardId: string, userId: string): Promise<voi
 export async function getUserIdByCard(cardId: string): Promise<string | null> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/cards?id=eq.${cardId}&select=user_id`, {
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/cards?id=eq.${cardId}&select=user_id`, {
     headers: getSupabaseHeaders()
   });
   if (res.ok) {
@@ -111,7 +111,7 @@ export async function getUserIdByCard(cardId: string): Promise<string | null> {
 export async function registerHold(txId: string, userId: string, amount: number, merchantName: string): Promise<void> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/active_holds`, {
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/active_holds`, {
     method: 'POST',
     headers: {
       ...getSupabaseHeaders(),
@@ -135,7 +135,7 @@ export async function releaseHold(txId: string): Promise<{ userId: string; amoun
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
   // 1. Busca os detalhes do hold antes de deletar
-  const getRes = await fetch(`${SUPABASE_URL}/rest/v1/active_holds?tx_id=eq.${txId}`, {
+  const getRes = await fetch(`${getSupabaseUrl()}/rest/v1/active_holds?tx_id=eq.${txId}`, {
     headers: getSupabaseHeaders()
   });
   if (getRes.ok) {
@@ -143,7 +143,7 @@ export async function releaseHold(txId: string): Promise<{ userId: string; amoun
     if (Array.isArray(data) && data.length > 0) {
       const hold = data[0];
       // 2. Deleta o hold
-      await fetch(`${SUPABASE_URL}/rest/v1/active_holds?tx_id=eq.${txId}`, {
+      await fetch(`${getSupabaseUrl()}/rest/v1/active_holds?tx_id=eq.${txId}`, {
         method: 'DELETE',
         headers: getSupabaseHeaders()
       });
@@ -166,7 +166,7 @@ export async function getUserBalance(userId: string): Promise<{
 }> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/ledger_legs?account_id=eq.user_${userId}&select=book,amount`, {
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/ledger_legs?account_id=eq.user_${userId}&select=book,amount`, {
     headers: getSupabaseHeaders()
   });
   if (res.ok) {
@@ -210,7 +210,7 @@ export async function createJournalEntry(
 
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/create_journal_entry`, {
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/rpc/create_journal_entry`, {
     method: 'POST',
     headers: getSupabaseHeaders(),
     body: JSON.stringify({
@@ -278,7 +278,7 @@ export async function chargeUserFee(userId: string, amount: number, feeName: str
 export async function getLedgerAudit(): Promise<LedgerDatabase> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/journal_entries?select=*,entries:ledger_legs(*)&order=timestamp.desc`, {
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/journal_entries?select=*,entries:ledger_legs(*)&order=timestamp.desc`, {
     headers: getSupabaseHeaders()
   });
   if (res.ok) {
@@ -325,7 +325,7 @@ export async function upsertUser(userId: string, email: string, kycStatus: strin
 
   // First check if user already exists to avoid overwriting APPROVED status
   const checkRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=id,kyc_status,kyc_data`,
+    `${getSupabaseUrl()}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=id,kyc_status,kyc_data`,
     { headers: getSupabaseHeaders() }
   );
   if (checkRes.ok) {
@@ -334,7 +334,7 @@ export async function upsertUser(userId: string, email: string, kycStatus: strin
       const user = existing[0];
       if (user.id !== userId) {
         console.log(`[Supabase] Deletando perfil antigo baseado em email (${user.id}) para reinserir com Privy DID (${userId})`);
-        await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(user.id)}`, {
+        await fetch(`${getSupabaseUrl()}/rest/v1/users?id=eq.${encodeURIComponent(user.id)}`, {
           method: 'DELETE',
           headers: getSupabaseHeaders()
         });
@@ -342,7 +342,7 @@ export async function upsertUser(userId: string, email: string, kycStatus: strin
         const currentKycData = user.kyc_data || {};
         if (solanaAddress && currentKycData.solana_deposit_address !== solanaAddress) {
           currentKycData.solana_deposit_address = solanaAddress;
-          await fetch(`${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}`, {
+          await fetch(`${getSupabaseUrl()}/rest/v1/users?email=eq.${encodeURIComponent(email)}`, {
             method: 'PATCH',
             headers: getSupabaseHeaders(),
             body: JSON.stringify({ kyc_data: currentKycData })
@@ -355,7 +355,7 @@ export async function upsertUser(userId: string, email: string, kycStatus: strin
 
   // Insert new user
   const kycData = solanaAddress ? { solana_deposit_address: solanaAddress } : {};
-  await fetch(`${SUPABASE_URL}/rest/v1/users`, {
+  await fetch(`${getSupabaseUrl()}/rest/v1/users`, {
     method: 'POST',
     headers: {
       ...getSupabaseHeaders(),
@@ -374,7 +374,7 @@ export async function updateUserKycStatus(identifier: string, kycStatus: string)
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
   await fetch(
-    `${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(identifier)},email.eq.${encodeURIComponent(identifier)})`,
+    `${getSupabaseUrl()}/rest/v1/users?or=(id.eq.${encodeURIComponent(identifier)},email.eq.${encodeURIComponent(identifier)})`,
     {
       method: 'PATCH',
       headers: getSupabaseHeaders(),
@@ -387,7 +387,7 @@ export async function getUserKycStatus(email: string): Promise<string> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
   const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=kyc_status`,
+    `${getSupabaseUrl()}/rest/v1/users?email=eq.${encodeURIComponent(email)}&select=kyc_status`,
     { headers: getSupabaseHeaders() }
   );
   if (res.ok) {
@@ -400,7 +400,7 @@ export async function getUserKycStatus(email: string): Promise<string> {
 export async function getAllUsers(): Promise<any[]> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/users?select=*`, {
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/users?select=*`, {
     headers: getSupabaseHeaders()
   });
   if (res.ok) {
@@ -427,7 +427,7 @@ export async function getUserTransactions(userId: string): Promise<any[]> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
   const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/journal_entries?select=id,timestamp,description,external_tx_id,ledger_legs!inner(account_id,book,amount)&ledger_legs.account_id=eq.user_${userId}&order=timestamp.desc`,
+    `${getSupabaseUrl()}/rest/v1/journal_entries?select=id,timestamp,description,external_tx_id,ledger_legs!inner(account_id,book,amount)&ledger_legs.account_id=eq.user_${userId}&order=timestamp.desc`,
     { headers: getSupabaseHeaders() }
   );
   if (res.ok) {
@@ -447,4 +447,180 @@ export async function getUserTransactions(userId: string): Promise<any[]> {
     });
   }
   return [];
+}
+
+export interface AuthorizationResult {
+  status: 'APPROVED' | 'DECLINED' | 'ALREADY_APPROVED';
+  approved: boolean;
+  rejectionCode?: 'INSUFFICIENT_FUNDS' | 'NOT_PERMITTED' | 'SUSPICIOUS_TRANSACTION' | 'UNKNOWN';
+  reason?: string;
+  available?: number;
+  required?: number;
+  holdAmount?: number;
+  totalReserved?: number;
+}
+
+export async function authorizeTransactionRpc(params: {
+  txId: string;
+  userId: string;
+  cardId?: string;
+  amount: number;
+  fee: number;
+  merchantName: string;
+}): Promise<AuthorizationResult> {
+  if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
+
+  const jeId = `je_${Math.random().toString(36).substr(2, 9)}`;
+
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/rpc/authorize_card_transaction`, {
+    method: 'POST',
+    headers: getSupabaseHeaders(),
+    body: JSON.stringify({
+      p_tx_id: params.txId,
+      p_user_id: params.userId,
+      p_card_id: params.cardId || null,
+      p_amount: params.amount,
+      p_fee: params.fee,
+      p_merchant_name: params.merchantName,
+      p_je_id: jeId
+    })
+  });
+
+  if (res.ok) {
+    const data = await res.json();
+    return data as AuthorizationResult;
+  }
+
+  // Fallback se a RPC ainda não tiver sido criada no Supabase
+  const errorText = await res.text();
+  console.warn('[Ledger Service] RPC authorize_card_transaction falhou ou não existe, executando fallback local:', errorText);
+
+  if (await hasTransactionProcessed(params.txId)) {
+    return { status: 'ALREADY_APPROVED', approved: true };
+  }
+
+  const balances = await getUserBalance(params.userId);
+  const totalRequired = params.amount + params.fee;
+  if (balances.available < totalRequired) {
+    return {
+      status: 'DECLINED',
+      approved: false,
+      rejectionCode: 'INSUFFICIENT_FUNDS',
+      available: balances.available,
+      required: totalRequired
+    };
+  }
+
+  await createJournalEntry(
+    `Auth Hold: ${params.merchantName}`,
+    [
+      { accountId: `user_${params.userId}`, book: 'card_pending', amount: totalRequired },
+      { accountId: 'processor', book: 'processor_auth', amount: -params.amount },
+      { accountId: 'treasury', book: 'fees', amount: -params.fee }
+    ],
+    params.txId
+  );
+  await registerHold(params.txId, params.userId, params.amount, params.merchantName);
+
+  return {
+    status: 'APPROVED',
+    approved: true,
+    holdAmount: params.amount,
+    totalReserved: totalRequired
+  };
+}
+
+export async function reconcileTransactionRpc(params: {
+  action: 'REVERSAL' | 'SETTLEMENT' | 'REFUND';
+  authId?: string;
+  clearingId: string;
+  finalAmount: number;
+  merchantName: string;
+  fallbackUserId?: string;
+}): Promise<any> {
+  if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
+
+  const res = await fetch(`${getSupabaseUrl()}/rest/v1/rpc/reconcile_card_transaction`, {
+    method: 'POST',
+    headers: getSupabaseHeaders(),
+    body: JSON.stringify({
+      p_action: params.action,
+      p_auth_id: params.authId || null,
+      p_clearing_id: params.clearingId,
+      p_final_amount: params.finalAmount,
+      p_merchant_name: params.merchantName,
+      p_fallback_user_id: params.fallbackUserId || 'usr_sandbox_default'
+    })
+  });
+
+  if (res.ok) {
+    return await res.json();
+  }
+
+  // Fallback se a RPC ainda não tiver sido criada no Supabase
+  const errorText = await res.text();
+  console.warn('[Ledger Service] RPC reconcile_card_transaction falhou, executando fallback local:', errorText);
+
+  if (params.action === 'REVERSAL' && params.authId) {
+    const hold = await releaseHold(params.authId);
+    if (hold) {
+      const holdFee = hold.amount * 0.01;
+      await createJournalEntry(
+        `Reversão Auth Hold - ${hold.merchantName}`,
+        [
+          { accountId: `user_${hold.userId}`, book: 'card_pending', amount: -(hold.amount + holdFee) },
+          { accountId: 'processor', book: 'processor_auth', amount: hold.amount },
+          { accountId: 'treasury', book: 'fees', amount: holdFee }
+        ],
+        params.clearingId
+      );
+      return { status: 'REVERSED', releasedAmount: hold.amount };
+    }
+  } else if (params.action === 'SETTLEMENT') {
+    const hold = params.authId ? await releaseHold(params.authId) : null;
+    const userId = hold ? hold.userId : (params.fallbackUserId || 'usr_sandbox_default');
+    const finalFee = params.finalAmount * 0.01;
+
+    if (hold) {
+      const holdFee = hold.amount * 0.01;
+      await createJournalEntry(
+        `Compra consolidada - ${hold.merchantName}`,
+        [
+          { accountId: `user_${hold.userId}`, book: 'card_pending', amount: -(hold.amount + holdFee) },
+          { accountId: 'processor', book: 'processor_auth', amount: hold.amount },
+          { accountId: 'treasury', book: 'fees', amount: holdFee },
+          { accountId: `user_${hold.userId}`, book: 'card_posted', amount: params.finalAmount },
+          { accountId: 'processor', book: 'processor_cash', amount: -params.finalAmount },
+          { accountId: `user_${hold.userId}`, book: 'fees', amount: finalFee },
+          { accountId: 'treasury', book: 'fees', amount: -finalFee }
+        ],
+        params.clearingId
+      );
+    } else {
+      await createJournalEntry(
+        `Compra direta consolidada - ${params.merchantName}`,
+        [
+          { accountId: `user_${userId}`, book: 'card_posted', amount: params.finalAmount },
+          { accountId: 'processor', book: 'processor_cash', amount: -params.finalAmount },
+          { accountId: `user_${userId}`, book: 'fees', amount: finalFee },
+          { accountId: 'treasury', book: 'fees', amount: -finalFee }
+        ],
+        params.clearingId
+      );
+    }
+    return { status: 'SETTLED', amount: params.finalAmount };
+  } else if (params.action === 'REFUND') {
+    const userId = params.fallbackUserId || 'usr_sandbox_default';
+    await createJournalEntry(
+      `Reembolso - ${params.merchantName}`,
+      [
+        { accountId: `user_${userId}`, book: 'card_posted', amount: -params.finalAmount },
+        { accountId: 'processor', book: 'processor_cash', amount: params.finalAmount }
+      ],
+      params.clearingId
+    );
+    return { status: 'REFUNDED', amount: params.finalAmount };
+  }
+
+  return { status: 'COMPLETED' };
 }
