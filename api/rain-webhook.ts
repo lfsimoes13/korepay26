@@ -347,14 +347,49 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (
-    (resource === 'user' && (action === 'updated' || action === 'created')) ||
-    event === 'user.updated' ||
-    event === 'user.created'
+    resource === 'user' ||
+    resource === 'application' ||
+    event?.startsWith('application.') ||
+    event?.startsWith('user.')
   ) {
-    const userId = body.id;
-    const appStatus = body.applicationStatus;
-    console.log(`[Rain Webhook] Status do usuário ${userId} atualizado para: ${appStatus}`);
-    return res.status(200).json({ success: true, message: `Status do usuário atualizado: ${appStatus}` });
+    const rainUserId = body.userId || body.id || payload.id;
+    const rawStatus = (body.applicationStatus || body.status || payload.status || '').toLowerCase();
+    const isApproved = rawStatus === 'approved' || event === 'application.approved';
+    const isRejected = rawStatus === 'rejected' || event === 'application.rejected';
+
+    console.log(`[Rain Webhook] Evento de aplicação recebido para ${rainUserId}: status="${rawStatus}", event="${event}"`);
+
+    if (rainUserId && (isApproved || isRejected)) {
+      const kycStatus = isApproved ? 'APPROVED' : 'REJECTED';
+      console.log(`[Rain Webhook] Atualizando Supabase kyc_status para "${kycStatus}" (rain_user_id: ${rainUserId})`);
+      try {
+        const patchRes = await fetch(
+          `${process.env.SUPABASE_URL}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(rainUserId)},id.eq.${encodeURIComponent(rainUserId)})`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '',
+              'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || ''}`,
+              'Prefer': 'return=representation'
+            },
+            body: JSON.stringify({ kyc_status: kycStatus })
+          }
+        );
+        if (patchRes.ok) {
+          const updatedUsers = await patchRes.json();
+          if (updatedUsers.length > 0 && isApproved) {
+            const u = updatedUsers[0];
+            import('./telegram-notifier.js')
+              .then(m => m.notifyKycApproved(u.id))
+              .catch(() => {});
+          }
+        }
+      } catch (err: any) {
+        console.error('[Rain Webhook] Erro ao sincronizar status KYC no Supabase:', err.message);
+      }
+    }
+    return res.status(200).json({ success: true, message: `Evento de usuário processado.` });
   }
 
   // Eventos padrão informativos

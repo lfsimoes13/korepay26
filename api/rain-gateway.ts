@@ -1110,15 +1110,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if ((action === 'check-application' || action === 'approve-application') && responseData) {
-      const st = responseData.applicationStatus || responseData.status;
+      const st = (responseData.applicationStatus || responseData.status || '').toLowerCase();
       if (st === 'approved' || action === 'approve-application') {
         const uid = (req.query.userId || req.body?.userId) as string;
         if (uid) {
-          await fetch(`${SUPABASE_URL}/rest/v1/users?rain_user_id=eq.${encodeURIComponent(uid)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
-            body: JSON.stringify({ kyc_status: 'APPROVED' })
-          }).catch(() => {});
+          try {
+            const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(uid)},id.eq.${encodeURIComponent(uid)},email.eq.${encodeURIComponent(uid)})`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Prefer': 'return=representation' },
+              body: JSON.stringify({ kyc_status: 'APPROVED' })
+            });
+            if (patchRes.ok) {
+              const updated = await patchRes.json();
+              if (updated.length > 0) {
+                import('./telegram-notifier.js')
+                  .then(m => m.notifyKycApproved(updated[0].id))
+                  .catch(() => {});
+              }
+            }
+          } catch (e: any) {
+            console.warn('[Rain Gateway] Erro ao sincronizar aprovação no Supabase:', e.message);
+          }
         }
       }
     }
