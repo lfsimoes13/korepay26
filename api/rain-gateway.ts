@@ -754,6 +754,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let cardUserId = '';
 
     if (action === 'onboard-user') {
+      const uid = req.body?.userId;
+      if (uid) {
+        // Prevent duplicate user creation in Rain if already onboarded
+        try {
+          const userCheck = await fetch(
+            `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(uid)}&select=rain_user_id,kyc_status`,
+            { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
+          );
+          if (userCheck.ok) {
+            const rows = await userCheck.json();
+            if (rows.length > 0 && rows[0].rain_user_id) {
+              const existingId = rows[0].rain_user_id;
+              console.log(`[Rain Gateway] Usuário ${uid} já possui rain_user_id: ${existingId}. Reutilizando.`);
+              return res.status(200).json({
+                id: existingId,
+                rainUserId: existingId,
+                status: rows[0].kyc_status || 'pending',
+                applicationStatus: rows[0].kyc_status || 'pending',
+                existing: true
+              });
+            }
+          }
+        } catch (e: any) {
+          console.warn('[Rain Gateway] Erro ao verificar duplicidade:', e.message);
+        }
+      }
+
       targetPath = '/issuing/applications/user';
       const b = req.body || {};
       const rawUser = b.userData || b;
