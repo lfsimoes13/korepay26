@@ -154,6 +154,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // CHECK & AUTO-SWEEP: Solana-only deposit detection
   // -----------------------------------------------------------------------
   if (action === 'check-user-deposits') {
+    const isGet = req.method === 'GET';
     const userId = isGet ? (req.query.userId as string) : req.body?.userId;
     let userAddress = isGet ? (req.query.userAddress as string) : req.body?.userAddress;
 

@@ -190,6 +190,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (authResult.approved) {
         console.log(`[Rain Webhook] Autorização APROVADA! Hold registrado no ledger para a transação ${txId}.`);
+        // Disparo assíncrono para Telegram Delivery Beacon
+        import('./telegram-notifier.js').then(m => m.notifyPurchaseApproved(userId, amount, merchantName)).catch(() => {});
         return res.status(200).json({
           success: true,
           status: 'APPROVED',
@@ -199,6 +201,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Recusa na Rain exige status HTTP NÃO-2xx (400 ou 401) com rejectionCode oficial
         const rejectionCode = authResult.rejectionCode || 'INSUFFICIENT_FUNDS';
         console.warn(`[Rain Webhook] Autorização RECUSADA (${rejectionCode}) para a transação ${txId}. Motivo: ${authResult.reason || 'Saldo insuficiente'}`);
+
+        // Disparo assíncrono para Telegram Delivery Beacon
+        import('./telegram-notifier.js').then(m => m.notifyPurchaseDeclined(userId, amount, merchantName, authResult.reason || 'Saldo insuficiente')).catch(() => {});
 
         // Grava no log de transações do usuário para aparecer no extrato do app!
         try {
