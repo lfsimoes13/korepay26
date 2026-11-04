@@ -365,26 +365,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       try {
         const sbUrl = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
         const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsaWJja25mdW9ncWJpbGpwb2Z4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzQyMzY3NCwiZXhwIjoyMDk4OTk5Njc0fQ.z51IzJgwCBtQx3BH-j4nakTdnU0n8Exgb3en-kbKEIw';
-        const patchRes = await fetch(
-          `${sbUrl}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(rainUserId)},id.eq.${encodeURIComponent(rainUserId)})`,
-          {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              'apikey': sbKey,
-              'Authorization': `Bearer ${sbKey}`,
-              'Prefer': 'return=representation'
-            },
-            body: JSON.stringify({ kyc_status: kycStatus })
-          }
+        const checkRes = await fetch(
+          `${sbUrl}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(rainUserId)},id.eq.${encodeURIComponent(rainUserId)})&select=id,kyc_status`,
+          { headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` } }
         );
-        if (patchRes.ok) {
-          const updatedUsers = await patchRes.json();
-          if (updatedUsers.length > 0 && isApproved) {
-            const u = updatedUsers[0];
-            import('./telegram-notifier.js')
-              .then(m => m.notifyKycApproved(u.id))
-              .catch(() => {});
+        if (checkRes.ok) {
+          const foundUsers = await checkRes.json();
+          const targetUser = foundUsers[0];
+          if (targetUser && targetUser.kyc_status !== kycStatus) {
+            const patchRes = await fetch(
+              `${sbUrl}/rest/v1/users?id=eq.${encodeURIComponent(targetUser.id)}`,
+              {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'apikey': sbKey,
+                  'Authorization': `Bearer ${sbKey}`,
+                  'Prefer': 'return=representation'
+                },
+                body: JSON.stringify({ kyc_status: kycStatus })
+              }
+            );
+            if (patchRes.ok && isApproved) {
+              import('./telegram-notifier.js')
+                .then(m => m.notifyKycApproved(targetUser.id))
+                .catch(() => {});
+            }
           }
         }
       } catch (err: any) {

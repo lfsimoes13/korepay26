@@ -1276,17 +1276,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const uid = (req.query.userId || req.body?.userId) as string;
         if (uid) {
           try {
-            const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(uid)},id.eq.${encodeURIComponent(uid)},email.eq.${encodeURIComponent(uid)})`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Prefer': 'return=representation' },
-              body: JSON.stringify({ kyc_status: 'APPROVED' })
+            // Check existing user status to avoid spamming notifications on login
+            const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(uid)},id.eq.${encodeURIComponent(uid)},email.eq.${encodeURIComponent(uid)})&select=id,kyc_status`, {
+              headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
             });
-            if (patchRes.ok) {
-              const updated = await patchRes.json();
-              if (updated.length > 0) {
-                import('./telegram-notifier.js')
-                  .then(m => m.notifyKycApproved(updated[0].id))
-                  .catch(() => {});
+            if (checkRes.ok) {
+              const users = await checkRes.json();
+              const existingUser = users[0];
+              // Only update and notify if the user is NOT already approved
+              if (existingUser && existingUser.kyc_status !== 'APPROVED') {
+                const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(existingUser.id)}`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Prefer': 'return=representation' },
+                  body: JSON.stringify({ kyc_status: 'APPROVED' })
+                });
+                if (patchRes.ok) {
+                  import('./telegram-notifier.js')
+                    .then(m => m.notifyKycApproved(existingUser.id))
+                    .catch(() => {});
+                }
               }
             }
           } catch (e: any) {
