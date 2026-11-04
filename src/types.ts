@@ -1,5 +1,5 @@
 /**
- * ShiftPay — Clean Domain Types
+ * KorePay — Clean Domain Types
  * Replacing all MockWallet/MockTransaction with real API-driven types.
  */
 
@@ -12,6 +12,8 @@ export interface AppUser {
   solanaAddress: string;
   /** Optional Instagram-style chosen @username handle */
   username?: string;
+  /** Optional user full name */
+  fullName?: string;
   /** Whether the user has registered a trusted device passkey */
   hasPasskey?: boolean;
 }

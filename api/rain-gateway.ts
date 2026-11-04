@@ -10,7 +10,11 @@ import {
   withdrawCollateral,
   getAllUsers,
   getUserTransactions,
-  isSupabaseConfigured
+  isSupabaseConfigured,
+  createJournalEntry,
+  resolveInternalUserId,
+  syncRainUserAccounts,
+  reconcileTransactionRpc
 } from './ledger-service.js';
 
 import { Connection, PublicKey, Keypair, Transaction } from '@solana/web3.js';
@@ -43,7 +47,7 @@ function getAdminKeypair(): Keypair | null {
 }
 
 async function resolveLedgerUserId(userId: string): Promise<string> {
-  return userId;
+  return await resolveInternalUserId(userId);
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -59,8 +63,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const apiKey = process.env.RAIN_API_KEY || '';
-  const isGet = req.method === 'GET';
-  const action = isGet ? req.query.action : req.body?.action;
+  const action = ((req.query.action as string) || req.body?.action) as string;
 
   const adminKey = getAdminKeypair();
   const TREASURY_SOLANA = adminKey 
@@ -429,6 +432,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  // -----------------------------------------------------------------------
+  // ADMIN ADJUST BALANCE: Credit or debit a user account via Double-Entry Ledger
+  // -----------------------------------------------------------------------
+  if (action === 'admin-adjust-balance') {
+    const userId = req.body?.userId as string;
+    const amount = parseFloat(req.body?.amount || 0);
+    const type = req.body?.type as 'credit' | 'debit';
+    const reason = req.body?.reason as string || 'Ajuste Manual Administrativo';
+
+    if (!userId || !amount || amount <= 0 || !['credit', 'debit'].includes(type)) {
+      return res.status(400).json({ error: 'userId, amount (> 0) e type (credit|debit) são obrigatórios.' });
+    }
+
+    try {
+      let journalEntry;
+      if (type === 'credit') {
+        journalEntry = await depositUserFunds(userId, amount, reason);
+      } else {
+        journalEntry = await createJournalEntry(`Ajuste Manual de Débito - Usuário ${userId} (${reason})`, [
+          { accountId: `user_${userId}`, book: 'due', amount: amount },
+          { accountId: 'treasury', book: 'treasury_cash', amount: -amount }
+        ]);
+      }
+      const newBalance = await getUserBalance(userId);
+      return res.status(200).json({
+        success: true,
+        message: `Saldo ${type === 'credit' ? 'creditado' : 'debitado'} com sucesso (${amount.toFixed(2)} USDT).`,
+        journalEntry,
+        newBalance
+      });
+    } catch (err: any) {
+      console.error('[AdminAdjustBalance error]:', err);
+      return res.status(500).json({ error: 'Falha ao ajustar saldo.', details: err.message });
+    }
+  }
 
   if (action === 'withdraw') {
     const userId = req.body?.userId;
@@ -713,28 +751,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'onboard-user') {
       targetPath = '/issuing/applications/user';
       const rawUser = req.body?.userData || {};
+      if (!rawUser.email || !rawUser.firstName || !rawUser.lastName) {
+        return res.status(400).json({ error: 'Dados incompletos: nome, sobrenome e e-mail são obrigatórios.' });
+      }
+      const isSandbox = RAIN_API_URL.includes('-dev') || RAIN_API_URL.includes('sandbox');
+      const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || '203.0.113.10';
+      const ipAddress = (!rawIp || rawIp.includes('127.0.0.1') || rawIp === '::1') ? '203.0.113.10' : rawIp;
+
       payload = {
-        firstName: rawUser.firstName || 'Lucas',
-        lastName: rawUser.lastName || 'Simoes',
+        firstName: rawUser.firstName,
+        lastName: isSandbox ? 'Approved' : rawUser.lastName,
         email: rawUser.email,
-        birthDate: rawUser.birthDate || '1995-05-15',
+        birthDate: rawUser.birthDate || '1995-01-01',
         phoneCountryCode: rawUser.phoneCountryCode || '55',
-        phoneNumber: rawUser.phoneNumber || '11999999999',
-        solanaAddress: rawUser.solanaAddress || 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111',
+        phoneNumber: (rawUser.phoneNumber || '11999999999').replace(/\D/g, '') || '11999999999',
+        solanaAddress: rawUser.solanaAddress || undefined,
         isTermsOfServiceAccepted: true,
-        ipAddress: (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '203.0.113.10',
+        ipAddress,
         occupation: 'STUDENT',
-        annualSalary: '100000',
-        accountPurpose: 'Business Card',
-        expectedMonthlyVolume: '10000',
-        nationalId: rawUser.nationalId || '12345678909',
-        countryOfIssue: 'BRA',
+        annualSalary: rawUser.annualSalary || '100000',
+        accountPurpose: rawUser.accountPurpose || 'Personal Spending',
+        expectedMonthlyVolume: rawUser.expectedMonthlyVolume || '10000',
+        nationalId: (rawUser.nationalId || '11122233344').replace(/\D/g, '') || '11122233344',
+        countryOfIssue: rawUser.countryOfIssue || 'BRA',
         address: {
-          line1: rawUser.address?.line1 || rawUser.address?.street || 'Avenida Paulista, 1000',
+          line1: rawUser.address?.line1 || rawUser.address?.street || 'Av. Paulista, 1000',
           city: rawUser.address?.city || 'São Paulo',
           state: rawUser.address?.state || 'SP',
-          postalCode: rawUser.address?.postalCode || '01310-100',
-          countryCode: 'BRA'
+          postalCode: (rawUser.address?.postalCode || '01310100').replace(/\D/g, '') || '01310100',
+          countryCode: rawUser.address?.countryCode || 'BRA'
         }
       };
     } else if (action === 'check-application') {
@@ -745,9 +790,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } else if (action === 'approve-application') {
       const uid = req.body?.userId;
       if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
-      targetPath = `/issuing/applications/user/${uid}`;
-      method = 'PUT';
-      payload = { status: 'APPROVED' };
+      await fetch(`${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(uid)},rain_user_id.eq.${encodeURIComponent(uid)},email.eq.${encodeURIComponent(uid)})`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`
+        },
+        body: JSON.stringify({ kyc_status: 'APPROVED' })
+      }).catch(() => {});
+      return res.status(200).json({ success: true, status: 'approved', applicationStatus: 'approved' });
     } else if (action === 'get-user-by-email') {
       const email = req.query.email;
       if (!email) return res.status(400).json({ error: 'email é obrigatório.' });
@@ -801,6 +853,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
       targetPath = `/issuing/transactions?cardId=${cardId}`;
       method = 'GET';
+    } else if (action === 'reverse-hold') {
+      const txId = (req.query.txId || req.body?.txId) as string;
+      const merchantName = (req.query.merchantName || req.body?.merchantName || 'Estabelecimento Visa') as string;
+      if (!txId) return res.status(400).json({ error: 'txId é obrigatório.' });
+      try {
+        const result = await reconcileTransactionRpc({
+          action: 'REVERSAL',
+          authId: txId,
+          clearingId: `rev_${txId}`,
+          finalAmount: 0,
+          merchantName
+        });
+        return res.status(200).json({ success: true, result });
+      } catch (err: any) {
+        return res.status(500).json({ error: err.message });
+      }
     } else if (action === 'create-corporate-application') {
       targetPath = '/issuing/applications/corporate/initiate';
       payload = req.body?.corporateData;
@@ -823,13 +891,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           'apikey': SUPABASE_KEY,
           'Authorization': `Bearer ${SUPABASE_KEY}`
         },
-        body: JSON.stringify({ rain_user_id: rainUserId })
+        body: JSON.stringify({ rain_user_id: rainUserId, kyc_status: 'APPROVED' })
       });
       if (updateRes.ok) {
         return res.status(200).json({ success: true });
       } else {
         return res.status(updateRes.status).json({ error: await updateRes.text() });
       }
+    } else if (action === 'update-user-kyc') {
+      const { identifier, kycStatus } = req.body || {};
+      if (!identifier) return res.status(400).json({ error: 'identifier é obrigatório.' });
+      const updateRes = await fetch(`${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(identifier)},email.eq.${encodeURIComponent(identifier)})`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY,
+          'Authorization': `Bearer ${SUPABASE_KEY}`
+        },
+        body: JSON.stringify({ kyc_status: kycStatus || 'APPROVED' })
+      });
+      return res.status(updateRes.ok ? 200 : updateRes.status).json({ success: updateRes.ok });
     } else if (action === 'get-card-secrets') {
       const cardId = req.query.cardId || req.body?.cardId;
       if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
@@ -922,6 +1003,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (!response.ok) {
       console.warn('[Rain API Error]:', response.status, responseText);
+      if (action === 'onboard-user' && response.status === 409) {
+        // Look up user by email in Rain
+        const email = req.body?.userData?.email;
+        if (email) {
+          try {
+            const findRes = await fetch(`${RAIN_API_URL}/issuing/users?email=${encodeURIComponent(email)}`, {
+              headers: reqHeaders
+            });
+            if (findRes.ok) {
+              const findData = await findRes.json();
+              const existingRainUser = Array.isArray(findData) ? findData[0] : (findData.rows?.[0] || findData);
+              if (existingRainUser && existingRainUser.id) {
+                const internalUserId = req.body?.userId || email;
+                await fetch(`${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(internalUserId)},email.eq.${encodeURIComponent(email)})`, {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                  body: JSON.stringify({ rain_user_id: existingRainUser.id, kyc_status: 'APPROVED' })
+                }).catch(() => {});
+                return res.status(200).json({
+                  id: existingRainUser.id,
+                  applicationStatus: 'approved',
+                  existing: true,
+                  ...existingRainUser
+                });
+              }
+            }
+          } catch (e) {}
+        }
+      }
       return res.status(response.status).json({ error: `Rain API error (${response.status})`, message: responseText });
     }
 
@@ -930,8 +1040,69 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(response.status).json({ error: `Resposta inválida da Rain: ${responseText}` });
     }
 
+    if (action === 'onboard-user' && responseData.id) {
+      const email = req.body?.userData?.email;
+      const internalUserId = req.body?.userId || email;
+      const cleanUsername = req.body?.username || req.body?.userData?.username;
+      try {
+        const patchBody: any = {
+          rain_user_id: responseData.id,
+          kyc_status: (responseData.applicationStatus === 'approved' || responseData.status === 'approved') ? 'APPROVED' : 'PENDING'
+        };
+        if (cleanUsername) {
+          const userRes = await fetch(`${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(internalUserId)},email.eq.${encodeURIComponent(email)})`, {
+            headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+          });
+          if (userRes.ok) {
+            const rows = await userRes.json();
+            const existingKyc = rows[0]?.kyc_data || {};
+            existingKyc.username = cleanUsername;
+            patchBody.kyc_data = existingKyc;
+          }
+        }
+        await fetch(`${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(internalUserId)},email.eq.${encodeURIComponent(email)})`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+          body: JSON.stringify(patchBody)
+        });
+      } catch (e) {
+        console.warn('[Rain Gateway] Error linking onboarded user:', e);
+      }
+    }
+
+    if ((action === 'check-application' || action === 'approve-application') && responseData) {
+      const st = responseData.applicationStatus || responseData.status;
+      if (st === 'approved' || action === 'approve-application') {
+        const uid = (req.query.userId || req.body?.userId) as string;
+        if (uid) {
+          await fetch(`${SUPABASE_URL}/rest/v1/users?rain_user_id=eq.${encodeURIComponent(uid)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+            body: JSON.stringify({ kyc_status: 'APPROVED' })
+          }).catch(() => {});
+        }
+      }
+    }
+
     if (action === 'create-card' && responseData.id && cardUserId) {
-      await mapCardToUser(responseData.id, cardUserId);
+      const targetUserId = await resolveInternalUserId(cardUserId);
+      await mapCardToUser(responseData.id, targetUserId);
+    }
+
+    if (action === 'get-transactions' && Array.isArray(responseData)) {
+      for (const item of responseData) {
+        const tx = item.spend || item;
+        const txId = item.id || tx.id;
+        if (txId && (tx.status === 'declined' || tx.status === 'reversed' || tx.status === 'canceled')) {
+          reconcileTransactionRpc({
+            action: 'REVERSAL',
+            authId: txId,
+            clearingId: `rev_${txId}`,
+            finalAmount: 0,
+            merchantName: tx.merchantName || 'Estabelecimento Visa'
+          }).catch(() => {});
+        }
+      }
     }
 
     return res.status(response.status).json(responseData);

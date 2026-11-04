@@ -4,7 +4,9 @@ import {
   authorizeTransactionRpc,
   reconcileTransactionRpc,
   getUserIdByCard,
-  mapCardToUser
+  mapCardToUser,
+  logDeclinedTransaction,
+  resolveInternalUserId
 } from './ledger-service.js';
 
 export const config = {
@@ -162,13 +164,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const fee = Number((amount * 0.01).toFixed(2));
 
     // Identificação do Usuário
-    let userId = spend.userId || body.userId || spend.accountId;
-    if (!userId && cardId) {
-      userId = await getUserIdByCard(cardId);
+    let rawUserId = spend.userId || body.userId || spend.accountId;
+    if (!rawUserId && cardId) {
+      rawUserId = await getUserIdByCard(cardId);
     }
-    if (!userId) {
-      userId = 'usr_sandbox_default';
-    }
+    const userId = await resolveInternalUserId(rawUserId || 'usr_sandbox_default', cardId);
 
     if (cardId && userId && userId !== 'usr_sandbox_default') {
       // Mapeamento não-bloqueante para acelerar latência
@@ -199,6 +199,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Recusa na Rain exige status HTTP NÃO-2xx (400 ou 401) com rejectionCode oficial
         const rejectionCode = authResult.rejectionCode || 'INSUFFICIENT_FUNDS';
         console.warn(`[Rain Webhook] Autorização RECUSADA (${rejectionCode}) para a transação ${txId}. Motivo: ${authResult.reason || 'Saldo insuficiente'}`);
+
+        // Grava no log de transações do usuário para aparecer no extrato do app!
+        try {
+          await logDeclinedTransaction({
+            txId,
+            userId,
+            cardId,
+            amount,
+            merchantName,
+            rejectionCode
+          });
+        } catch (logErr: any) {
+          console.error('[Rain Webhook] Erro ao registrar transação recusada:', logErr.message);
+        }
+
         return res.status(400).json({
           success: false,
           rejectionCode,

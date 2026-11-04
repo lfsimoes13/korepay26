@@ -1,25 +1,38 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  LogOut, 
-  LayoutDashboard, 
-  Users, 
-  BookOpen, 
-  Settings, 
-  ArrowUpRight, 
-  ArrowDownLeft, 
-  Search, 
-  RefreshCw, 
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  LogOut,
+  LayoutDashboard,
+  Users,
+  BookOpen,
+  Settings,
+  Search,
+  RefreshCw,
   CreditCard,
-  CheckCircle,
-  Clock,
-  XCircle,
-  ExternalLink,
+  Copy,
+  Check,
   Eye,
   EyeOff,
-  Copy,
-  Check
+  ExternalLink,
+  Landmark,
+  Wallet,
+  ArrowUpRight,
+  ArrowDownLeft,
+  ChevronDown,
+  ChevronRight,
+  ShieldCheck,
+  TriangleAlert,
+  Info,
+  Trash2,
+  Plus,
+  Minus,
+  X,
+  Activity,
+  Scale,
+  Coins,
+  Clipboard
 } from 'lucide-react';
 import { getSolanaKeypair } from '../utils/solanaWeb3';
+
 interface WalletInfo {
   address: string;
   email?: string;
@@ -56,6 +69,251 @@ interface AdminDashboardProps {
   onTransfer?: (recipient: string, amount: number, token: 'USDT' | 'TRX' | 'SOL' | 'ETH', chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM') => Promise<{ success: boolean; error?: string; txHash?: string }>;
 }
 
+type Tab = 'overview' | 'users' | 'ledger' | 'treasury' | 'settings';
+type EntryKind = 'all' | 'deposit' | 'withdraw' | 'card' | 'fee' | 'adjust' | 'collateral';
+
+const RAIN_EVM_ADMIN = '0x7E1c96bF6D3A1baa3AbCe896A10f53087AF22404';
+
+// ---------------------------------------------------------------------------
+// Formatting helpers
+// ---------------------------------------------------------------------------
+const fmt = (n: number, digits = 2) =>
+  (Number.isFinite(n) ? n : 0).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+const shortAddr = (s: string, head = 6, tail = 6) =>
+  !s ? '—' : s.length <= head + tail + 3 ? s : `${s.slice(0, head)}…${s.slice(-tail)}`;
+
+const fmtDateTime = (iso: string) => {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+};
+
+const BOOK_LABELS: Record<string, string> = {
+  due: 'Saldo do cliente',
+  card_pending: 'Retenção de cartão',
+  card_posted: 'Compras liquidadas',
+  fees: 'Tarifas',
+  treasury_cash: 'Caixa da tesouraria',
+  processor_cash: 'Colateral Visa Oficial'
+};
+
+const classifyEntry = (description: string): Exclude<EntryKind, 'all'> | 'other' => {
+  const d = (description || '').toLowerCase();
+  if (d.includes('ajuste')) return 'adjust';
+  if (d.includes('colateral') || d.includes('collateral')) return 'collateral';
+  if (d.includes('depósito') || d.includes('deposito') || d.includes('deposit')) return 'deposit';
+  if (d.includes('saque') || d.includes('withdraw')) return 'withdraw';
+  if (d.includes('tarifa') || d.includes('fee')) return 'fee';
+  if (d.includes('cartão') || d.includes('cartao') || d.includes('card') || d.includes('compra') || d.includes('hold') || d.includes('autoriza')) return 'card';
+  return 'other';
+};
+
+const KIND_META: Record<string, { label: string; tone: string }> = {
+  deposit: { label: 'Depósito', tone: 'pos' },
+  withdraw: { label: 'Saque', tone: 'neg' },
+  card: { label: 'Cartão', tone: 'info' },
+  fee: { label: 'Tarifa', tone: 'warn' },
+  adjust: { label: 'Ajuste manual', tone: 'brand' },
+  collateral: { label: 'Colateral', tone: 'info' },
+  other: { label: 'Outro', tone: 'muted' }
+};
+
+// ---------------------------------------------------------------------------
+// Scoped stylesheet (all classes prefixed with adm-)
+// ---------------------------------------------------------------------------
+const ADMIN_CSS = `
+.adm-root{--bg:#07080a;--panel:#0d0f12;--panel-2:#12151a;--line:rgba(255,255,255,.07);--line-2:rgba(255,255,255,.12);
+  --text:#eef0f3;--muted:#8b919c;--dim:#5d636d;--brand:#ff5e00;--brand-2:#ff884d;--brand-soft:rgba(255,94,0,.12);
+  --pos:#22c55e;--pos-soft:rgba(34,197,94,.12);--neg:#f43f5e;--neg-soft:rgba(244,63,94,.12);--info:#38bdf8;--info-soft:rgba(56,189,248,.12);
+  --warn:#f59e0b;--warn-soft:rgba(245,158,11,.12);
+  position:fixed;inset:0;display:flex;background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:13px;z-index:1;}
+.adm-root *{box-sizing:border-box}
+.adm-root button{font-family:inherit}
+.adm-mono{font-family:var(--font-mono);font-feature-settings:"tnum"}
+.adm-num{font-variant-numeric:tabular-nums}
+
+/* Sidebar */
+.adm-side{width:248px;flex-shrink:0;background:#0a0b0e;border-right:1px solid var(--line);display:flex;flex-direction:column;height:100%;overflow-y:auto}
+.adm-brand{display:flex;align-items:center;gap:12px;padding:22px 20px 18px;border-bottom:1px solid var(--line)}
+.adm-brand-mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--brand),var(--brand-2));display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 6px 18px rgba(255,94,0,.25)}
+.adm-brand-name{font-family:var(--font-display);font-weight:800;font-size:15px;letter-spacing:-.2px}
+.adm-brand-sub{font-size:10px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin-top:2px}
+.adm-nav{padding:14px 12px;display:flex;flex-direction:column;gap:2px;flex:1}
+.adm-nav-label{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;font-weight:700;padding:14px 10px 6px}
+.adm-nav-btn{display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border-radius:8px;border:0;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;text-align:left;transition:background .15s,color .15s}
+.adm-nav-btn:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.adm-nav-btn.active{background:var(--brand-soft);color:#fff}
+.adm-nav-btn.active svg{color:var(--brand)}
+.adm-nav-count{margin-left:auto;font-size:11px;color:var(--muted);background:rgba(255,255,255,.06);padding:1px 7px;border-radius:999px}
+.adm-side-foot{padding:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.adm-user{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;background:rgba(255,255,255,.03)}
+.adm-avatar{width:30px;height:30px;border-radius:8px;background:var(--panel-2);border:1px solid var(--line-2);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:var(--brand-2);flex-shrink:0;text-transform:uppercase}
+.adm-user-mail{font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-user-role{font-size:10px;color:var(--muted)}
+
+/* Main */
+.adm-main{flex:1;min-width:0;height:100%;overflow-y:auto;display:flex;flex-direction:column}
+.adm-top{position:sticky;top:0;z-index:5;background:rgba(7,8,10,.85);backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:18px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.adm-crumb{font-size:11px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.adm-title{font-family:var(--font-display);font-size:21px;font-weight:800;letter-spacing:-.4px;margin:0}
+.adm-top-actions{display:flex;align-items:center;gap:10px}
+.adm-sync-meta{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.adm-dot{width:7px;height:7px;border-radius:50%;background:var(--pos);box-shadow:0 0 0 3px rgba(34,197,94,.15)}
+.adm-content{padding:28px 32px 48px;max-width:1360px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+
+/* Buttons */
+.adm-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line-2);background:var(--panel-2);color:var(--text);font-size:12.5px;font-weight:700;cursor:pointer;transition:all .15s;white-space:nowrap}
+.adm-btn:hover:not(:disabled){border-color:rgba(255,255,255,.22);background:#171b21}
+.adm-btn:disabled{opacity:.45;cursor:not-allowed}
+.adm-btn-primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.adm-btn-primary:hover:not(:disabled){background:#ff6f1a;border-color:#ff6f1a}
+.adm-btn-ghost{background:transparent;border-color:transparent;color:var(--muted)}
+.adm-btn-ghost:hover:not(:disabled){background:rgba(255,255,255,.05);color:var(--text);border-color:transparent}
+.adm-btn-danger{background:transparent;border-color:rgba(244,63,94,.3);color:var(--neg)}
+.adm-btn-danger:hover:not(:disabled){background:var(--neg-soft);border-color:rgba(244,63,94,.45)}
+.adm-btn-sm{height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+.adm-btn-lg{height:44px;padding:0 18px;font-size:13.5px;border-radius:10px}
+.adm-icon-btn{width:36px;padding:0}
+.adm-spin{animation:adm-spin 1s linear infinite}
+@keyframes adm-spin{to{transform:rotate(360deg)}}
+
+/* Cards */
+.adm-card{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.adm-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:18px 20px;border-bottom:1px solid var(--line)}
+.adm-card-title{font-size:14px;font-weight:800;margin:0;display:flex;align-items:center;gap:8px}
+.adm-card-sub{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5}
+.adm-card-body{padding:20px}
+
+/* KPI */
+.adm-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.adm-kpi{padding:18px 18px 16px;position:relative;overflow:hidden}
+.adm-kpi-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.adm-kpi-label{font-size:11.5px;color:var(--muted);font-weight:700}
+.adm-kpi-icon{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.adm-kpi-value{font-family:var(--font-mono);font-size:24px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.adm-kpi-value small{font-size:12px;color:var(--muted);font-weight:600;margin-left:6px;letter-spacing:0}
+.adm-kpi-hint{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.45}
+.adm-kpi.accent::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;background:linear-gradient(90deg,var(--brand),transparent)}
+
+/* Tones */
+.t-pos{color:var(--pos)} .t-neg{color:var(--neg)} .t-info{color:var(--info)} .t-warn{color:var(--warn)} .t-brand{color:var(--brand-2)} .t-muted{color:var(--muted)}
+.bg-pos{background:var(--pos-soft)} .bg-neg{background:var(--neg-soft)} .bg-info{background:var(--info-soft)} .bg-warn{background:var(--warn-soft)} .bg-brand{background:var(--brand-soft)} .bg-muted{background:rgba(255,255,255,.06)}
+.adm-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap}
+
+/* Grid helpers */
+.adm-grid-2{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px}
+.adm-grid-2-even{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.adm-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+
+/* Reconciliation */
+.adm-recon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.adm-recon-cell{padding:18px 20px;border-right:1px solid var(--line)}
+.adm-recon-cell:last-child{border-right:0}
+.adm-recon-label{font-size:11.5px;color:var(--muted);font-weight:700;display:flex;align-items:center;gap:6px}
+.adm-recon-val{font-family:var(--font-mono);font-size:19px;font-weight:700;margin-top:8px;font-variant-numeric:tabular-nums}
+.adm-recon-note{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.45}
+.adm-bar{height:8px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:12px}
+.adm-bar > span{display:block;height:100%;border-radius:999px}
+
+/* Lists */
+.adm-list-row{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+.adm-list-row:last-child{border-bottom:0}
+.adm-list-icon{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.adm-list-main{flex:1;min-width:0}
+.adm-list-title{font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-list-sub{font-size:11px;color:var(--muted);margin-top:2px}
+.adm-empty{padding:40px 20px;text-align:center;color:var(--muted);font-size:12.5px;line-height:1.6}
+.adm-empty svg{color:var(--dim);margin-bottom:8px}
+
+/* Status */
+.adm-status-row{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--line)}
+.adm-status-row:last-child{border-bottom:0}
+
+/* Toolbar / inputs */
+.adm-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.adm-input-wrap{position:relative;flex:1;min-width:220px}
+.adm-input-wrap svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--dim)}
+.adm-input{width:100%;height:38px;background:#0a0c0f;border:1px solid var(--line-2);border-radius:9px;color:var(--text);font-size:13px;padding:0 12px;outline:none;transition:border-color .15s,box-shadow .15s;font-family:inherit}
+.adm-input:focus{border-color:rgba(255,94,0,.6);box-shadow:0 0 0 3px rgba(255,94,0,.12)}
+.adm-input.with-icon{padding-left:36px}
+.adm-input.mono{font-family:var(--font-mono);font-size:12px}
+.adm-input.lg{height:46px;font-size:15px}
+.adm-label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:7px}
+.adm-help{font-size:11.5px;color:var(--dim);margin-top:6px;line-height:1.45}
+.adm-field-row{display:flex;gap:8px}
+.adm-seg{display:inline-flex;background:#0a0c0f;border:1px solid var(--line-2);border-radius:9px;padding:3px;gap:2px}
+.adm-seg button{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700;padding:6px 11px;border-radius:7px;cursor:pointer}
+.adm-seg button.on{background:var(--panel-2);color:#fff;box-shadow:inset 0 0 0 1px var(--line-2)}
+
+/* Tables */
+.adm-table-wrap{overflow-x:auto}
+.adm-table{width:100%;border-collapse:collapse}
+.adm-table th{font-size:11px;font-weight:700;color:var(--muted);text-align:left;padding:11px 16px;border-bottom:1px solid var(--line);background:#0b0d10;white-space:nowrap;position:sticky;top:0}
+.adm-table td{padding:14px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+.adm-table tr:last-child td{border-bottom:0}
+.adm-table tbody tr:hover td{background:rgba(255,255,255,.015)}
+.adm-right{text-align:right!important}
+
+/* Ledger */
+.adm-je{border-bottom:1px solid var(--line)}
+.adm-je:last-child{border-bottom:0}
+.adm-je-head{display:grid;grid-template-columns:20px 120px minmax(0,1fr) 120px 140px;align-items:center;gap:14px;padding:13px 20px;cursor:pointer;transition:background .15s}
+.adm-je-head:hover{background:rgba(255,255,255,.02)}
+.adm-je-body{padding:0 20px 16px 54px}
+.adm-legs{width:100%;border-collapse:collapse;background:#0a0c0f;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.adm-legs th{font-size:10.5px;color:var(--dim);font-weight:700;text-transform:uppercase;letter-spacing:.06em;text-align:left;padding:9px 14px;border-bottom:1px solid var(--line)}
+.adm-legs td{padding:9px 14px;border-bottom:1px solid var(--line);font-size:12px}
+.adm-legs tr:last-child td{border-bottom:0}
+.adm-legs tfoot td{background:rgba(255,255,255,.02);font-weight:700}
+.adm-explain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.adm-explain > div{padding:18px 20px;border-right:1px solid var(--line)}
+.adm-explain > div:last-child{border-right:0}
+.adm-explain h5{margin:0 0 6px;font-size:12.5px;font-weight:800;display:flex;align-items:center;gap:7px}
+.adm-explain p{margin:0;font-size:12px;color:var(--muted);line-height:1.55}
+
+/* Key-value */
+.adm-kv{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px dashed var(--line)}
+.adm-kv:last-child{border-bottom:0}
+.adm-kv span:first-child{color:var(--muted);font-size:12px}
+
+/* Callout */
+.adm-callout{display:flex;gap:10px;padding:12px 14px;border-radius:10px;font-size:12px;line-height:1.55}
+.adm-callout svg{flex-shrink:0;margin-top:1px}
+.adm-callout.warn{background:var(--warn-soft);color:#fbbf24;border:1px solid rgba(245,158,11,.25)}
+.adm-callout.neg{background:var(--neg-soft);color:#fb7185;border:1px solid rgba(244,63,94,.25)}
+.adm-callout.info{background:rgba(255,255,255,.03);color:var(--muted);border:1px solid var(--line)}
+.adm-callout.pos{background:var(--pos-soft);color:#4ade80;border:1px solid rgba(34,197,94,.25)}
+
+/* Toggle */
+.adm-switch{width:42px;height:24px;border-radius:999px;background:rgba(255,255,255,.12);position:relative;cursor:pointer;border:0;transition:background .2s;flex-shrink:0}
+.adm-switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s}
+.adm-switch.on{background:var(--brand)}
+.adm-switch.on::after{left:21px}
+
+/* Modal */
+.adm-overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:100;padding:20px}
+.adm-modal{width:100%;max-width:480px;background:var(--panel);border:1px solid var(--line-2);border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6);overflow:hidden}
+.adm-modal-head{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 22px;border-bottom:1px solid var(--line)}
+.adm-modal-body{padding:20px 22px;display:flex;flex-direction:column;gap:16px}
+.adm-modal-foot{display:flex;gap:10px;justify-content:flex-end;padding:16px 22px;border-top:1px solid var(--line);background:#0b0d10}
+
+/* Toasts */
+.adm-toasts{position:fixed;bottom:24px;right:24px;z-index:200;display:flex;flex-direction:column;gap:8px;max-width:380px}
+.adm-toast{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:#14171c;border:1px solid var(--line-2);box-shadow:0 12px 30px rgba(0,0,0,.5);font-size:12.5px;line-height:1.45;animation:adm-in .2s ease-out}
+.adm-toast-bar{width:3px;align-self:stretch;border-radius:3px;flex-shrink:0}
+@keyframes adm-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* Responsive */
+@media (max-width:1180px){.adm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.adm-grid-2{grid-template-columns:1fr}.adm-je-head{grid-template-columns:20px 100px minmax(0,1fr) 110px}.adm-je-head > :nth-child(5){display:none}}
+@media (max-width:900px){.adm-root{flex-direction:column}.adm-side{width:100%;height:auto;flex-direction:row;align-items:center;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
+  .adm-brand{border-bottom:0;padding:12px 16px}.adm-brand-sub,.adm-nav-label,.adm-side-foot .adm-user{display:none}
+  .adm-nav{flex-direction:row;padding:8px}.adm-nav-btn span.lbl{display:none}.adm-nav-count{display:none}.adm-side-foot{border-top:0;flex-direction:row;padding:8px}
+  .adm-main{height:auto;flex:1}.adm-top{padding:14px 18px}.adm-content{padding:18px}
+  .adm-grid-2-even,.adm-grid-3,.adm-recon,.adm-explain{grid-template-columns:1fr}.adm-recon-cell,.adm-explain > div{border-right:0;border-bottom:1px solid var(--line)}
+  .adm-kpis{grid-template-columns:1fr}}
+`;
+
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   userWallet,
   onLogout,
@@ -87,12 +345,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   if (false) {
     console.log(privyAppId, setPrivyAppId, ethereumRpc, setEthereumRpc, ethereumUsdtContract, setEthereumUsdtContract, logAction, onTransfer);
   }
-  const [activeTab, setActiveTab] = useState<'overview' | 'users' | 'ledger' | 'settings'>('overview');
+
+  const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [users, setUsers] = useState<any[]>([]);
   const [ledgerAudit, setLedgerAudit] = useState<any>(null);
   const [loading, setLoading] = useState(false);
+  const [lastSync, setLastSync] = useState<Date | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  
+  const [kycFilter, setKycFilter] = useState<'all' | 'APPROVED' | 'PENDING' | 'OTHER'>('all');
+
+  // Ledger view state
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [ledgerKind, setLedgerKind] = useState<EntryKind>('all');
+  const [expandedEntries, setExpandedEntries] = useState<Record<string, boolean>>({});
+  const [ledgerLimit, setLedgerLimit] = useState(30);
+
   // General Ledger balances
   const [balances, setBalances] = useState({
     treasuryCash: 0,
@@ -110,73 +377,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [actionLoading, setActionLoading] = useState(false);
   const [deduplicating, setDeduplicating] = useState(false);
 
-  const handleDeduplicate = async () => {
-    if (!window.confirm("Deseja mesmo remover todos os lançamentos contábeis duplicados (gerados num intervalo menor que 15 min)? Esta ação é irreversível.")) {
-      return;
-    }
-    setDeduplicating(true);
-    try {
-      const res = await fetch('/api/rain-gateway', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'clear-ledger-duplicates' })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        addToast('success', data.message || 'Deduplicação contábil concluída!');
-        fetchData();
-      } else {
-        addToast('error', data.error || 'Erro ao deduplicar livro contábil.');
-      }
-    } catch (err: any) {
-      addToast('error', 'Erro de conexão: ' + err.message);
-    } finally {
-      setDeduplicating(false);
-    }
-  };
+  // User balance adjustment modal
+  const [adjustModalUser, setAdjustModalUser] = useState<any | null>(null);
+  const [adjustAmount, setAdjustAmount] = useState<string>('');
+  const [adjustType, setAdjustType] = useState<'credit' | 'debit'>('credit');
+  const [adjustReason, setAdjustReason] = useState<string>('');
+  const [adjusting, setAdjusting] = useState<boolean>(false);
 
-  // Admin Treasury Wallet derivation (lucas@simoes.tec.br)
+  // Admin Treasury Wallet derivation
   const [adminSolAddress, setAdminSolAddress] = useState('');
   const [adminSecretKeyStr, setAdminSecretKeyStr] = useState('');
   const [adminBalances, setAdminBalances] = useState({ sol: 0, usdt: 0 });
+  const [adminBalancesLoaded, setAdminBalancesLoaded] = useState(false);
   const [showSecretKey, setShowSecretKey] = useState(false);
-  const [copiedKey, setCopiedKey] = useState(false);
-  const [copiedAddress, setCopiedAddress] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    const deriveAdminTreasury = async () => {
-      const email = userWallet.email || 'lucas@simoes.tec.br';
-      try {
-        const msgUint8 = new TextEncoder().encode(email);
-        const hashBuffer = await window.crypto.subtle.digest('SHA-256', msgUint8);
-        const hashArray = Array.from(new Uint8Array(hashBuffer));
-        const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-        const keypair = getSolanaKeypair(hashHex);
-        
-        const pubKeyStr = keypair.publicKey.toBase58();
-        if (active) {
-          setAdminSolAddress(pubKeyStr);
-          const secretKeyArr = Array.from(keypair.secretKey);
-          setAdminSecretKeyStr(JSON.stringify(secretKeyArr));
-        }
-
-        const res = await fetch(`/api/rain-gateway?action=get-solana-balance&address=${pubKeyStr}`);
-        if (res.ok) {
-          const bal = await res.json();
-          if (active) {
-            setAdminBalances({ sol: bal.sol || 0, usdt: bal.usdt || 0 });
-          }
-        }
-      } catch (err: any) {
-        console.error('Erro ao derivar tesouraria admin:', err.message);
-      }
-    };
-    deriveAdminTreasury();
-    return () => { active = false; };
-  }, [userWallet.email]);
-
-  const [sweepingUsers, setSweepingUsers] = useState<{[userId: string]: boolean}>({});
+  const [sweepingUsers, setSweepingUsers] = useState<{ [userId: string]: boolean }>({});
 
   // Admin Force Sweep (manual)
   const [sweepSourceWallet, setSweepSourceWallet] = useState('');
@@ -186,33 +402,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [sweepChecking, setSweepChecking] = useState(false);
   const [sweepCheckedBalance, setSweepCheckedBalance] = useState<{ usdt: number; address: string } | null>(null);
 
-  const handleForceSweep = async (userId: string) => {
-    setSweepingUsers(prev => ({ ...prev, [userId]: true }));
-    addToast('info', `Varrendo depósitos Solana on-chain para: ${userId}...`);
-    try {
-      const res = await fetch('/api/rain-gateway', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'check-user-deposits', userId })
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        if (data.amount > 0) {
-          addToast('success', `Sucesso! Varreu ${data.amount.toFixed(2)} USDT para a Tesouraria. Tx: ${data.txHash.slice(0, 15)}...`);
-        } else {
-          addToast('info', data.message || 'Nenhum USDT pendente encontrado para varrer.');
-        }
-        fetchData();
-      } else {
-        addToast('error', data.error || 'Erro ao processar sweep do usuário.');
-      }
-    } catch (err: any) {
-      addToast('error', 'Erro de rede: ' + err.message);
-    } finally {
-      setSweepingUsers(prev => ({ ...prev, [userId]: false }));
-    }
-  };
-
   const [toasts, setToasts] = useState<Array<{ id: string; type: 'success' | 'error' | 'info'; message: string }>>([]);
 
   const addToast = (type: 'success' | 'error' | 'info', message: string) => {
@@ -220,92 +409,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setToasts((prev) => [...prev, { id, type, message }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+    }, 4500);
   };
 
-  const handleAdminForceSweep = async () => {
-    if (!sweepSourceWallet.trim()) {
-      setSweepResult({ error: 'Informe o endereço de origem da carteira Solana.' });
-      return;
-    }
-    setSweepLoading(true);
-    setSweepResult(null);
-    addToast('info', `Iniciando sweep de ${sweepSourceWallet.slice(0, 10)}... → Tesouraria`);
-    try {
-      const body: Record<string, string> = { action: 'admin-force-sweep', sourceWallet: sweepSourceWallet.trim() };
-      if (sweepCreditUser.trim()) body.creditUserId = sweepCreditUser.trim();
-      const res = await fetch('/api/rain-gateway', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setSweepResult({ success: true, amount: data.amount, txHash: data.txHash });
-        addToast('success', `✅ Sweep OK! ${data.amount?.toFixed(4)} USDT → Tesouraria. Tx: ${data.txHash?.slice(0, 16)}...`);
-        fetchData();
-        setSweepSourceWallet('');
-        setSweepCreditUser('');
-      } else {
-        setSweepResult({ error: data.error || 'Erro desconhecido.', hint: data.hint });
-        addToast('error', data.error || 'Falha no sweep administrativo.');
-      }
-    } catch (err: any) {
-      setSweepResult({ error: 'Erro de rede: ' + err.message });
-      addToast('error', 'Erro de rede: ' + err.message);
-    } finally {
-      setSweepLoading(false);
-    }
+  const copyText = (key: string, value: string) => {
+    if (!value) return;
+    navigator.clipboard.writeText(value);
+    setCopied(key);
+    setTimeout(() => setCopied((c) => (c === key ? null : c)), 1800);
   };
 
-  const handleCheckSweepBalance = async () => {
-    if (!sweepSourceWallet.trim()) return;
-    setSweepChecking(true);
-    setSweepCheckedBalance(null);
-    try {
-      const res = await fetch(`/api/rain-gateway?action=get-solana-balance&address=${encodeURIComponent(sweepSourceWallet.trim())}`);
-      if (res.ok) {
-        const data = await res.json();
-        setSweepCheckedBalance({ usdt: data.usdt || 0, address: sweepSourceWallet.trim() });
-      } else {
-        setSweepCheckedBalance({ usdt: -1, address: sweepSourceWallet.trim() });
-      }
-    } catch {
-      setSweepCheckedBalance({ usdt: -1, address: sweepSourceWallet.trim() });
-    } finally {
-      setSweepChecking(false);
-    }
-  };
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      // 1. Fetch Users
-      const usersRes = await fetch('/api/rain-gateway?action=get-users');
-      const usersData = await usersRes.json();
-      
-      // 2. Fetch Ledger Audit
-      const auditRes = await fetch('/api/rain-gateway?action=get-ledger-audit');
-      const auditData = await auditRes.json();
-
-      if (usersRes.ok && usersData.users) {
-        setUsers(usersData.users);
-      }
-      
-      if (auditRes.ok && auditData.journalEntries) {
-        setLedgerAudit(auditData);
-        computeBalances(auditData);
-      } else {
-        addToast('error', 'Falha ao sincronizar auditoria contábil.');
-      }
-    } catch (err: any) {
-      console.error(err);
-      addToast('error', 'Erro ao conectar às APIs do gateway.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // -------------------------------------------------------------------------
+  // Data loading
+  // -------------------------------------------------------------------------
   const computeBalances = (db: any) => {
     let treasuryCash = 0;
     let processorCash = 0;
@@ -340,18 +456,221 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const [usersRes, auditRes] = await Promise.all([
+        fetch('/api/rain-gateway?action=get-users'),
+        fetch('/api/rain-gateway?action=get-ledger-audit')
+      ]);
+      const usersData = await usersRes.json();
+      const auditData = await auditRes.json();
+
+      if (usersRes.ok && usersData.users) {
+        setUsers(usersData.users);
+      }
+
+      if (auditRes.ok && auditData.journalEntries) {
+        setLedgerAudit(auditData);
+        computeBalances(auditData);
+      } else {
+        addToast('error', 'Falha ao sincronizar o livro-razão.');
+      }
+      setLastSync(new Date());
+    } catch (err: any) {
+      console.error(err);
+      addToast('error', 'Não foi possível conectar ao gateway.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchData();
   }, []);
 
-  // Quick Action execution
+  useEffect(() => {
+    let active = true;
+    const deriveAdminTreasury = async () => {
+      const seed = userWallet.email || userWallet.address;
+      if (!seed) return;
+      try {
+        const msgUint8 = new TextEncoder().encode(seed);
+        const hashBuffer = await window.crypto.subtle.digest('SHA-256', msgUint8);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        const keypair = getSolanaKeypair(hashHex);
+
+        const pubKeyStr = keypair.publicKey.toBase58();
+        if (active) {
+          setAdminSolAddress(pubKeyStr);
+          setAdminSecretKeyStr(JSON.stringify(Array.from(keypair.secretKey)));
+        }
+
+        const res = await fetch(`/api/rain-gateway?action=get-solana-balance&address=${pubKeyStr}`);
+        if (res.ok) {
+          const bal = await res.json();
+          if (active) {
+            setAdminBalances({ sol: bal.sol || 0, usdt: bal.usdt || 0 });
+            setAdminBalancesLoaded(true);
+          }
+        }
+      } catch (err: any) {
+        console.error('Erro ao derivar tesouraria admin:', err.message);
+      }
+    };
+    deriveAdminTreasury();
+    return () => { active = false; };
+  }, [userWallet.email]);
+
+  // -------------------------------------------------------------------------
+  // Actions
+  // -------------------------------------------------------------------------
+  const handleAdjustBalance = async () => {
+    if (!adjustModalUser || !adjustAmount || parseFloat(adjustAmount) <= 0) {
+      addToast('error', 'Informe um valor maior que zero.');
+      return;
+    }
+    setAdjusting(true);
+    try {
+      const res = await fetch('/api/rain-gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'admin-adjust-balance',
+          userId: adjustModalUser.id,
+          amount: parseFloat(adjustAmount),
+          type: adjustType,
+          reason: adjustReason || (adjustType === 'credit' ? 'Crédito manual de tesouraria' : 'Débito manual')
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        addToast('success', data.message || 'Lançamento registrado no livro-razão.');
+        setAdjustModalUser(null);
+        setAdjustAmount('');
+        setAdjustReason('');
+        fetchData();
+      } else {
+        addToast('error', data.details || data.error || 'Falha ao ajustar saldo.');
+      }
+    } catch (e: any) {
+      addToast('error', e.message || 'Erro de rede ao ajustar saldo.');
+    } finally {
+      setAdjusting(false);
+    }
+  };
+
+  const handleDeduplicate = async () => {
+    if (!window.confirm('Remover lançamentos duplicados (gerados com menos de 15 min de intervalo)? Esta ação é irreversível.')) {
+      return;
+    }
+    setDeduplicating(true);
+    try {
+      const res = await fetch('/api/rain-gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'clear-ledger-duplicates' })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        addToast('success', data.message || 'Duplicados removidos.');
+        fetchData();
+      } else {
+        addToast('error', data.error || 'Erro ao remover duplicados.');
+      }
+    } catch (err: any) {
+      addToast('error', 'Erro de conexão: ' + err.message);
+    } finally {
+      setDeduplicating(false);
+    }
+  };
+
+  const handleForceSweep = async (userId: string) => {
+    setSweepingUsers(prev => ({ ...prev, [userId]: true }));
+    try {
+      const res = await fetch('/api/rain-gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'check-user-deposits', userId })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.amount > 0) {
+          addToast('success', `${data.amount.toFixed(2)} USDT movidos para a tesouraria.`);
+        } else {
+          addToast('info', data.message || 'Nenhum USDT pendente na carteira de depósito.');
+        }
+        fetchData();
+      } else {
+        addToast('error', data.error || 'Erro ao reconciliar depósitos.');
+      }
+    } catch (err: any) {
+      addToast('error', 'Erro de rede: ' + err.message);
+    } finally {
+      setSweepingUsers(prev => ({ ...prev, [userId]: false }));
+    }
+  };
+
+  const handleAdminForceSweep = async () => {
+    if (!sweepSourceWallet.trim()) {
+      setSweepResult({ error: 'Informe o endereço de origem.' });
+      return;
+    }
+    setSweepLoading(true);
+    setSweepResult(null);
+    try {
+      const body: Record<string, string> = { action: 'admin-force-sweep', sourceWallet: sweepSourceWallet.trim() };
+      if (sweepCreditUser.trim()) body.creditUserId = sweepCreditUser.trim();
+      const res = await fetch('/api/rain-gateway', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSweepResult({ success: true, amount: data.amount, txHash: data.txHash });
+        addToast('success', `${data.amount?.toFixed(4)} USDT transferidos para a tesouraria.`);
+        fetchData();
+        setSweepSourceWallet('');
+        setSweepCreditUser('');
+      } else {
+        setSweepResult({ error: data.error || 'Erro desconhecido.', hint: data.hint || data.details, onChainBalance: data.onChainBalance });
+        addToast('error', data.error || 'Falha na transferência.');
+      }
+    } catch (err: any) {
+      setSweepResult({ error: 'Erro de rede: ' + err.message });
+    } finally {
+      setSweepLoading(false);
+    }
+  };
+
+  const handleCheckSweepBalance = async () => {
+    if (!sweepSourceWallet.trim()) return;
+    setSweepChecking(true);
+    setSweepCheckedBalance(null);
+    try {
+      const res = await fetch(`/api/rain-gateway?action=get-solana-balance&address=${encodeURIComponent(sweepSourceWallet.trim())}`);
+      if (res.ok) {
+        const data = await res.json();
+        setSweepCheckedBalance({ usdt: data.usdt || 0, address: sweepSourceWallet.trim() });
+      } else {
+        setSweepCheckedBalance({ usdt: -1, address: sweepSourceWallet.trim() });
+      }
+    } catch {
+      setSweepCheckedBalance({ usdt: -1, address: sweepSourceWallet.trim() });
+    } finally {
+      setSweepChecking(false);
+    }
+  };
+
+  // Rain card onboarding
   const executeAction = async () => {
     if (!selectedUser) return;
     setActionLoading(true);
 
     try {
       if (actionType === 'card') {
-        // Rain card onboarding using real KYC details if available
         const kyc = selectedUser.kyc_data || {};
         const realFirstName = kyc.firstName || selectedUser.email.split('@')[0];
         const realLastName = kyc.lastName || 'Corporativo';
@@ -386,47 +705,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           })
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erro ao iniciar onboarding na Rain');
-        
-        // Simular a aprovação da aplicação de usuário na Rain
+        if (!res.ok) throw new Error(data.error || 'Erro ao iniciar cadastro no emissor Visa');
+
         if (data.id) {
           try {
             const approveRes = await fetch('/api/rain-gateway', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'approve-application',
-                userId: data.id
-              })
+              body: JSON.stringify({ action: 'approve-application', userId: data.id })
             });
             if (!approveRes.ok) {
-              console.warn('[Admin] Failed to automatically approve Rain application:', await approveRes.text());
+              console.warn('[Admin] Failed to automatically approve Visa application:', await approveRes.text());
             }
           } catch (apprErr) {
             console.error('[Admin] Error calling approve-application:', apprErr);
           }
-        }
 
-        // Link the rain user ID to Supabase user record
-        if (data.id) {
           try {
             await fetch('/api/rain-gateway', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                action: 'link-rain-user',
-                email: selectedUser.email,
-                rainUserId: data.id
-              })
+              body: JSON.stringify({ action: 'link-rain-user', email: selectedUser.email, rainUserId: data.id })
             });
           } catch (linkErr) {
-            console.error('[Admin] Error linking Rain User ID:', linkErr);
+            console.error('[Admin] Error linking Visa User ID:', linkErr);
           }
         }
-        
-        addToast('success', `Onboarding e aprovação concluídos na Rain! ID: ${data.id || 'Pendente'}`);
+
+        addToast('success', `Cliente habilitado para cartão Visa. ID: ${data.id || 'pendente'}`);
       }
-      
+
       setActionType(null);
       setSelectedUser(null);
       await fetchData();
@@ -437,7 +745,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Smart Contract Collateral Actions
   const handleCollateral = async (type: 'deposit' | 'withdraw') => {
     const amountVal = parseFloat(collateralAmount);
     if (isNaN(amountVal) || amountVal <= 0) {
@@ -458,7 +765,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erro ao processar colateral');
 
-      addToast('success', `${type === 'deposit' ? 'Depósito' : 'Resgate'} de colateral de ${amountVal} USDT concluído no Smart Contract!`);
+      addToast('success', `${type === 'deposit' ? 'Alocação' : 'Resgate'} de ${fmt(amountVal)} USDT concluído.`);
       await fetchData();
     } catch (err: any) {
       addToast('error', err.message);
@@ -467,22 +774,95 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  // Render dynamic SVG Line/Area Chart based on actual ledger history
+  // -------------------------------------------------------------------------
+  // Derived data
+  // -------------------------------------------------------------------------
+  const userById = useMemo(() => {
+    const map: Record<string, any> = {};
+    for (const u of users) map[u.id] = u;
+    return map;
+  }, [users]);
+
+  const accountLabel = (accountId: string) => {
+    if (accountId === 'treasury') return 'Tesouraria';
+    if (accountId === 'processor') return 'Processadora Visa Oficial';
+    if (accountId?.startsWith('user_')) {
+      const id = accountId.slice(5);
+      return userById[id]?.email || `Cliente ${shortAddr(id, 8, 4)}`;
+    }
+    return accountId;
+  };
+
+  const entries: any[] = useMemo(() => {
+    const list = [...(ledgerAudit?.journalEntries || [])];
+    list.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    return list;
+  }, [ledgerAudit]);
+
+  const entryAmount = (je: any) =>
+    (je.entries || []).reduce((acc: number, l: any) => acc + (l.amount > 0 ? l.amount : 0), 0);
+
+  const entryBalanced = (je: any) =>
+    Math.abs((je.entries || []).reduce((acc: number, l: any) => acc + l.amount, 0)) < 0.0001;
+
+  const allBalanced = entries.every(entryBalanced);
+
+  const filteredEntries = useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
+    return entries.filter((je) => {
+      if (ledgerKind !== 'all' && classifyEntry(je.description) !== ledgerKind) return false;
+      if (!q) return true;
+      const haystack = [
+        je.description,
+        je.id,
+        je.externalTxId,
+        ...(je.entries || []).map((l: any) => `${l.accountId} ${accountLabel(l.accountId)}`)
+      ].join(' ').toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [entries, ledgerSearch, ledgerKind, userById]);
+
+  const totalDebits = filteredEntries.reduce((acc, je) => acc + entryAmount(je), 0);
+
+  const filteredUsers = users.filter(u => {
+    const q = searchTerm.toLowerCase();
+    const cleanQ = q.startsWith('@') ? q.slice(1) : q;
+    const matches = 
+      u.email.toLowerCase().includes(q) || 
+      (u.username || '').toLowerCase().includes(cleanQ) || 
+      (u.fullName || '').toLowerCase().includes(q) || 
+      (u.rain_user_id || '').toLowerCase().includes(q) || 
+      (u.id || '').toLowerCase().includes(q);
+    if (!matches) return false;
+    if (kycFilter === 'all') return true;
+    if (kycFilter === 'OTHER') return u.kyc_status !== 'APPROVED' && u.kyc_status !== 'PENDING';
+    return u.kyc_status === kycFilter;
+  });
+
+  const kycApproved = users.filter(u => u.kyc_status === 'APPROVED').length;
+  const kycPending = users.filter(u => u.kyc_status === 'PENDING').length;
+  const withCard = users.filter(u => !!u.rain_user_id).length;
+  const clientsAvailable = users.reduce((acc, u) => acc + (u.balance?.available || 0), 0);
+
+  // Reconciliation: on-chain treasury vs client liabilities
+  const liabilities = balances.due;
+  const coverage = liabilities > 0 ? (adminBalances.usdt / liabilities) * 100 : 100;
+  const coverageTone = coverage >= 100 ? 'pos' : coverage >= 80 ? 'warn' : 'neg';
+  const reconDiff = adminBalances.usdt - balances.treasuryCash;
+
+  const collateralTotal = balances.processorCash + balances.treasuryCash;
+  const collateralShare = collateralTotal > 0 ? Math.min(100, Math.max(0, (balances.processorCash / collateralTotal) * 100)) : 0;
+
   const renderChart = () => {
-    const entries = ledgerAudit?.journalEntries || [];
-    const sorted = [...entries].sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    
+    const sorted = [...entries].reverse();
     let currentTreasury = 0;
     let currentLiabilities = 0;
-    const points = [{ val: 0, liabilities: 0, label: 'Início' }];
-    
+    const points: { val: number; liabilities: number; label: string }[] = [{ val: 0, liabilities: 0, label: '' }];
+
     for (const je of sorted) {
-      for (const leg of je.entries) {
-        if (leg.accountId === 'treasury' && leg.book === 'treasury_cash') {
-          currentTreasury += leg.amount;
-        } else if (leg.accountId.startsWith('user_') && leg.book === 'due') {
-          currentLiabilities += Math.abs(leg.amount);
-        }
+      for (const leg of je.entries || []) {
+        if (leg.accountId === 'treasury' && leg.book === 'treasury_cash') currentTreasury += leg.amount;
+        else if (leg.accountId?.startsWith('user_') && leg.book === 'due') currentLiabilities -= leg.amount;
       }
       points.push({
         val: currentTreasury,
@@ -492,1758 +872,952 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
 
     if (points.length < 2) {
-      points.push({ val: 0, liabilities: 0, label: 'Sem dados' });
+      return (
+        <div className="adm-empty">
+          <Activity size={22} />
+          <div>Ainda não há movimentações para exibir.</div>
+        </div>
+      );
     }
 
-    const width = 640;
-    const height = 180;
-    const paddingX = 40;
-    const paddingY = 20;
+    const width = 720;
+    const height = 220;
+    const padL = 56;
+    const padR = 16;
+    const padY = 18;
 
     const maxVal = Math.max(...points.map(p => Math.max(p.val, p.liabilities)), 10);
     const minVal = Math.min(...points.map(p => Math.min(p.val, p.liabilities)), 0);
     const range = maxVal - minVal || 10;
 
-    const getX = (idx: number) => paddingX + (idx / (points.length - 1)) * (width - 2 * paddingX);
-    const getY = (val: number) => height - paddingY - ((val - minVal) / range) * (height - 2 * paddingY);
+    const getX = (idx: number) => padL + (idx / (points.length - 1)) * (width - padL - padR);
+    const getY = (val: number) => height - padY - ((val - minVal) / range) * (height - 2 * padY);
 
-    // Build SVG paths
-    let treasuryPath = '';
-    let liabilitiesPath = '';
-    let treasuryArea = '';
-    let liabilitiesArea = '';
+    const line = (key: 'val' | 'liabilities') =>
+      points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i).toFixed(1)} ${getY(p[key]).toFixed(1)}`).join(' ');
+    const area = (key: 'val' | 'liabilities') =>
+      `${line(key)} L ${getX(points.length - 1).toFixed(1)} ${getY(minVal)} L ${getX(0).toFixed(1)} ${getY(minVal)} Z`;
 
-    points.forEach((p, idx) => {
-      const x = getX(idx);
-      const yT = getY(p.val);
-      const yL = getY(p.liabilities);
-
-      if (idx === 0) {
-        treasuryPath = `M ${x} ${yT}`;
-        liabilitiesPath = `M ${x} ${yL}`;
-        treasuryArea = `M ${x} ${height - paddingY} L ${x} ${yT}`;
-        liabilitiesArea = `M ${x} ${height - paddingY} L ${x} ${yL}`;
-      } else {
-        treasuryPath += ` L ${x} ${yT}`;
-        liabilitiesPath += ` L ${x} ${yL}`;
-        treasuryArea += ` L ${x} ${yT}`;
-        liabilitiesArea += ` L ${x} ${yL}`;
-      }
-
-      if (idx === points.length - 1) {
-        treasuryArea += ` L ${x} ${height - paddingY} Z`;
-        liabilitiesArea += ` L ${x} ${height - paddingY} Z`;
-      }
-    });
+    const ticks = [maxVal, minVal + range / 2, minVal];
+    const labelEvery = Math.max(1, Math.ceil(points.length / 6));
 
     return (
-      <div style={{ background: 'rgba(255,255,255,0.015)', border: '1px solid rgba(255,255,255,0.03)', borderRadius: '24px', padding: '24px', marginTop: '24px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <div>
-            <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#fff', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Evolução de Fluxo de Caixa</h4>
-            <span style={{ fontSize: '11px', color: '#8c8e8d' }}>Comparativo histórico real do Caixa da Tesouraria vs Obrigações</span>
-          </div>
-          <div style={{ display: 'flex', gap: '16px', fontSize: '11px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#00e5a3' }}></span>
-              <span style={{ color: '#fff', fontWeight: 600 }}>Tesouraria</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#c084fc' }}></span>
-              <span style={{ color: '#fff', fontWeight: 600 }}>Obrigações</span>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ position: 'relative', width: '100%', overflowX: 'auto' }}>
-          <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} style={{ display: 'block' }}>
-            <defs>
-              <linearGradient id="treasuryGlow" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#00e5a3" stopOpacity="0.2"/>
-                <stop offset="100%" stopColor="#00e5a3" stopOpacity="0.0"/>
-              </linearGradient>
-              <linearGradient id="liabilitiesGlow" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#c084fc" stopOpacity="0.2"/>
-                <stop offset="100%" stopColor="#c084fc" stopOpacity="0.0"/>
-              </linearGradient>
-            </defs>
-
-            {/* Grid lines */}
-            <line x1={paddingX} y1={paddingY} x2={width - paddingX} y2={paddingY} stroke="rgba(255,255,255,0.03)" strokeWidth={1} />
-            <line x1={paddingX} y1={height / 2} x2={width - paddingX} y2={height / 2} stroke="rgba(255,255,255,0.03)" strokeWidth={1} />
-            <line x1={paddingX} y1={height - paddingY} x2={width - paddingX} y2={height - paddingY} stroke="rgba(255,255,255,0.05)" strokeWidth={1} />
-
-            {/* Areas */}
-            <path d={treasuryArea} fill="url(#treasuryGlow)" />
-            <path d={liabilitiesArea} fill="url(#liabilitiesGlow)" />
-
-            {/* Lines */}
-            <path d={treasuryPath} fill="none" stroke="#00e5a3" strokeWidth={2.5} strokeLinecap="round" />
-            <path d={liabilitiesPath} fill="none" stroke="#c084fc" strokeWidth={2.5} strokeLinecap="round" />
-
-            {/* Data nodes */}
-            {points.map((p, idx) => {
-              if (idx === 0 || idx === points.length - 1 || points.length <= 6 || idx % Math.ceil(points.length / 5) === 0) {
-                const x = getX(idx);
-                const yT = getY(p.val);
-                return (
-                  <g key={idx}>
-                    <circle cx={x} cy={yT} r={4} fill="#00e5a3" stroke="#050605" strokeWidth={1.5} />
-                    <text x={x} y={height - 4} fill="#8c8e8d" fontSize={9} textAnchor="middle">{p.label}</text>
-                  </g>
-                );
-              }
-              return null;
-            })}
-          </svg>
-        </div>
-      </div>
+      <svg viewBox={`0 0 ${width} ${height + 18}`} width="100%" style={{ display: 'block' }} preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="admTreasuryFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#ff5e00" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#ff5e00" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {ticks.map((t, i) => (
+          <g key={i}>
+            <line x1={padL} x2={width - padR} y1={getY(t)} y2={getY(t)} stroke="rgba(255,255,255,0.06)" strokeDasharray={i === 2 ? '' : '3 4'} />
+            <text x={padL - 10} y={getY(t) + 4} fill="#5d636d" fontSize="10" textAnchor="end" fontFamily="JetBrains Mono, monospace">
+              {Math.abs(t) >= 1000 ? `${(t / 1000).toFixed(1)}k` : t.toFixed(0)}
+            </text>
+          </g>
+        ))}
+        <path d={area('val')} fill="url(#admTreasuryFill)" />
+        <path d={line('liabilities')} fill="none" stroke="#38bdf8" strokeWidth={1.75} strokeDasharray="5 4" />
+        <path d={line('val')} fill="none" stroke="#ff5e00" strokeWidth={2.25} strokeLinejoin="round" />
+        {points.map((p, i) =>
+          i > 0 && (i % labelEvery === 0 || i === points.length - 1) ? (
+            <text key={i} x={getX(i)} y={height + 12} fill="#5d636d" fontSize="10" textAnchor="middle">{p.label}</text>
+          ) : null
+        )}
+        <circle cx={getX(points.length - 1)} cy={getY(points[points.length - 1].val)} r={4} fill="#ff5e00" stroke="#0d0f12" strokeWidth={2} />
+      </svg>
     );
   };
 
-  const filteredUsers = users.filter(u => 
-    u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (u.rain_user_id || '').toLowerCase().includes(searchTerm.toLowerCase())
+  // -------------------------------------------------------------------------
+  // Small render helpers
+  // -------------------------------------------------------------------------
+  const KycPill = ({ status }: { status: string }) => {
+    if (status === 'APPROVED') return <span className="adm-pill bg-pos t-pos"><ShieldCheck size={11} /> Verificado</span>;
+    if (status === 'PENDING') return <span className="adm-pill bg-warn t-warn">Em análise</span>;
+    if (!status || status === 'NOT_STARTED' || status === 'INIT') return <span className="adm-pill bg-muted t-muted">Não iniciado</span>;
+    return <span className="adm-pill bg-neg t-neg">Reprovado</span>;
+  };
+
+  const CopyBtn = ({ k, value }: { k: string; value: string }) => (
+    <button className="adm-btn adm-icon-btn" title="Copiar" onClick={() => copyText(k, value)} disabled={!value}>
+      {copied === k ? <Check size={15} className="t-pos" /> : <Copy size={15} />}
+    </button>
   );
 
+  const NavBtn = ({ tab, icon, label, count }: { tab: Tab; icon: React.ReactNode; label: string; count?: number }) => (
+    <button className={`adm-nav-btn ${activeTab === tab ? 'active' : ''}`} onClick={() => setActiveTab(tab)} title={label}>
+      {icon}
+      <span className="lbl">{label}</span>
+      {typeof count === 'number' && <span className="adm-nav-count">{count}</span>}
+    </button>
+  );
+
+  const PAGE_META: Record<Tab, { section: string; title: string }> = {
+    overview: { section: 'Operação', title: 'Visão geral' },
+    users: { section: 'Operação', title: 'Clientes' },
+    ledger: { section: 'Operação', title: 'Livro-razão' },
+    treasury: { section: 'Tesouraria', title: 'Tesouraria e liquidez' },
+    settings: { section: 'Sistema', title: 'Configurações' }
+  };
+
+  const goHome = (e: React.MouseEvent) => {
+    e.preventDefault();
+    window.history.pushState({}, '', '/');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  // -------------------------------------------------------------------------
+  // Render
+  // -------------------------------------------------------------------------
   return (
-    <div style={{
-      minHeight: '100vh',
-      background: '#020203',
-      color: '#ffffff',
-      fontFamily: 'var(--font-sans)',
-      display: 'flex',
-      position: 'relative',
-      overflow: 'hidden'
-    }}>
-      {/* Immersive backdrop glow blur circles */}
-      <div style={{
-        position: 'absolute', top: '-10%', left: '20%', width: '400px', height: '400px',
-        borderRadius: '50%', background: 'radial-gradient(circle, rgba(0, 229, 163, 0.04) 0%, transparent 70%)',
-        filter: 'blur(40px)', pointerEvents: 'none', zIndex: 0
-      }} />
-      <div style={{
-        position: 'absolute', bottom: '10%', right: '10%', width: '500px', height: '500px',
-        borderRadius: '50%', background: 'radial-gradient(circle, rgba(192, 132, 252, 0.02) 0%, transparent 70%)',
-        filter: 'blur(50px)', pointerEvents: 'none', zIndex: 0
-      }} />
+    <div className="adm-root">
+      <style>{ADMIN_CSS}</style>
 
-      {/* Toast notifications */}
-      <div style={{ position: 'fixed', top: '24px', right: '24px', zIndex: 9999, display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {toasts.map((t) => (
-          <div key={t.id} style={{
-            background: t.type === 'success' ? '#00e5a3' : t.type === 'error' ? '#ff3344' : '#ffaa00',
-            color: '#000000',
-            padding: '14px 20px',
-            borderRadius: '12px',
-            fontWeight: 700,
-            fontSize: '13px',
-            boxShadow: '0 8px 30px rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            animation: 'slideIn 0.2s ease-out'
-          }}>
-            <span>{t.message}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Styled Admin Sidebar */}
-      <aside style={{
-        width: '280px',
-        borderRight: '1px solid rgba(255,255,255,0.03)',
-        background: 'rgba(5, 5, 8, 0.5)',
-        backdropFilter: 'blur(30px)',
-        padding: '28px 24px',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
-        position: 'sticky',
-        top: 0,
-        height: '100vh',
-        zIndex: 10,
-        flexShrink: 0
-      }}>
-        <div>
-          {/* Logo */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '36px', paddingLeft: '4px' }}>
-            <div style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '12px',
-              background: 'linear-gradient(135deg, #00e5a3, #00b87c)',
-              color: '#000000',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 900,
-              fontSize: '16px',
-              boxShadow: '0 0 20px rgba(0, 229, 163, 0.15)'
-            }}>
-              SP
-            </div>
-            <div>
-              <span style={{ fontSize: '15px', fontWeight: 900, letterSpacing: '-0.3px', display: 'block', color: '#fff', fontFamily: 'var(--font-display)' }}>ShiftPay Admin</span>
-              <span style={{ fontSize: '9px', color: '#8c8e8d', display: 'block', fontWeight: 700, letterSpacing: '0.05em' }}>MÓDULO DE TESOURARIA</span>
-            </div>
-          </div>
-
-          {/* Nav Items */}
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <button 
-              onClick={() => setActiveTab('overview')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                width: '100%',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                borderLeft: activeTab === 'overview' ? '3px solid var(--color-primary)' : '3px solid transparent',
-                background: activeTab === 'overview' ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
-                color: activeTab === 'overview' ? '#ffffff' : 'rgba(255,255,255,0.45)',
-                fontWeight: activeTab === 'overview' ? 700 : 500,
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontSize: '13px',
-                transition: 'all 0.15s'
-              }}
-              onMouseEnter={e => { if (activeTab !== 'overview') e.currentTarget.style.color = '#fff'; }}
-              onMouseLeave={e => { if (activeTab !== 'overview') e.currentTarget.style.color = 'rgba(255,255,255,0.45)'; }}
-            >
-              <LayoutDashboard size={18} style={{ color: activeTab === 'overview' ? 'var(--color-primary)' : 'inherit' }} />
-              <span>Visão Geral & Balancete</span>
-            </button>
-
-            <button 
-              onClick={() => setActiveTab('users')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                width: '100%',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                borderLeft: activeTab === 'users' ? '3px solid var(--color-primary)' : '3px solid transparent',
-                background: activeTab === 'users' ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
-                color: activeTab === 'users' ? '#ffffff' : 'rgba(255,255,255,0.45)',
-                fontWeight: activeTab === 'users' ? 700 : 500,
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontSize: '13px',
-                transition: 'all 0.15s'
-              }}
-              onMouseEnter={e => { if (activeTab !== 'users') e.currentTarget.style.color = '#fff'; }}
-              onMouseLeave={e => { if (activeTab !== 'users') e.currentTarget.style.color = 'rgba(255,255,255,0.45)'; }}
-            >
-              <Users size={18} style={{ color: activeTab === 'users' ? 'var(--color-primary)' : 'inherit' }} />
-              <span>Diretório de Clientes</span>
-            </button>
-
-            <button 
-              onClick={() => setActiveTab('ledger')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                width: '100%',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                borderLeft: activeTab === 'ledger' ? '3px solid var(--color-primary)' : '3px solid transparent',
-                background: activeTab === 'ledger' ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
-                color: activeTab === 'ledger' ? '#ffffff' : 'rgba(255,255,255,0.45)',
-                fontWeight: activeTab === 'ledger' ? 700 : 500,
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontSize: '13px',
-                transition: 'all 0.15s'
-              }}
-              onMouseEnter={e => { if (activeTab !== 'ledger') e.currentTarget.style.color = '#fff'; }}
-              onMouseLeave={e => { if (activeTab !== 'ledger') e.currentTarget.style.color = 'rgba(255,255,255,0.45)'; }}
-            >
-              <BookOpen size={18} style={{ color: activeTab === 'ledger' ? 'var(--color-primary)' : 'inherit' }} />
-              <span>Auditoria do Livro Diário</span>
-            </button>
-
-            <button 
-              onClick={() => setActiveTab('settings')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                width: '100%',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                borderLeft: activeTab === 'settings' ? '3px solid var(--color-primary)' : '3px solid transparent',
-                background: activeTab === 'settings' ? 'rgba(255, 255, 255, 0.02)' : 'transparent',
-                color: activeTab === 'settings' ? '#ffffff' : 'rgba(255,255,255,0.45)',
-                fontWeight: activeTab === 'settings' ? 700 : 500,
-                cursor: 'pointer',
-                textAlign: 'left',
-                fontSize: '13px',
-                transition: 'all 0.2s'
-              }}
-            >
-              <Settings size={18} />
-              <span>Parâmetros Técnicos</span>
-            </button>
-          </nav>
+      {/* ============================ SIDEBAR ============================ */}
+      <aside className="adm-side">
+        <div className="adm-brand">
+          <img src="/korepay-logo.png" alt="KorePay" style={{ height: '26px', width: 'auto' }} />
         </div>
 
-        {/* Footer info & Logout */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{
-            background: 'rgba(255,255,255,0.015)',
-            border: '1px solid rgba(255,255,255,0.03)',
-            padding: '14px',
-            borderRadius: '14px',
-            fontSize: '11px'
-          }}>
-            <div style={{ color: '#8c8e8d', marginBottom: '4px' }}>Logado como:</div>
-            <div style={{ fontWeight: 700, color: '#fff', wordBreak: 'break-all' }}>{userWallet.email}</div>
-          </div>
+        <nav className="adm-nav">
+          <div className="adm-nav-label">Operação</div>
+          <NavBtn tab="overview" icon={<LayoutDashboard size={17} />} label="Visão geral" />
+          <NavBtn tab="users" icon={<Users size={17} />} label="Clientes" count={users.length} />
+          <NavBtn tab="ledger" icon={<BookOpen size={17} />} label="Livro-razão" count={entries.length} />
+          <div className="adm-nav-label">Tesouraria</div>
+          <NavBtn tab="treasury" icon={<Wallet size={17} />} label="Tesouraria e liquidez" />
+          <div className="adm-nav-label">Sistema</div>
+          <NavBtn tab="settings" icon={<Settings size={17} />} label="Configurações" />
+        </nav>
 
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.pushState({}, '', '/');
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }}
-              style={{
-                textDecoration: 'none',
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid rgba(255,255,255,0.05)',
-                color: '#fff',
-                flex: 1,
-                height: '40px',
-                borderRadius: '10px',
-                fontSize: '11px',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px'
-              }}
-            >
-              Dashboard <ExternalLink size={11} />
+        <div className="adm-side-foot">
+          <div className="adm-user">
+            <div className="adm-avatar">{(userWallet.email || 'A').charAt(0)}</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="adm-user-mail">{userWallet.email || 'Administrador'}</div>
+              <div className="adm-user-role">Administrador</div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <a href="/" onClick={goHome} className="adm-btn adm-btn-sm" style={{ flex: 1, textDecoration: 'none' }}>
+              <ExternalLink size={13} /> <span className="lbl">Ver app</span>
             </a>
-            
-            <button
-              onClick={onLogout}
-              style={{
-                background: 'rgba(255, 51, 68, 0.08)',
-                border: '1px solid rgba(255, 51, 68, 0.15)',
-                color: '#ff3344',
-                width: '40px',
-                height: '40px',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <LogOut size={16} />
+            <button className="adm-btn adm-btn-sm adm-btn-danger" onClick={onLogout} title="Sair">
+              <LogOut size={14} />
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <main style={{
-        flex: 1,
-        padding: '40px',
-        maxWidth: '1200px',
-        margin: '0 auto',
-        width: 'calc(100% - 280px)'
-      }}>
-        {/* Header toolbar */}
-        <header style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '32px'
-        }}>
+      {/* ============================ MAIN ============================ */}
+      <main className="adm-main">
+        <header className="adm-top">
           <div>
-            <h2 style={{ fontSize: '24px', fontWeight: 800, letterSpacing: '-0.5px', fontFamily: 'var(--font-display)', margin: '0 0 4px 0' }}>
-              {activeTab === 'overview' && 'Visão Geral Financeira'}
-              {activeTab === 'users' && 'Diretório Contábil de Clientes'}
-              {activeTab === 'ledger' && 'Lançamentos Contábeis (Ledger Audit)'}
-              {activeTab === 'settings' && 'Configurações de Conexão RPC & Chaves'}
-            </h2>
-            <span style={{ fontSize: '13px', color: '#8c8e8d' }}>
-              {activeTab === 'overview' && 'Métricas gerais e saldos das contas corporativas e garantia Visa.'}
-              {activeTab === 'users' && 'Contas de clientes, saldos spendables livres, holds e ações sandbox.'}
-              {activeTab === 'ledger' && 'Auditoria histórica completa em conformidade com as regras de partidas dobradas.'}
-              {activeTab === 'settings' && 'Ajuste de endereços de contratos inteligentes e endpoints de rede RPC.'}
-            </span>
+            <div className="adm-crumb">{PAGE_META[activeTab].section} <ChevronRight size={12} /> {PAGE_META[activeTab].title}</div>
+            <h1 className="adm-title">{PAGE_META[activeTab].title}</h1>
           </div>
-
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button
-              onClick={handleDeduplicate}
-              disabled={deduplicating || loading}
-              style={{
-                background: 'rgba(239, 68, 68, 0.08)',
-                border: '1px solid rgba(239, 68, 68, 0.2)',
-                color: '#ef4444',
-                padding: '10px 16px',
-                borderRadius: '12px',
-                cursor: (deduplicating || loading) ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '12px',
-                fontWeight: 600,
-                transition: 'all 0.2s'
-              }}
-            >
-              <RefreshCw size={14} className={deduplicating ? 'spin-animation' : ''} />
-              {deduplicating ? 'Limpando...' : 'Limpar Lançamentos Duplicados'}
-            </button>
-
-            <button
-              onClick={fetchData}
-              disabled={loading || deduplicating}
-              style={{
-                background: 'rgba(255,255,255,0.02)',
-                border: '1px solid rgba(255,255,255,0.05)',
-                color: '#ffffff',
-                padding: '10px 16px',
-                borderRadius: '12px',
-                cursor: (loading || deduplicating) ? 'not-allowed' : 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '12px',
-                fontWeight: 600,
-                transition: 'all 0.2s'
-              }}
-            >
-              <RefreshCw size={14} className={loading ? 'spin-animation' : ''} />
-              Sincronizar Dados
+          <div className="adm-top-actions">
+            <div className="adm-sync-meta">
+              <span className="adm-dot" style={loading ? { background: 'var(--warn)', boxShadow: '0 0 0 3px rgba(245,158,11,.15)' } : undefined} />
+              {loading ? 'Sincronizando…' : lastSync ? `Atualizado às ${lastSync.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : 'Aguardando'}
+            </div>
+            <button className="adm-btn" onClick={fetchData} disabled={loading}>
+              <RefreshCw size={14} className={loading ? 'adm-spin' : ''} /> Atualizar
             </button>
           </div>
         </header>
 
-        {/* Tab 1: Financial Overview & Balancete */}
-        {activeTab === 'overview' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
-            {/* Real Webhook Status Indicators */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(2, 1fr)',
-              gap: '20px'
-            }}>
-              <div style={{
-                background: 'rgba(0, 229, 163, 0.02)',
-                border: '1px solid rgba(0, 229, 163, 0.1)',
-                padding: '18px 24px',
-                borderRadius: '20px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center'
-              }}>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Reconciliador (Rain API)</span>
-                  <span style={{ fontSize: '14px', fontWeight: 800, color: '#fff', display: 'block', marginTop: '4px' }}>Sincronização Ledger-Processor</span>
+        <div className="adm-content">
+          {/* ====================== OVERVIEW ====================== */}
+          {activeTab === 'overview' && (
+            <>
+              <div className="adm-kpis">
+                <div className="adm-card adm-kpi accent">
+                  <div className="adm-kpi-top">
+                    <span className="adm-kpi-label">Caixa da tesouraria</span>
+                    <span className="adm-kpi-icon bg-brand t-brand"><Landmark size={15} /></span>
+                  </div>
+                  <div className="adm-kpi-value">{fmt(balances.treasuryCash)}<small>USDT</small></div>
+                  <div className="adm-kpi-hint">Dinheiro da empresa registrado no livro-razão.</div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(0, 229, 163, 0.08)', padding: '6px 14px', borderRadius: '20px' }}>
-                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#00e5a3', boxShadow: '0 0 12px #00e5a3' }}></span>
-                  <span style={{ fontSize: '11px', color: '#00e5a3', fontWeight: 700 }}>ATIVO (200 OK)</span>
+                <div className="adm-card adm-kpi">
+                  <div className="adm-kpi-top">
+                    <span className="adm-kpi-label">Saldo devido aos clientes</span>
+                    <span className="adm-kpi-icon bg-info t-info"><Users size={15} /></span>
+                  </div>
+                  <div className="adm-kpi-value">{fmt(liabilities)}<small>USDT</small></div>
+                  <div className="adm-kpi-hint">Passivo: total que os clientes podem gastar ou sacar.</div>
+                </div>
+                <div className="adm-card adm-kpi">
+                  <div className="adm-kpi-top">
+                    <span className="adm-kpi-label">Retido em compras no cartão</span>
+                    <span className="adm-kpi-icon bg-warn t-warn"><CreditCard size={15} /></span>
+                  </div>
+                  <div className="adm-kpi-value">{fmt(balances.cardPending)}<small>USDT</small></div>
+                  <div className="adm-kpi-hint">Autorizado, aguardando liquidação. Liquidado: {fmt(balances.cardPosted)} USDT.</div>
+                </div>
+                <div className="adm-card adm-kpi">
+                  <div className="adm-kpi-top">
+                    <span className="adm-kpi-label">Receita de tarifas</span>
+                    <span className="adm-kpi-icon bg-pos t-pos"><Coins size={15} /></span>
+                  </div>
+                  <div className="adm-kpi-value">{fmt(balances.fees)}<small>USDT</small></div>
+                  <div className="adm-kpi-hint">Taxas cobradas em saques e operações.</div>
                 </div>
               </div>
 
-              <div style={{
-                background: 'rgba(0, 229, 163, 0.02)',
-                border: '1px solid rgba(0, 229, 163, 0.1)',
-                padding: '18px 24px',
-                borderRadius: '20px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center'
-              }}>
-                <div>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>Onboarding (Sumsub API)</span>
-                  <span style={{ fontSize: '14px', fontWeight: 800, color: '#fff', display: 'block', marginTop: '4px' }}>Automated KYC Compliance</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'rgba(0, 229, 163, 0.08)', padding: '6px 14px', borderRadius: '20px' }}>
-                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#00e5a3', boxShadow: '0 0 12px #00e5a3' }}></span>
-                  <span style={{ fontSize: '11px', color: '#00e5a3', fontWeight: 700 }}>ESCUTANDO (HMAC)</span>
-                </div>
-              </div>
-            </div>
-
-            {/* General Ledger Balancete */}
-            <div>
-              <h3 style={{ fontSize: '13px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: '#8c8e8d', marginBottom: '20px' }}>Balanço Geral Patrimonial (Double-Entry Ledger)</h3>
-              
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: '20px'
-              }}>
-                {/* 1. Treasury Cash */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.015) 0%, rgba(255,255,255,0.005) 100%)',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  borderRadius: '24px',
-                  padding: '28px 24px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
-                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4)'
-                }}
-                onMouseEnter={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(56, 189, 248, 0.25)'; 
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = '0 10px 40px rgba(56, 189, 248, 0.08)';
-                }}
-                onMouseLeave={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'; 
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 30px rgba(0, 0, 0, 0.4)';
-                }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                    <span style={{ fontSize: '10px', color: '#8c8e8d', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Caixa Livre Tesouraria</span>
-                    <span style={{ fontSize: '12px' }}>🏦</span>
-                  </div>
-                  <span style={{ 
-                    fontSize: '34px', fontWeight: 900, 
-                    background: 'linear-gradient(180deg, #ffffff 0%, rgba(56, 189, 248, 0.8) 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    display: 'block', margin: '0 0 10px 0', fontFamily: 'var(--font-mono)' 
-                  }}>
-                    ${balances.treasuryCash.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4' }}>Recursos líquidos da tesouraria livres para sweeps e liquidações.</span>
-                </div>
-
-                {/* 2. Processor Cash */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.015) 0%, rgba(255,255,255,0.005) 100%)',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  borderRadius: '24px',
-                  padding: '28px 24px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
-                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4)'
-                }}
-                onMouseEnter={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(0, 229, 163, 0.25)'; 
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = '0 10px 40px rgba(0, 229, 163, 0.08)';
-                }}
-                onMouseLeave={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'; 
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 30px rgba(0, 0, 0, 0.4)';
-                }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                    <span style={{ fontSize: '10px', color: '#8c8e8d', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Garantia Visa (Colateral)</span>
-                    <span style={{ fontSize: '12px' }}>🛡️</span>
-                  </div>
-                  <span style={{ 
-                    fontSize: '34px', fontWeight: 900, 
-                    background: 'linear-gradient(180deg, #ffffff 0%, rgba(0, 229, 163, 0.8) 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    display: 'block', margin: '0 0 10px 0', fontFamily: 'var(--font-mono)' 
-                  }}>
-                    ${balances.processorCash.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4' }}>Ativo de garantia custodiado na processadora para lastro de limites.</span>
-                </div>
-
-                {/* 3. Fees */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.015) 0%, rgba(255,255,255,0.005) 100%)',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  borderRadius: '24px',
-                  padding: '28px 24px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
-                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4)'
-                }}
-                onMouseEnter={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(251, 191, 36, 0.25)'; 
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = '0 10px 40px rgba(251, 191, 36, 0.08)';
-                }}
-                onMouseLeave={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'; 
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 30px rgba(0, 0, 0, 0.4)';
-                }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                    <span style={{ fontSize: '10px', color: '#8c8e8d', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Tarifas Acumuladas</span>
-                    <span style={{ fontSize: '12px' }}>📈</span>
-                  </div>
-                  <span style={{ 
-                    fontSize: '34px', fontWeight: 900, 
-                    background: 'linear-gradient(180deg, #ffffff 0%, rgba(251, 191, 36, 0.8) 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    display: 'block', margin: '0 0 10px 0', fontFamily: 'var(--font-mono)' 
-                  }}>
-                    ${balances.fees.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4' }}>Receita líquida com taxas administrativas e comissões corporativas.</span>
-                </div>
-
-                {/* 4. Client Balances */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.015) 0%, rgba(255,255,255,0.005) 100%)',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  borderRadius: '24px',
-                  padding: '28px 24px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
-                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4)'
-                }}
-                onMouseEnter={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(192, 132, 252, 0.25)'; 
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = '0 10px 40px rgba(192, 132, 252, 0.08)';
-                }}
-                onMouseLeave={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'; 
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 30px rgba(0, 0, 0, 0.4)';
-                }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                    <span style={{ fontSize: '10px', color: '#8c8e8d', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Saldo devido aos clientes</span>
-                    <span style={{ fontSize: '12px' }}>👥</span>
-                  </div>
-                  <span style={{ 
-                    fontSize: '28px', fontWeight: 900, 
-                    background: 'linear-gradient(180deg, #ffffff 0%, rgba(192, 132, 252, 0.8) 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    display: 'block', margin: '0 0 10px 0', fontFamily: 'var(--font-mono)' 
-                  }}>
-                    ${balances.due.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4' }}>Total de obrigações ativas exigíveis com os usuários da plataforma.</span>
-                </div>
-
-                {/* 5. Blocked Holds */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.015) 0%, rgba(255,255,255,0.005) 100%)',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  borderRadius: '24px',
-                  padding: '28px 24px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
-                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4)'
-                }}
-                onMouseEnter={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(251, 113, 133, 0.25)'; 
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = '0 10px 40px rgba(251, 113, 133, 0.08)';
-                }}
-                onMouseLeave={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'; 
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 30px rgba(0, 0, 0, 0.4)';
-                }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                    <span style={{ fontSize: '10px', color: '#8c8e8d', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Autorizações Pendentes</span>
-                    <span style={{ fontSize: '28px', fontWeight: 900, 
-                      background: 'linear-gradient(180deg, #ffffff 0%, rgba(251, 113, 133, 0.8) 100%)',
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                      display: 'block', margin: '0 0 10px 0', fontFamily: 'var(--font-mono)' 
-                    }}>
-                      ${balances.cardPending.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                    </span>
-                    <span style={{ fontSize: '12px' }}>⏳</span>
-                  </div>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4' }}>Saldos bloqueados em cartões aguardando postagem da liquidação.</span>
-                </div>
-
-                {/* 6. Card Posted */}
-                <div style={{
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.015) 0%, rgba(255,255,255,0.005) 100%)',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  borderRadius: '24px',
-                  padding: '28px 24px',
-                  position: 'relative',
-                  overflow: 'hidden',
-                  transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
-                  boxShadow: '0 4px 30px rgba(0, 0, 0, 0.4)'
-                }}
-                onMouseEnter={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(239, 68, 68, 0.25)'; 
-                  e.currentTarget.style.transform = 'translateY(-3px)';
-                  e.currentTarget.style.boxShadow = '0 10px 40px rgba(239, 68, 68, 0.08)';
-                }}
-                onMouseLeave={e => { 
-                  e.currentTarget.style.borderColor = 'rgba(255,255,255,0.04)'; 
-                  e.currentTarget.style.transform = 'translateY(0)';
-                  e.currentTarget.style.boxShadow = '0 4px 30px rgba(0, 0, 0, 0.4)';
-                }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                    <span style={{ fontSize: '10px', color: '#8c8e8d', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em' }}>Transações Liquidadas</span>
-                    <span style={{ fontSize: '12px' }}>💳</span>
-                  </div>
-                  <span style={{ 
-                    fontSize: '28px', fontWeight: 900, 
-                    background: 'linear-gradient(180deg, #ffffff 0%, rgba(239, 68, 68, 0.8) 100%)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                    display: 'block', margin: '0 0 10px 0', fontFamily: 'var(--font-mono)' 
-                  }}>
-                    ${balances.cardPosted.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                  </span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.4' }}>Total de compras debitadas em cartões liquidadas definitivamente.</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Dynamic Interactive SVG Chart */}
-            {renderChart()}
-
-            {/* Smart Contract Colaterais control card */}
-            <div style={{
-              background: 'rgba(255,255,255,0.01)',
-              border: '1px solid rgba(255,255,255,0.03)',
-              borderRadius: '28px',
-              padding: '32px',
-              display: 'grid',
-              gridTemplateColumns: '1.2fr 1fr',
-              gap: '40px',
-              alignItems: 'center'
-            }}>
-              <div>
-                <h3 style={{ fontSize: '18px', fontWeight: 800, margin: '0 0 12px 0', fontFamily: 'var(--font-display)', color: '#fff' }}>Garantias Visa & Acordo de Colaterais</h3>
-                <p style={{ fontSize: '13px', color: '#8c8e8d', lineHeight: '1.6', margin: '0 0 28px 0' }}>
-                  Gerenciamento em tempo real do caixa de colateral USDT mantido na processadora de cartões para ancorar os limites corporativos. Aumentar a garantia expande o teto de limites disponíveis para emissão de cartões Visa.
-                </p>
-
-                <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                  <div style={{ position: 'relative', flex: 1 }}>
-                    <span style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', fontSize: '13px', fontWeight: 'bold', color: '#8c8e8d' }}>$</span>
-                    <input 
-                      type="number" 
-                      value={collateralAmount}
-                      onChange={(e) => setCollateralAmount(e.target.value)}
-                      style={{
-                        width: '100%',
-                        height: '48px',
-                        background: 'rgba(0,0,0,0.2)',
-                        border: '1px solid rgba(255,255,255,0.08)',
-                        borderRadius: '12px',
-                        padding: '0 16px 0 32px',
-                        color: '#fff',
-                        fontSize: '14px',
-                        fontWeight: 'bold',
-                        outline: 'none'
-                      }}
-                    />
-                  </div>
-
-                  <button 
-                    onClick={() => handleCollateral('deposit')}
-                    disabled={actionLoading}
-                    style={{
-                      height: '48px',
-                      background: 'rgba(0, 229, 163, 0.08)',
-                      border: '1px solid rgba(0, 229, 163, 0.15)',
-                      color: 'var(--color-primary)',
-                      padding: '0 20px',
-                      borderRadius: '12px',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      transition: 'all 0.2s'
-                    }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(0, 229, 163, 0.15)'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'rgba(0, 229, 163, 0.08)'}
-                  >
-                    <ArrowUpRight size={16} />
-                    Alocar Colateral
-                  </button>
-
-                  <button 
-                    onClick={() => handleCollateral('withdraw')}
-                    disabled={actionLoading}
-                    style={{
-                      height: '48px',
-                      background: 'rgba(255,255,255,0.02)',
-                      border: '1px solid rgba(255,255,255,0.05)',
-                      color: '#fff',
-                      padding: '0 20px',
-                      borderRadius: '12px',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      transition: 'all 0.2s'
-                    }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.02)'}
-                  >
-                    <ArrowDownLeft size={16} />
-                    Resgatar Caixa
-                  </button>
-                </div>
-              </div>
-
-              {/* Pool Size Speedometer circular gauge */}
-              <div style={{
-                background: 'rgba(0,0,0,0.15)',
-                border: '1px solid rgba(255,255,255,0.02)',
-                borderRadius: '24px',
-                padding: '24px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '24px'
-              }}>
-                {/* Circular Speedometer Gauge SVG */}
-                <div style={{ position: 'relative', width: '100px', height: '100px' }}>
-                  <svg viewBox="0 0 100 100" width="100" height="100" style={{ transform: 'rotate(-90deg)', display: 'block' }}>
-                    <defs>
-                      <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#00e5a3" />
-                        <stop offset="100%" stopColor="#00ff88" />
-                      </linearGradient>
-                      <filter id="glow">
-                        <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
-                        <feMerge>
-                          <feMergeNode in="coloredBlur"/>
-                          <feMergeNode in="SourceGraphic"/>
-                        </feMerge>
-                      </filter>
-                    </defs>
-                    {/* Background circle track */}
-                    <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="8" />
-                    {/* Foreground colored gauge */}
-                    <circle 
-                      cx="50" cy="50" r="40" 
-                      fill="none" 
-                      stroke="url(#gaugeGrad)" 
-                      strokeWidth="8" 
-                      strokeDasharray="251.2" 
-                      strokeDashoffset={251.2 - (251.2 * Math.min(100, Math.round((balances.processorCash / (balances.treasuryCash + balances.processorCash || 1)) * 100))) / 100}
-                      strokeLinecap="round"
-                      filter="url(#glow)"
-                      style={{ transition: 'stroke-dashoffset 0.8s ease' }}
-                    />
-                  </svg>
-                  {/* Text overlay in the middle */}
-                  <div style={{
-                    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-                    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center'
-                  }}>
-                    <span style={{ fontSize: '15px', fontWeight: 900, color: '#fff', fontFamily: 'var(--font-mono)' }}>
-                      {Math.min(100, Math.round((balances.processorCash / (balances.treasuryCash + balances.processorCash || 1)) * 100))}%
-                    </span>
-                    <span style={{ fontSize: '8px', color: '#8c8e8d', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.05em' }}>Garantia</span>
-                  </div>
-                </div>
-
-                {/* Legend details */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {/* Reconciliation */}
+              <div className="adm-card">
+                <div className="adm-card-head">
                   <div>
-                    <span style={{ fontSize: '10px', color: '#8c8e8d', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 'bold' }}>Tamanho do Caixa</span>
-                    <span style={{ fontSize: '20px', fontWeight: 900, color: 'var(--color-primary)', display: 'block', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
-                      ${balances.processorCash.toLocaleString('en-US', { minimumFractionDigits: 2 })} USDT
-                    </span>
+                    <h3 className="adm-card-title"><Scale size={16} className="t-brand" /> Conciliação: blockchain x livro-razão</h3>
+                    <div className="adm-card-sub">Mostra se o dinheiro que está de fato na carteira da tesouraria cobre o que devemos aos clientes.</div>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '10px', color: '#8c8e8d' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Cobertura Visa:</span>
-                      <span style={{ color: '#fff', fontWeight: 700 }}>{Math.min(100, Math.round((balances.processorCash / (balances.treasuryCash + balances.processorCash || 1)) * 100))}%</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Disponível Livre:</span>
-                      <span style={{ color: '#fff', fontWeight: 700 }}>{Math.max(0, 100 - Math.round((balances.processorCash / (balances.treasuryCash + balances.processorCash || 1)) * 100))}%</span>
-                    </div>
+                  <span className={`adm-pill bg-${coverageTone} t-${coverageTone}`}>
+                    {coverage >= 100 ? 'Totalmente coberto' : coverage >= 80 ? 'Cobertura parcial' : 'Cobertura insuficiente'}
+                  </span>
+                </div>
+                <div className="adm-recon">
+                  <div className="adm-recon-cell">
+                    <div className="adm-recon-label"><Wallet size={13} /> Saldo na blockchain</div>
+                    <div className="adm-recon-val">{adminBalancesLoaded ? fmt(adminBalances.usdt) : '—'} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span></div>
+                    <div className="adm-recon-note">Carteira da tesouraria na Solana ({shortAddr(adminSolAddress, 4, 4)}).</div>
+                  </div>
+                  <div className="adm-recon-cell">
+                    <div className="adm-recon-label"><BookOpen size={13} /> Diferença para o livro-razão</div>
+                    <div className={`adm-recon-val ${Math.abs(reconDiff) < 0.01 ? 't-pos' : 't-warn'}`}>{reconDiff >= 0 ? '+' : ''}{fmt(reconDiff)} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span></div>
+                    <div className="adm-recon-note">Blockchain menos caixa contábil. Diferente de zero indica depósito não conciliado ou ajuste manual.</div>
+                  </div>
+                  <div className="adm-recon-cell">
+                    <div className="adm-recon-label"><ShieldCheck size={13} /> Cobertura do passivo</div>
+                    <div className={`adm-recon-val t-${coverageTone}`}>{liabilities > 0 ? `${fmt(coverage, 1)}%` : '—'}</div>
+                    <div className="adm-bar"><span style={{ width: `${Math.min(100, coverage)}%`, background: `var(--${coverageTone})` }} /></div>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
-        )}
 
-        {/* Tab 2: User Directory & Actions */}
-        {activeTab === 'users' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            {/* Search toolbar */}
-            <div style={{
-              display: 'flex',
-              gap: '16px',
-              alignItems: 'center'
-            }}>
-              <div style={{ position: 'relative', flex: 1 }}>
-                <Search size={16} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#8c8e8d' }} />
-                <input 
-                  type="text" 
-                  placeholder="Pesquisar por email de cliente ou ID do cartão..." 
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  style={{
-                    width: '100%',
-                    height: '48px',
-                    background: 'rgba(255,255,255,0.02)',
-                    border: '1px solid rgba(255,255,255,0.04)',
-                    borderRadius: '12px',
-                    padding: '0 16px 0 44px',
-                    color: '#fff',
-                    fontSize: '13px',
-                    outline: 'none',
-                    transition: 'all 0.2s'
-                  }}
-                />
-              </div>
-            </div>
+              <div className="adm-grid-2">
+                {/* Chart */}
+                <div className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title">Evolução do caixa</h3>
+                      <div className="adm-card-sub">Caixa da tesouraria comparado ao saldo devido aos clientes, lançamento a lançamento.</div>
+                    </div>
+                    <div style={{ display: 'flex', gap: 14, fontSize: 11.5, color: 'var(--muted)', flexShrink: 0 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 14, height: 2, background: '#ff5e00' }} /> Tesouraria</span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 14, height: 0, borderTop: '2px dashed #38bdf8' }} /> Clientes</span>
+                    </div>
+                  </div>
+                  <div className="adm-card-body">{renderChart()}</div>
+                </div>
 
-            {/* Users directory list table */}
-            <div style={{
-              background: 'rgba(255,255,255,0.01)',
-              border: '1px solid rgba(255,255,255,0.03)',
-              borderRadius: '20px',
-              overflow: 'hidden'
-            }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', background: 'rgba(255,255,255,0.015)' }}>
-                    <th style={{ padding: '16px 20px', fontSize: '11px', color: '#8c8e8d', textTransform: 'uppercase', fontWeight: 800 }}>ID / Cliente</th>
-                    <th style={{ padding: '16px 20px', fontSize: '11px', color: '#8c8e8d', textTransform: 'uppercase', fontWeight: 800 }}>Sumsub KYC Status</th>
-                    <th style={{ padding: '16px 20px', fontSize: '11px', color: '#8c8e8d', textTransform: 'uppercase', fontWeight: 800 }}>Rain User ID</th>
-                    <th style={{ padding: '16px 20px', fontSize: '11px', color: '#8c8e8d', textTransform: 'uppercase', fontWeight: 800 }}>Saldo Disponível</th>
-                    <th style={{ padding: '16px 20px', fontSize: '11px', color: '#8c8e8d', textTransform: 'uppercase', fontWeight: 800, textAlign: 'right' }}>Ações de Tesouraria</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredUsers.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} style={{ padding: '40px', textAlign: 'center', color: '#8c8e8d', fontSize: '13px' }}>
-                        Nenhum cliente cadastrado ou encontrado.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredUsers.map((user) => (
-                      <tr key={user.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)' }}>
-                        <td style={{ padding: '18px 20px' }}>
-                          <span style={{ fontSize: '13px', fontWeight: 700, color: '#fff', display: 'block' }}>{user.email}</span>
-                          <span style={{ fontSize: '10px', color: '#8c8e8d', fontFamily: 'var(--font-mono)' }}>UUID: {user.id}</span>
-                        </td>
-                        <td style={{ padding: '18px 20px' }}>
-                          {user.kyc_status === 'APPROVED' ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10px', fontWeight: 700, color: '#00e5a3', background: 'rgba(0,229,163,0.08)', padding: '4px 10px', borderRadius: '12px' }}>
-                              <CheckCircle size={10} /> GREEN (APPROVED)
-                            </span>
-                          ) : user.kyc_status === 'PENDING' ? (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10px', fontWeight: 700, color: '#ffaa00', background: 'rgba(255,170,0,0.08)', padding: '4px 10px', borderRadius: '12px' }}>
-                              <Clock size={10} /> PENDING REVIEW
-                            </span>
-                          ) : (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '10px', fontWeight: 700, color: '#ff3344', background: 'rgba(255,51,68,0.08)', padding: '4px 10px', borderRadius: '12px' }}>
-                              <XCircle size={10} /> RED (REJECTED)
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ padding: '18px 20px' }}>
-                          {user.rain_user_id ? (
-                            <span style={{ fontSize: '11px', color: '#fff', fontFamily: 'var(--font-mono)' }}>{user.rain_user_id}</span>
-                          ) : (
-                            <span style={{ fontSize: '11px', color: '#8c8e8d' }}>Não cadastrado na Rain</span>
-                          )}
-                        </td>
-                        <td style={{ padding: '18px 20px' }}>
-                          <span style={{ fontSize: '13px', fontWeight: 800, color: user.balance.available >= 0 ? '#fff' : '#ff3344', fontFamily: 'var(--font-mono)', display: 'block' }}>
-                            ${user.balance.available.toFixed(2)} USDT
-                          </span>
-                          <span style={{ fontSize: '9px', color: '#8c8e8d' }}>Devido: ${user.balance.due.toFixed(2)} | Hold: ${user.balance.card_pending.toFixed(2)}</span>
-                        </td>
-                        <td style={{ padding: '18px 20px', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                            <button
-                              onClick={() => handleForceSweep(user.id)}
-                              disabled={sweepingUsers[user.id]}
-                              style={{
-                                background: 'rgba(0, 229, 163, 0.12)',
-                                border: '1px solid rgba(0, 229, 163, 0.25)',
-                                color: 'var(--color-primary)',
-                                padding: '6px 12px',
-                                borderRadius: '8px',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                                cursor: sweepingUsers[user.id] ? 'not-allowed' : 'pointer'
-                              }}
-                            >
-                              {sweepingUsers[user.id] ? 'Varrendo...' : '🧹 Forçar Sweep'}
-                            </button>
-                            {!user.rain_user_id && (
-                              <button
-                                onClick={() => { setSelectedUser(user); setActionType('card'); }}
-                                style={{
-                                  background: 'rgba(255,170,0,0.08)',
-                                  border: '1px solid rgba(255,170,0,0.15)',
-                                  color: '#ffaa00',
-                                  padding: '6px 12px',
-                                  borderRadius: '8px',
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  cursor: 'pointer',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px'
-                                }}
-                              >
-                                <CreditCard size={12} /> Rain Onboard
-                              </button>
-                            )}
+                {/* Recent activity */}
+                <div className="adm-card" style={{ display: 'flex', flexDirection: 'column' }}>
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title">Movimentações recentes</h3>
+                      <div className="adm-card-sub">Últimos lançamentos no livro-razão.</div>
+                    </div>
+                    <button className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => setActiveTab('ledger')}>Ver tudo <ChevronRight size={13} /></button>
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    {entries.length === 0 ? (
+                      <div className="adm-empty"><BookOpen size={22} /><div>Nenhum lançamento ainda.</div></div>
+                    ) : entries.slice(0, 6).map((je) => {
+                      const kind = classifyEntry(je.description);
+                      const meta = KIND_META[kind];
+                      const inbound = kind === 'deposit' || (kind === 'adjust' && /crédit|credit|depósito/i.test(je.description));
+                      return (
+                        <div key={je.id} className="adm-list-row">
+                          <div className={`adm-list-icon bg-${meta.tone} t-${meta.tone}`}>
+                            {inbound ? <ArrowDownLeft size={15} /> : kind === 'card' ? <CreditCard size={15} /> : <ArrowUpRight size={15} />}
                           </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Tab 3: Ledger Journal Entry Audit */}
-        {activeTab === 'ledger' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            <div style={{
-              background: 'rgba(0, 229, 163, 0.02)',
-              border: '1px solid rgba(0, 229, 163, 0.1)',
-              padding: '16px 20px',
-              borderRadius: '16px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between'
-            }}>
-              <span style={{ fontSize: '12px', color: '#00e5a3', fontWeight: 700 }}>🔍 REGRA DE SOMA ZERO ATIVA: Todos os lançamentos off-chain consolidam débito e crédito perfeitamente (ACID).</span>
-              <span style={{ fontSize: '10px', background: 'rgba(0, 229, 163, 0.1)', color: '#00e5a3', padding: '4px 10px', borderRadius: '20px', fontWeight: 'bold' }}>Soma Zero: OK</span>
-            </div>
-
-            {/* Guia Rápido de Partidas Dobradas (D/C) */}
-            <div style={{
-              background: 'rgba(255, 255, 255, 0.015)',
-              border: '1px solid rgba(255, 255, 255, 0.04)',
-              borderRadius: '20px',
-              padding: '20px 24px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '12px'
-            }}>
-              <span style={{ fontSize: '11px', fontWeight: 800, color: '#fff', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                📖 Guia Rápido de Partidas Dobradas (D/C)
-              </span>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', fontSize: '12px', color: '#8c8e8d' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderRight: '1px solid rgba(255, 255, 255, 0.04)', paddingRight: '24px' }}>
-                  <strong style={{ color: '#fff', display: 'block', marginBottom: '2px' }}>Contas de Usuário (Passivos/Obrigações)</strong>
-                  <span><span style={{ color: '#00e5a3', fontWeight: 800 }}>Crédito (C):</span> Aumenta o saldo do usuário (ex: depósitos).</span>
-                  <span><span style={{ color: '#00bcff', fontWeight: 800 }}>Débito (D):</span> Diminui o saldo do usuário (ex: saques, taxas, compras).</span>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <strong style={{ color: '#fff', display: 'block', marginBottom: '2px' }}>Contas de Caixa/Tesouraria (Ativos)</strong>
-                  <span><span style={{ color: '#00bcff', fontWeight: 800 }}>Débito (D):</span> Aumenta o caixa real da empresa (ex: entrada de depósito).</span>
-                  <span><span style={{ color: '#00e5a3', fontWeight: 800 }}>Crédito (C):</span> Diminui o caixa real da empresa (ex: saída por saque/compra).</span>
+                          <div className="adm-list-main">
+                            <div className="adm-list-title">{meta.label}</div>
+                            <div className="adm-list-sub">{fmtDateTime(je.timestamp)}</div>
+                          </div>
+                          <div className="adm-mono" style={{ fontWeight: 700, fontSize: 12.5 }}>{fmt(entryAmount(je))}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Audit list log */}
-            <div style={{
-              background: 'rgba(255,255,255,0.01)',
-              border: '1px solid rgba(255,255,255,0.03)',
-              borderRadius: '20px',
-              padding: '24px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px'
-            }}>
-              {!ledgerAudit || !ledgerAudit.journalEntries || ledgerAudit.journalEntries.length === 0 ? (
-                <div style={{ padding: '40px', textAlign: 'center', color: '#8c8e8d', fontSize: '13px' }}>
-                  Nenhum lançamento contábil registrado no Ledger.
+              <div className="adm-grid-2-even">
+                {/* Clients summary */}
+                <div className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title">Base de clientes</h3>
+                      <div className="adm-card-sub">Situação cadastral e de cartões.</div>
+                    </div>
+                    <button className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => setActiveTab('users')}>Gerenciar <ChevronRight size={13} /></button>
+                  </div>
+                  <div className="adm-card-body" style={{ paddingTop: 8, paddingBottom: 8 }}>
+                    <div className="adm-kv"><span>Clientes cadastrados</span><strong className="adm-mono">{users.length}</strong></div>
+                    <div className="adm-kv"><span>Identidade verificada (KYC)</span><strong className="adm-mono t-pos">{kycApproved}</strong></div>
+                    <div className="adm-kv"><span>Verificação em análise</span><strong className="adm-mono t-warn">{kycPending}</strong></div>
+                    <div className="adm-kv"><span>Com cartão Visa habilitado</span><strong className="adm-mono">{withCard}</strong></div>
+                  </div>
                 </div>
-              ) : (
-                ledgerAudit.journalEntries.map((je: any) => (
-                  <div key={je.id} style={{
-                    background: 'rgba(0,0,0,0.15)',
-                    border: '1px solid rgba(255,255,255,0.02)',
-                    borderRadius: '16px',
-                    padding: '18px'
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.03)', paddingBottom: '10px', marginBottom: '12px' }}>
+
+                {/* Integrations */}
+                <div className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title">Integrações</h3>
+                      <div className="adm-card-sub">Serviços que movimentam dinheiro e cadastros.</div>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="adm-status-row">
                       <div>
-                        <span style={{ fontSize: '13px', fontWeight: 800, color: '#fff' }}>{je.description}</span>
-                        <span style={{ fontSize: '9px', color: '#8c8e8d', display: 'block', marginTop: '2px' }}>Lançamento ID: {je.id} | Data: {new Date(je.timestamp).toLocaleString()}</span>
+                        <div style={{ fontWeight: 700 }}>Emissor Visa · Cartões Corporativos</div>
+                        <div className="adm-list-sub">Autoriza compras em tempo real conforme o saldo do cliente</div>
                       </div>
-                      {je.externalTxId && (
-                        <div style={{ fontSize: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)', padding: '4px 10px', borderRadius: '8px', color: '#8c8e8d', fontFamily: 'var(--font-mono)' }}>
-                          TxRef: {je.externalTxId.substring(0, 12)}...
-                        </div>
+                      <span className="adm-pill bg-pos t-pos">Conectado</span>
+                    </div>
+                    <div className="adm-status-row">
+                      <div>
+                        <div style={{ fontWeight: 700 }}>Validação de Identidade · KYC Oficial</div>
+                        <div className="adm-list-sub">Resultado da verificação chega automaticamente</div>
+                      </div>
+                      <span className="adm-pill bg-pos t-pos">Conectado</span>
+                    </div>
+                    <div className="adm-status-row">
+                      <div>
+                        <div style={{ fontWeight: 700 }}>Solana · Combustível da tesouraria</div>
+                        <div className="adm-list-sub">SOL necessário para pagar as taxas de rede</div>
+                      </div>
+                      {!adminBalancesLoaded ? (
+                        <span className="adm-pill bg-muted t-muted">Verificando</span>
+                      ) : adminBalances.sol < 0.015 ? (
+                        <span className="adm-pill bg-neg t-neg">Baixo · {fmt(adminBalances.sol, 4)} SOL</span>
+                      ) : (
+                        <span className="adm-pill bg-pos t-pos">{fmt(adminBalances.sol, 4)} SOL</span>
                       )}
                     </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
 
-                    {/* Debits/Credits legs grid */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      {je.entries.map((leg: any, idx: number) => {
-                        const isDebit = leg.amount > 0;
-                        const badgeColor = isDebit ? '#00bcff' : '#00e5a3';
-                        const badgeBg = isDebit ? 'rgba(0,188,255,0.06)' : 'rgba(0,229,163,0.06)';
-                        const badgeBorder = isDebit ? 'rgba(0,188,255,0.15)' : 'rgba(0,229,163,0.15)';
-                        return (
-                          <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', padding: '6px 0', borderBottom: '1px dashed rgba(255,255,255,0.015)' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: badgeColor }}></span>
-                              <span style={{ fontFamily: 'var(--font-mono)', color: '#fff', fontSize: '12px' }}>{leg.accountId}</span>
-                              <span style={{ color: '#8c8e8d', fontSize: '10px' }}>({leg.book})</span>
+          {/* ====================== USERS ====================== */}
+          {activeTab === 'users' && (
+            <>
+              <div className="adm-kpis">
+                <div className="adm-card adm-kpi">
+                  <div className="adm-kpi-label">Clientes</div>
+                  <div className="adm-kpi-value" style={{ marginTop: 10 }}>{users.length}</div>
+                </div>
+                <div className="adm-card adm-kpi">
+                  <div className="adm-kpi-label">Verificados</div>
+                  <div className="adm-kpi-value t-pos" style={{ marginTop: 10 }}>{kycApproved}</div>
+                </div>
+                <div className="adm-card adm-kpi">
+                  <div className="adm-kpi-label">Com cartão</div>
+                  <div className="adm-kpi-value" style={{ marginTop: 10 }}>{withCard}</div>
+                </div>
+                <div className="adm-card adm-kpi">
+                  <div className="adm-kpi-label">Saldo disponível total</div>
+                  <div className="adm-kpi-value" style={{ marginTop: 10 }}>{fmt(clientsAvailable)}<small>USDT</small></div>
+                </div>
+              </div>
+
+              <div className="adm-card">
+                <div className="adm-card-head" style={{ alignItems: 'center' }}>
+                  <div className="adm-toolbar" style={{ flex: 1 }}>
+                    <div className="adm-input-wrap" style={{ maxWidth: 380 }}>
+                      <Search size={15} />
+                      <input className="adm-input with-icon" placeholder="Buscar por @usuário, e-mail ou ID" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+                    </div>
+                    <div className="adm-seg">
+                      {([['all', 'Todos'], ['APPROVED', 'Verificados'], ['PENDING', 'Em análise'], ['OTHER', 'Outros']] as const).map(([k, l]) => (
+                        <button key={k} className={kycFilter === k ? 'on' : ''} onClick={() => setKycFilter(k)}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <span className="t-muted" style={{ fontSize: 12 }}>{filteredUsers.length} de {users.length}</span>
+                </div>
+
+                <div className="adm-table-wrap">
+                  <table className="adm-table">
+                    <thead>
+                      <tr>
+                        <th>Cliente</th>
+                        <th>Identidade</th>
+                        <th>Cartão Visa</th>
+                        <th className="adm-right">Disponível</th>
+                        <th className="adm-right">Retido</th>
+                        <th className="adm-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredUsers.length === 0 ? (
+                        <tr><td colSpan={6}><div className="adm-empty"><Users size={22} /><div>Nenhum cliente encontrado.</div></div></td></tr>
+                      ) : filteredUsers.map((user) => (
+                        <tr key={user.id}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <div className="adm-avatar">
+                                {(user.username || user.email || 'U').charAt(0).toUpperCase()}
+                              </div>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  {user.username ? (
+                                    <span style={{ fontWeight: 800, color: '#ff884d', fontFamily: 'var(--font-mono)', fontSize: 13 }}>
+                                      @{user.username}
+                                    </span>
+                                  ) : (
+                                    <span style={{ fontWeight: 700 }}>{user.email}</span>
+                                  )}
+                                  {user.fullName && (
+                                    <span className="t-muted" style={{ fontSize: 11 }}>
+                                      ({user.fullName})
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="adm-mono t-muted" style={{ fontSize: 10.5, marginTop: 2 }} title={user.id}>
+                                  {user.email && user.username ? `${user.email} · ` : ''}{shortAddr(user.id, 10, 4)}
+                                </div>
+                              </div>
                             </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <span style={{
-                                fontFamily: 'var(--font-mono)',
-                                fontWeight: 800,
-                                color: '#fff'
-                              }}>
-                                ${Math.abs(leg.amount).toFixed(2)} USDT
-                              </span>
-                              <span style={{
-                                fontSize: '9px',
-                                fontWeight: 900,
-                                color: badgeColor,
-                                background: badgeBg,
-                                border: `1px solid ${badgeBorder}`,
-                                padding: '2px 6px',
-                                borderRadius: '4px',
-                                textTransform: 'uppercase',
-                                display: 'inline-block',
-                                minWidth: '22px',
-                                textAlign: 'center',
-                                fontFamily: 'var(--font-mono)'
-                              }}>
-                                {isDebit ? 'D' : 'C'}
-                              </span>
+                          </td>
+                          <td><KycPill status={user.kyc_status} /></td>
+                          <td>
+                            {user.rain_user_id ? (
+                              <span className="adm-pill bg-info t-info" title={user.rain_user_id}><CreditCard size={11} /> Habilitado</span>
+                            ) : (
+                              <span className="adm-pill bg-muted t-muted">Sem cartão</span>
+                            )}
+                          </td>
+                          <td className="adm-right">
+                            <span className={`adm-mono ${user.balance.available < 0 ? 't-neg' : ''}`} style={{ fontWeight: 700 }}>{fmt(user.balance.available)}</span>
+                            <span className="t-muted" style={{ fontSize: 11, marginLeft: 4 }}>USDT</span>
+                          </td>
+                          <td className="adm-right adm-mono t-muted">{fmt(user.balance.card_pending)}</td>
+                          <td className="adm-right">
+                            <div style={{ display: 'inline-flex', gap: 6 }}>
+                              <button className="adm-btn adm-btn-sm" onClick={() => { setAdjustModalUser(user); setAdjustAmount(''); setAdjustType('credit'); setAdjustReason(''); }}>
+                                <Scale size={13} /> Ajustar saldo
+                              </button>
+                              <button className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => handleForceSweep(user.id)} disabled={sweepingUsers[user.id]} title="Procura USDT parado na carteira de depósito do cliente e credita">
+                                <RefreshCw size={13} className={sweepingUsers[user.id] ? 'adm-spin' : ''} /> Conciliar
+                              </button>
+                              {!user.rain_user_id && (
+                                <button className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => { setSelectedUser(user); setActionType('card'); }} title="Habilitar emissão de cartão Visa para o cliente">
+                                  <CreditCard size={13} /> Habilitar cartão
+                                </button>
+                              )}
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Tab 4: Technical Parameters & Configuration */}
-        {activeTab === 'settings' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            
-            {/* Carteira de Tesouraria Admin Card */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(0, 229, 163, 0.04) 0%, rgba(79, 70, 229, 0.02) 100%)',
-              border: '1px solid rgba(0, 229, 163, 0.15)',
-              borderRadius: '24px',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px'
-            }}>
-              <div>
-                <span style={{ fontSize: '9px', fontWeight: 800, color: 'var(--color-primary)', background: 'rgba(0, 229, 163, 0.08)', padding: '4px 10px', borderRadius: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'inline-block', marginBottom: '8px' }}>
-                  Carteira de Tesouraria Central (Solana)
-                </span>
-                <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', marginBottom: '4px' }}>Mapeamento e Chaves do Admin</h3>
-                <span style={{ fontSize: '12px', color: '#8c8e8d' }}>
-                  Esta carteira é derivada do seu e-mail de negócios (<strong>{userWallet.email || 'lucas@simoes.tec.br'}</strong>). Ela serve como a Tesouraria Central para todas as transações on-chain de depósito e saque do sistema.
-                </span>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '24px', alignItems: 'start' }}>
-                
-                {/* Lado Esquerdo: Endereço e Chave Secreta */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div>
-                    <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>Endereço Público Solana</label>
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                      <input 
-                        type="text" 
-                        readOnly 
-                        value={adminSolAddress} 
-                        style={{ flex: 1, height: '44px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '11px', fontFamily: 'var(--font-mono)' }} 
-                      />
-                      <button 
-                        onClick={() => {
-                          navigator.clipboard.writeText(adminSolAddress);
-                          setCopiedAddress(true);
-                          setTimeout(() => setCopiedAddress(false), 2000);
-                        }}
-                        style={{ width: '44px', height: '44px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#fff' }}
-                      >
-                        {copiedAddress ? <Check size={16} color="var(--color-primary)" /> : <Copy size={16} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>
-                      Chave Privada (Array JSON para a Vercel)
-                    </label>
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                      <input 
-                        type={showSecretKey ? 'text' : 'password'} 
-                        readOnly 
-                        value={adminSecretKeyStr} 
-                        style={{ flex: 1, height: '44px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '11px', fontFamily: 'var(--font-mono)' }} 
-                      />
-                      <button 
-                        onClick={() => setShowSecretKey(!showSecretKey)}
-                        style={{ width: '44px', height: '44px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#fff' }}
-                      >
-                        {showSecretKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                      <button 
-                        onClick={() => {
-                          navigator.clipboard.writeText(adminSecretKeyStr);
-                          setCopiedKey(true);
-                          setTimeout(() => setCopiedKey(false), 2000);
-                        }}
-                        style={{ width: '44px', height: '44px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#fff' }}
-                      >
-                        {copiedKey ? <Check size={16} color="var(--color-primary)" /> : <Copy size={16} />}
-                      </button>
-                    </div>
-                    <span style={{ fontSize: '10px', color: '#ef4444', marginTop: '6px', display: 'block', fontWeight: 600 }}>
-                      ⚠️ ATENÇÃO: Nunca compartilhe esta chave privada. Copie e cole-a diretamente na variável ADMIN_PRIVATE_KEY_SOLANA da Vercel para ligar saques/sweeps reais.
-                    </span>
-                  </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-
-                {/* Lado Direito: Saldos Reais Solana */}
-                <div style={{
-                  background: 'rgba(0,0,0,0.2)',
-                  border: '1px solid rgba(255,255,255,0.04)',
-                  borderRadius: '16px',
-                  padding: '20px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '14px',
-                  height: '100%'
-                }}>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', textTransform: 'uppercase' }}>Saldo Real On-Chain</span>
-                  
-                  <div>
-                    <span style={{ fontSize: '20px', fontWeight: 800, color: '#fff', display: 'block', fontFamily: 'var(--font-mono)' }}>
-                      {adminBalances.usdt.toFixed(2)} USDT
-                    </span>
-                    <span style={{ fontSize: '11px', color: '#8c8e8d' }}>Dólares Tether (Solana)</span>
-                  </div>
-
-                  <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '10px' }}>
-                    <span style={{ fontSize: '14px', fontWeight: 700, color: '#fff', display: 'block', fontFamily: 'var(--font-mono)' }}>
-                      {adminBalances.sol.toFixed(4)} SOL
-                    </span>
-                    <span style={{ fontSize: '11px', color: adminBalances.sol < 0.015 ? '#ef4444' : 'var(--color-primary)', fontWeight: 600, display: 'block', marginTop: '2px' }}>
-                      {adminBalances.sol < 0.015 ? '⚠️ Envie SOL para pagar o gás (min. 0.02 SOL)' : 'Combustível OK'}
-                    </span>
-                  </div>
-                </div>
-
               </div>
-            </div>
+            </>
+          )}
 
-            {/* ── Rain Issuing EVM Admin Wallet Card ── */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.04) 0%, rgba(168, 85, 247, 0.02) 100%)',
-              border: '1px solid rgba(99, 102, 241, 0.15)',
-              borderRadius: '24px',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px'
-            }}>
-              <div>
-                <span style={{ fontSize: '9px', fontWeight: 800, color: '#818cf8', background: 'rgba(99, 102, 241, 0.08)', padding: '4px 10px', borderRadius: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'inline-block', marginBottom: '8px' }}>
-                  Carteira Admin da Rain (EVM / Base Sepolia)
-                </span>
-                <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', marginBottom: '4px' }}>Carteira Administradora do Contrato da Rain</h3>
-                <span style={{ fontSize: '12px', color: '#8c8e8d' }}>
-                  Esta é a carteira EVM vinculada à sua conta (<strong>{userWallet.email || 'lucas@simoes.tec.br'}</strong>) na Rain. Ela serve como a administradora dos seus contratos de colateral.
-                </span>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '24px', alignItems: 'center' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {/* ====================== LEDGER ====================== */}
+          {activeTab === 'ledger' && (
+            <>
+              <div className="adm-card">
+                <div className="adm-card-head">
                   <div>
-                    <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>Endereço Público EVM</label>
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                      <input 
-                        type="text" 
-                        readOnly 
-                        value="0x7E1c96bF6D3A1baa3AbCe896A10f53087AF22404" 
-                        style={{ flex: 1, height: '44px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '11px', fontFamily: 'var(--font-mono)' }} 
-                      />
-                      <button 
-                        onClick={() => {
-                          navigator.clipboard.writeText("0x7E1c96bF6D3A1baa3AbCe896A10f53087AF22404");
-                          addToast('success', 'Endereço copiado!');
-                        }}
-                        style={{ width: '44px', height: '44px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#fff' }}
-                      >
-                        <Copy size={16} />
-                      </button>
-                    </div>
+                    <h3 className="adm-card-title"><BookOpen size={16} className="t-brand" /> Como ler o livro-razão</h3>
+                    <div className="adm-card-sub">Toda movimentação de dinheiro gera um lançamento com pelo menos duas pernas: uma de débito e outra de crédito.</div>
                   </div>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {onExportWallet ? (
-                    <button
-                      onClick={onExportWallet}
-                      style={{
-                        height: '48px',
-                        background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
-                        border: 'none',
-                        borderRadius: '12px',
-                        color: '#fff',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        boxShadow: '0 4px 12px rgba(99, 102, 241, 0.2)'
-                      }}
-                    >
-                      🔑 Exportar Chave Privada (Privy)
-                    </button>
-                  ) : (
-                    <div style={{ fontSize: '11px', color: '#8c8e8d', textAlign: 'center', padding: '12px', background: 'rgba(0,0,0,0.1)', borderRadius: '12px', border: '1px dashed rgba(255,255,255,0.05)' }}>
-                      Módulo de exportação de chaves indisponível.
-                    </div>
-                  )}
-                  <span style={{ fontSize: '10px', color: '#818cf8', textAlign: 'center', display: 'block' }}>
-                    Exporte a chave privada da carteira acima para rodar os scripts de saque e depósito.
+                  <span className={`adm-pill ${allBalanced ? 'bg-pos t-pos' : 'bg-neg t-neg'}`}>
+                    {allBalanced ? <><Check size={11} /> Todos os lançamentos fecham em zero</> : <><TriangleAlert size={11} /> Há lançamentos desbalanceados</>}
                   </span>
                 </div>
-              </div>
-            </div>
-
-            {/* ── Admin Force Sweep Card ── */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(251, 146, 60, 0.04) 0%, rgba(239, 68, 68, 0.02) 100%)',
-              border: '1px solid rgba(251, 146, 60, 0.2)',
-              borderRadius: '24px',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px'
-            }}>
-              <div>
-                <span style={{ fontSize: '9px', fontWeight: 800, color: '#fb923c', background: 'rgba(251, 146, 60, 0.1)', padding: '4px 10px', borderRadius: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'inline-block', marginBottom: '8px' }}>
-                  🧹 Operação Administrativa
-                </span>
-                <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', marginBottom: '4px' }}>Sweep Manual → Tesouraria</h3>
-                <span style={{ fontSize: '12px', color: '#8c8e8d' }}>
-                  Move USDT de qualquer carteira de depósito do sistema diretamente para a Tesouraria on-chain.
-                  Use quando o sweep automático estiver bloqueado. Requer <code style={{ color: '#fb923c', fontSize: '11px' }}>ADMIN_PRIVATE_KEY_SOLANA</code> configurada na Vercel.
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {/* Source Wallet */}
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>
-                    Carteira de Origem (Solana)
-                  </label>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <input
-                      type="text"
-                      placeholder="Ex: 6SwnDzZVxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-                      value={sweepSourceWallet}
-                      onChange={e => {
-                        setSweepSourceWallet(e.target.value);
-                        setSweepResult(null);
-                        setSweepCheckedBalance(null);
-                      }}
-                      style={{ flex: 1, height: '44px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(251,146,60,0.2)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)', outline: 'none' }}
-                    />
-                    <button
-                      onClick={async () => {
-                        const text = await navigator.clipboard.readText();
-                        setSweepSourceWallet(text.trim());
-                        setSweepResult(null);
-                        setSweepCheckedBalance(null);
-                      }}
-                      title="Colar da área de transferência"
-                      style={{ width: '44px', height: '44px', background: 'rgba(251,146,60,0.08)', border: '1px solid rgba(251,146,60,0.2)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#fb923c', fontSize: '18px' }}
-                    >
-                      📋
-                    </button>
-                    <button
-                      onClick={handleCheckSweepBalance}
-                      disabled={sweepChecking || !sweepSourceWallet.trim()}
-                      title="Verificar saldo USDT neste endereço"
-                      style={{ height: '44px', padding: '0 14px', background: 'rgba(79,70,229,0.12)', border: '1px solid rgba(79,70,229,0.3)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#818cf8', fontSize: '12px', fontWeight: 700, gap: '6px', whiteSpace: 'nowrap' }}
-                    >
-                      {sweepChecking ? '⟳' : '🔍'} Verificar
-                    </button>
+                <div className="adm-explain">
+                  <div>
+                    <h5><span className="adm-pill bg-info t-info" style={{ padding: '1px 7px' }}>D</span> Débito</h5>
+                    <p>Em contas de <b style={{ color: '#fff' }}>caixa</b> (tesouraria, colateral), aumenta o saldo. Em contas de <b style={{ color: '#fff' }}>cliente</b>, reduz o que devemos a ele (saque, compra, tarifa).</p>
                   </div>
+                  <div>
+                    <h5><span className="adm-pill bg-pos t-pos" style={{ padding: '1px 7px' }}>C</span> Crédito</h5>
+                    <p>Em contas de <b style={{ color: '#fff' }}>cliente</b>, aumenta o saldo disponível (depósito). Em contas de <b style={{ color: '#fff' }}>caixa</b>, representa dinheiro saindo da empresa.</p>
+                  </div>
+                  <div>
+                    <h5><Scale size={14} className="t-brand" /> Regra da soma zero</h5>
+                    <p>Débitos e créditos de um lançamento sempre se anulam. Se não fecharem, o banco de dados rejeita a gravação. Isso impede criar ou sumir com dinheiro.</p>
+                  </div>
+                </div>
+              </div>
 
-                  {/* Solscan link + balance check result */}
-                  {sweepSourceWallet.trim().length > 20 && (
-                    <div style={{ marginTop: '8px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                      <a
-                        href={`https://solscan.io/account/${sweepSourceWallet.trim()}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ fontSize: '11px', color: '#818cf8', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px' }}
-                      >
-                        🔗 Ver no Solscan
-                      </a>
-                      {sweepCheckedBalance && (
-                        <span style={{
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          color: sweepCheckedBalance.usdt < 0 ? '#ef4444' : sweepCheckedBalance.usdt === 0 ? '#f59e0b' : 'var(--color-primary)',
-                          background: sweepCheckedBalance.usdt > 0 ? 'rgba(0,229,163,0.08)' : 'rgba(245,158,11,0.08)',
-                          padding: '3px 10px',
-                          borderRadius: '8px'
-                        }}>
-                          {sweepCheckedBalance.usdt < 0
-                            ? '⚠️ Erro ao verificar'
-                            : sweepCheckedBalance.usdt === 0
-                            ? '⚠️ 0.00 USDT on-chain neste endereço'
-                            : `✅ ${sweepCheckedBalance.usdt.toFixed(4)} USDT disponível`
-                          }
-                        </span>
-                      )}
+              <div className="adm-card">
+                <div className="adm-card-head" style={{ alignItems: 'center' }}>
+                  <div className="adm-toolbar" style={{ flex: 1 }}>
+                    <div className="adm-input-wrap" style={{ maxWidth: 340 }}>
+                      <Search size={15} />
+                      <input className="adm-input with-icon" placeholder="Buscar descrição, cliente, ID ou hash" value={ledgerSearch} onChange={(e) => setLedgerSearch(e.target.value)} />
                     </div>
-                  )}
-                </div>
-
-                {/* Credit User (optional) */}
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '6px', textTransform: 'uppercase' }}>
-                    Creditar no Ledger do Usuário <span style={{ color: '#555', fontWeight: 400 }}>(opcional — email ou Privy DID)</span>
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: usuario@email.com ou did:privy:xxxxxx"
-                    value={sweepCreditUser}
-                    onChange={e => setSweepCreditUser(e.target.value)}
-                    style={{ width: '100%', height: '44px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)', outline: 'none', boxSizing: 'border-box' }}
-                  />
-                </div>
-
-                {/* Result box */}
-                {sweepResult && (
-                  <div style={{
-                    padding: '14px 16px',
-                    borderRadius: '12px',
-                    background: sweepResult.success ? 'rgba(0,229,163,0.06)' : 'rgba(239,68,68,0.06)',
-                    border: `1px solid ${sweepResult.success ? 'rgba(0,229,163,0.2)' : 'rgba(239,68,68,0.2)'}`,
-                    fontSize: '12px',
-                    lineHeight: 1.7
-                  }}>
-                    {sweepResult.success ? (
-                      <>
-                        <div style={{ color: 'var(--color-primary)', fontWeight: 700, marginBottom: 4 }}>✅ Sweep concluído com sucesso!</div>
-                        <div style={{ color: '#aaa' }}>Valor: <strong style={{ color: '#fff' }}>{sweepResult.amount?.toFixed(6)} USDT</strong></div>
-                        <div style={{ color: '#aaa', marginTop: 4 }}>
-                          Tx Hash:{' '}
-                          <a
-                            href={`https://solscan.io/tx/${sweepResult.txHash}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            style={{ color: '#fb923c', fontFamily: 'var(--font-mono)', fontSize: '11px', wordBreak: 'break-all' }}
-                          >
-                            {sweepResult.txHash}
-                          </a>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div style={{ color: '#ef4444', fontWeight: 700, marginBottom: 6 }}>❌ {sweepResult.error}</div>
-                        {typeof sweepResult.onChainBalance === 'number' && (
-                          <div style={{ color: '#f59e0b', marginBottom: 4 }}>
-                            Saldo on-chain encontrado: <strong style={{ color: '#fff' }}>{sweepResult.onChainBalance.toFixed(6)} USDT</strong>
-                          </div>
-                        )}
-                        {sweepResult.hint && <div style={{ color: '#8c8e8d', fontSize: '11px', marginBottom: 6 }}>{sweepResult.hint}</div>}
-                        <div style={{ color: '#8c8e8d', fontSize: '11px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: 8, marginTop: 4 }}>
-                          💡 <strong style={{ color: '#aaa' }}>Diagnóstico:</strong> Se o saldo for 0, o USDT pode estar em outro endereço.
-                          Use o botão <strong style={{ color: '#818cf8' }}>🔍 Verificar</strong> para checar o saldo on-chain antes de tentar o sweep.
-                          Também verifique{' '}
-                          {sweepSourceWallet.trim() && (
-                            <a href={`https://solscan.io/account/${sweepSourceWallet.trim()}`} target="_blank" rel="noopener noreferrer" style={{ color: '#818cf8' }}>
-                              este endereço no Solscan
-                            </a>
-                          )}{' '}e o histórico da sua carteira externa para confirmar para onde o USDT foi enviado.
-                        </div>
-                      </>
-                    )}
+                    <div className="adm-seg">
+                      {([['all', 'Todos'], ['deposit', 'Depósitos'], ['withdraw', 'Saques'], ['card', 'Cartão'], ['fee', 'Tarifas'], ['adjust', 'Ajustes']] as const).map(([k, l]) => (
+                        <button key={k} className={ledgerKind === k ? 'on' : ''} onClick={() => setLedgerKind(k)}>{l}</button>
+                      ))}
+                    </div>
                   </div>
-                )}
-
-                {/* Action Buttons Row */}
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button
-                    onClick={handleAdminForceSweep}
-                    disabled={sweepLoading || !sweepSourceWallet.trim()}
-                    style={{
-                      flex: 1,
-                      height: '48px',
-                      background: sweepLoading ? 'rgba(251,146,60,0.3)' : 'linear-gradient(135deg, #fb923c 0%, #ef4444 100%)',
-                      border: 'none',
-                      borderRadius: '14px',
-                      color: '#fff',
-                      fontSize: '14px',
-                      fontWeight: 700,
-                      cursor: sweepLoading || !sweepSourceWallet.trim() ? 'not-allowed' : 'pointer',
-                      opacity: !sweepSourceWallet.trim() ? 0.4 : 1,
-                      transition: 'all 0.2s',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '8px'
-                    }}
-                  >
-                    {sweepLoading ? (
-                      <><span style={{ animation: 'spin 1s linear infinite', display: 'inline-block' }}>⟳</span> Executando...</>
-                    ) : (
-                      <><span>🧹</span> Sweep → Tesouraria</>
-                    )}
+                  <button className="adm-btn adm-btn-sm adm-btn-danger" onClick={handleDeduplicate} disabled={deduplicating || loading} title="Remove lançamentos repetidos gerados em menos de 15 minutos">
+                    <Trash2 size={13} className={deduplicating ? 'adm-spin' : ''} /> {deduplicating ? 'Removendo…' : 'Remover duplicados'}
                   </button>
                 </div>
-              </div>
-            </div>
 
-            <div style={{
-              background: 'rgba(255, 255, 255, 0.01)',
-              border: '1px solid rgba(255, 255, 255, 0.03)',
-              borderRadius: '24px',
-              padding: '28px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '24px'
-            }}>
-              <div>
-                <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#fff', marginBottom: '6px' }}>Variáveis de Rede & Integração</h3>
-                <span style={{ fontSize: '12px', color: '#8c8e8d' }}>Configure os parâmetros fundamentais de infraestrutura Web3. Esses parâmetros são importados localmente.</span>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>Contrato USDT (TRON)</label>
-                  <input 
-                    type="text" 
-                    value={usdtContract} 
-                    onChange={(e) => setUsdtContract?.(e.target.value)} 
-                    style={{ width: '100%', height: '44px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)' }} 
-                  />
+                <div className="adm-je-head" style={{ cursor: 'default', background: '#0b0d10', borderBottom: '1px solid var(--line)', paddingTop: 10, paddingBottom: 10 }}>
+                  <span />
+                  <span className="t-muted" style={{ fontSize: 11, fontWeight: 700 }}>Tipo</span>
+                  <span className="t-muted" style={{ fontSize: 11, fontWeight: 700 }}>Descrição</span>
+                  <span className="t-muted adm-right" style={{ fontSize: 11, fontWeight: 700 }}>Valor (USDT)</span>
+                  <span className="t-muted adm-right" style={{ fontSize: 11, fontWeight: 700 }}>Data</span>
                 </div>
 
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>RPC Provider (TRON)</label>
-                  <input 
-                    type="text" 
-                    value={rpcUrl} 
-                    onChange={(e) => setRpcUrl?.(e.target.value)} 
-                    style={{ width: '100%', height: '44px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)' }} 
-                  />
-                </div>
+                {filteredEntries.length === 0 ? (
+                  <div className="adm-empty"><BookOpen size={22} /><div>Nenhum lançamento corresponde ao filtro.</div></div>
+                ) : filteredEntries.slice(0, ledgerLimit).map((je) => {
+                  const kind = classifyEntry(je.description);
+                  const meta = KIND_META[kind];
+                  const open = !!expandedEntries[je.id];
+                  const legs = je.entries || [];
+                  const debitSum = legs.reduce((a: number, l: any) => a + (l.amount > 0 ? l.amount : 0), 0);
+                  const creditSum = legs.reduce((a: number, l: any) => a + (l.amount < 0 ? -l.amount : 0), 0);
+                  const balanced = entryBalanced(je);
+                  return (
+                    <div key={je.id} className="adm-je">
+                      <div className="adm-je-head" onClick={() => setExpandedEntries((p) => ({ ...p, [je.id]: !p[je.id] }))}>
+                        {open ? <ChevronDown size={15} className="t-muted" /> : <ChevronRight size={15} className="t-muted" />}
+                        <span><span className={`adm-pill bg-${meta.tone} t-${meta.tone}`}>{meta.label}</span></span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{je.description}</div>
+                          <div className="adm-mono t-muted" style={{ fontSize: 10.5, marginTop: 2 }}>
+                            {je.id}{je.externalTxId ? ` · ref ${shortAddr(je.externalTxId, 8, 6)}` : ''}
+                          </div>
+                        </div>
+                        <span className="adm-mono adm-right" style={{ fontWeight: 700 }}>{fmt(entryAmount(je))}</span>
+                        <span className="t-muted adm-right" style={{ fontSize: 12 }}>{fmtDateTime(je.timestamp)}</span>
+                      </div>
+                      {open && (
+                        <div className="adm-je-body">
+                          <table className="adm-legs">
+                            <thead>
+                              <tr>
+                                <th>Conta</th>
+                                <th>Livro</th>
+                                <th className="adm-right">Débito</th>
+                                <th className="adm-right">Crédito</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {legs.map((leg: any, idx: number) => (
+                                <tr key={idx}>
+                                  <td>
+                                    <div style={{ fontWeight: 600 }}>{accountLabel(leg.accountId)}</div>
+                                    <div className="adm-mono t-muted" style={{ fontSize: 10 }}>{leg.accountId}</div>
+                                  </td>
+                                  <td className="t-muted">{BOOK_LABELS[leg.book] || leg.book}</td>
+                                  <td className="adm-right adm-mono t-info">{leg.amount > 0 ? fmt(leg.amount) : ''}</td>
+                                  <td className="adm-right adm-mono t-pos">{leg.amount < 0 ? fmt(-leg.amount) : ''}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                            <tfoot>
+                              <tr>
+                                <td colSpan={2}>
+                                  {balanced
+                                    ? <span className="t-pos" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Check size={13} /> Balanceado</span>
+                                    : <span className="t-neg" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><TriangleAlert size={13} /> Desbalanceado</span>}
+                                </td>
+                                <td className="adm-right adm-mono t-info">{fmt(debitSum)}</td>
+                                <td className="adm-right adm-mono t-pos">{fmt(creditSum)}</td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                          {je.externalTxId && /^[1-9A-HJ-NP-Za-km-z]{60,}$/.test(je.externalTxId) && (
+                            <a href={`https://solscan.io/tx/${je.externalTxId}`} target="_blank" rel="noopener noreferrer" className="adm-btn adm-btn-sm adm-btn-ghost" style={{ marginTop: 10, textDecoration: 'none' }}>
+                              <ExternalLink size={12} /> Ver transação no Solscan
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
 
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>RPC Provider (Solana)</label>
-                  <input 
-                    type="text" 
-                    value={solanaRpc} 
-                    onChange={(e) => setSolanaRpc?.(e.target.value)} 
-                    style={{ width: '100%', height: '44px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)' }} 
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>Contrato USDT Mint (Solana)</label>
-                  <input 
-                    type="text" 
-                    value={solanaUsdtMint} 
-                    onChange={(e) => setSolanaUsdtMint?.(e.target.value)} 
-                    style={{ width: '100%', height: '44px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)' }} 
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>RPC Provider (Base Sepolia)</label>
-                  <input 
-                    type="text" 
-                    value={baseRpc} 
-                    onChange={(e) => setBaseRpc?.(e.target.value)} 
-                    style={{ width: '100%', height: '44px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)' }} 
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '11px', color: '#8c8e8d', fontWeight: 'bold', display: 'block', marginBottom: '8px', textTransform: 'uppercase' }}>Contrato USDT (Base Sepolia)</label>
-                  <input 
-                    type="text" 
-                    value={baseUsdtContract} 
-                    onChange={(e) => setBaseUsdtContract?.(e.target.value)} 
-                    style={{ width: '100%', height: '44px', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '0 14px', color: '#fff', fontSize: '12px', fontFamily: 'var(--font-mono)' }} 
-                  />
-                </div>
-              </div>
-
-              {/* Gasless setting */}
-              <div style={{
-                background: 'rgba(0, 229, 163, 0.02)',
-                border: '1px solid rgba(0, 229, 163, 0.1)',
-                padding: '16px 20px',
-                borderRadius: '16px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginTop: '10px'
-              }}>
-                <div>
-                  <span style={{ fontSize: '13px', fontWeight: 800, color: '#fff', display: 'block' }}>Transações Gasless (Isenção de Taxa de Gás)</span>
-                  <span style={{ fontSize: '11px', color: '#8c8e8d', marginTop: '2px', display: 'block' }}>Patrocinar taxas de combustível on-chain nas transferências de clientes.</span>
-                </div>
-
-                <div 
-                  onClick={() => setIsGaslessEnabled?.(!isGaslessEnabled)}
-                  style={{
-                    width: '52px',
-                    height: '28px',
-                    borderRadius: '20px',
-                    background: isGaslessEnabled ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
-                    position: 'relative',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s'
-                  }}
-                >
-                  <div style={{
-                    width: '22px',
-                    height: '22px',
-                    borderRadius: '50%',
-                    background: isGaslessEnabled ? '#000' : '#fff',
-                    position: 'absolute',
-                    top: '3px',
-                    left: isGaslessEnabled ? '27px' : '3px',
-                    transition: 'all 0.2s'
-                  }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 20px', borderTop: '1px solid var(--line)', background: '#0b0d10', borderRadius: '0 0 14px 14px' }}>
+                  <span className="t-muted" style={{ fontSize: 12 }}>
+                    {Math.min(ledgerLimit, filteredEntries.length)} de {filteredEntries.length} lançamentos · Volume filtrado <b className="adm-mono" style={{ color: '#fff' }}>{fmt(totalDebits)} USDT</b>
+                  </span>
+                  {filteredEntries.length > ledgerLimit && (
+                    <button className="adm-btn adm-btn-sm" onClick={() => setLedgerLimit((l) => l + 30)}>Carregar mais</button>
+                  )}
                 </div>
               </div>
-            </div>
-          </div>
-        )}
+            </>
+          )}
+
+          {/* ====================== TREASURY ====================== */}
+          {activeTab === 'treasury' && (
+            <>
+              <div className="adm-grid-2">
+                {/* Treasury wallet */}
+                <div className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title"><Wallet size={16} className="t-brand" /> Carteira da tesouraria (Solana)</h3>
+                      <div className="adm-card-sub">Recebe os depósitos dos clientes e paga os saques. É gerada a partir do e-mail {userWallet.email || 'do administrador'}.</div>
+                    </div>
+                  </div>
+                  <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <div className="adm-grid-2-even" style={{ gap: 12 }}>
+                      <div style={{ background: '#0a0c0f', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+                        <div className="adm-kpi-label">USDT na blockchain</div>
+                        <div className="adm-kpi-value" style={{ marginTop: 8 }}>{adminBalancesLoaded ? fmt(adminBalances.usdt) : '—'}<small>USDT</small></div>
+                      </div>
+                      <div style={{ background: '#0a0c0f', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+                        <div className="adm-kpi-label">SOL para taxas de rede</div>
+                        <div className={`adm-kpi-value ${adminBalancesLoaded && adminBalances.sol < 0.015 ? 't-neg' : ''}`} style={{ marginTop: 8 }}>{adminBalancesLoaded ? fmt(adminBalances.sol, 4) : '—'}<small>SOL</small></div>
+                      </div>
+                    </div>
+
+                    {adminBalancesLoaded && adminBalances.sol < 0.015 && (
+                      <div className="adm-callout neg"><TriangleAlert size={15} /> Saldo de SOL baixo. Envie pelo menos 0,02 SOL para este endereço, senão depósitos e saques param de ser processados.</div>
+                    )}
+
+                    <div>
+                      <label className="adm-label">Endereço público</label>
+                      <div className="adm-field-row">
+                        <input className="adm-input mono" readOnly value={adminSolAddress} />
+                        <CopyBtn k="treasury-addr" value={adminSolAddress} />
+                        <a className="adm-btn adm-icon-btn" href={`https://solscan.io/account/${adminSolAddress}`} target="_blank" rel="noopener noreferrer" title="Abrir no Solscan"><ExternalLink size={15} /></a>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="adm-label">Chave privada</label>
+                      <div className="adm-field-row">
+                        <input className="adm-input mono" type={showSecretKey ? 'text' : 'password'} readOnly value={adminSecretKeyStr} />
+                        <button className="adm-btn adm-icon-btn" onClick={() => setShowSecretKey(!showSecretKey)} title={showSecretKey ? 'Ocultar' : 'Mostrar'}>
+                          {showSecretKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                        <CopyBtn k="treasury-key" value={adminSecretKeyStr} />
+                      </div>
+                      <div className="adm-help">Nunca compartilhe. Use apenas para configurar a variável ADMIN_PRIVATE_KEY_SOLANA na Vercel.</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Visa collateral */}
+                <div className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title"><CreditCard size={16} className="t-info" /> Colateral dos cartões Visa</h3>
+                      <div className="adm-card-sub">Garantia depositada no Emissor Visa. Define quanto os clientes podem gastar no cartão no total.</div>
+                    </div>
+                  </div>
+                  <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div>
+                      <div className="adm-kv"><span>Colateral alocado no Emissor Visa</span><strong className="adm-mono">{fmt(balances.processorCash)} USDT</strong></div>
+                      <div className="adm-kv"><span>Caixa livre na tesouraria</span><strong className="adm-mono">{fmt(balances.treasuryCash)} USDT</strong></div>
+                      <div className="adm-bar" style={{ height: 10 }}>
+                        <span style={{ width: `${collateralShare}%`, background: 'linear-gradient(90deg,#38bdf8,#0ea5e9)' }} />
+                      </div>
+                      <div className="adm-help">{fmt(collateralShare, 1)}% dos recursos estão como garantia de cartões.</div>
+                    </div>
+
+                    <div>
+                      <label className="adm-label">Valor (USDT)</label>
+                      <input className="adm-input mono lg" type="number" min="0" step="0.01" value={collateralAmount} onChange={(e) => setCollateralAmount(e.target.value)} />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button className="adm-btn adm-btn-primary" style={{ flex: 1 }} onClick={() => handleCollateral('deposit')} disabled={actionLoading}>
+                        <ArrowUpRight size={14} /> Alocar
+                      </button>
+                      <button className="adm-btn" style={{ flex: 1 }} onClick={() => handleCollateral('withdraw')} disabled={actionLoading}>
+                        <ArrowDownLeft size={14} /> Resgatar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="adm-grid-2">
+                {/* Manual sweep */}
+                <div className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title"><RefreshCw size={16} className="t-warn" /> Recuperar USDT de uma carteira</h3>
+                      <div className="adm-card-sub">Os depósitos são creditados automaticamente. Use isto só quando um valor ficou parado numa carteira de depósito e precisa ser levado à tesouraria.</div>
+                    </div>
+                  </div>
+                  <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div>
+                      <label className="adm-label">Carteira de origem (Solana)</label>
+                      <div className="adm-field-row">
+                        <input
+                          className="adm-input mono"
+                          placeholder="Endereço Solana"
+                          value={sweepSourceWallet}
+                          onChange={(e) => { setSweepSourceWallet(e.target.value); setSweepResult(null); setSweepCheckedBalance(null); }}
+                        />
+                        <button
+                          className="adm-btn adm-icon-btn"
+                          title="Colar"
+                          onClick={async () => {
+                            try {
+                              const text = await navigator.clipboard.readText();
+                              setSweepSourceWallet(text.trim());
+                              setSweepResult(null);
+                              setSweepCheckedBalance(null);
+                            } catch { /* clipboard blocked */ }
+                          }}
+                        >
+                          <Clipboard size={15} />
+                        </button>
+                        <button className="adm-btn" onClick={handleCheckSweepBalance} disabled={sweepChecking || !sweepSourceWallet.trim()}>
+                          {sweepChecking ? <RefreshCw size={14} className="adm-spin" /> : <Search size={14} />} Consultar saldo
+                        </button>
+                      </div>
+                      {sweepCheckedBalance && (
+                        <div style={{ marginTop: 10 }}>
+                          {sweepCheckedBalance.usdt < 0 ? (
+                            <div className="adm-callout neg"><TriangleAlert size={15} /> Não foi possível consultar este endereço.</div>
+                          ) : sweepCheckedBalance.usdt === 0 ? (
+                            <div className="adm-callout warn"><Info size={15} /> Este endereço não tem USDT.</div>
+                          ) : (
+                            <div className="adm-callout pos"><Check size={15} /> {fmt(sweepCheckedBalance.usdt, 4)} USDT disponível para recuperar.</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="adm-label">Creditar para o cliente (opcional)</label>
+                      <input className="adm-input mono" placeholder="E-mail ou ID do cliente" value={sweepCreditUser} onChange={(e) => setSweepCreditUser(e.target.value)} />
+                      <div className="adm-help">Se informado, o valor recuperado entra no saldo deste cliente no livro-razão.</div>
+                    </div>
+
+                    {sweepResult && (sweepResult.success ? (
+                      <div className="adm-callout pos">
+                        <Check size={15} />
+                        <div>
+                          {fmt(sweepResult.amount || 0, 4)} USDT transferidos para a tesouraria.{' '}
+                          <a href={`https://solscan.io/tx/${sweepResult.txHash}`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', fontWeight: 700 }}>Ver transação</a>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="adm-callout neg">
+                        <TriangleAlert size={15} />
+                        <div>
+                          <div style={{ fontWeight: 700 }}>{sweepResult.error}</div>
+                          {typeof sweepResult.onChainBalance === 'number' && <div>Saldo encontrado: {fmt(sweepResult.onChainBalance, 6)} USDT</div>}
+                          {sweepResult.hint && <div style={{ opacity: 0.85 }}>{sweepResult.hint}</div>}
+                        </div>
+                      </div>
+                    ))}
+
+                    <button className="adm-btn adm-btn-primary adm-btn-lg" onClick={handleAdminForceSweep} disabled={sweepLoading || !sweepSourceWallet.trim()}>
+                      {sweepLoading ? <><RefreshCw size={15} className="adm-spin" /> Transferindo…</> : <>Transferir para a tesouraria</>}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Rain admin wallet */}
+                <div className="adm-card">
+                  <div className="adm-card-head">
+                    <div>
+                      <h3 className="adm-card-title"><ShieldCheck size={16} className="t-info" /> Carteira administradora Visa</h3>
+                      <div className="adm-card-sub">Carteira EVM (Base) dona do contrato de colateral Visa.</div>
+                    </div>
+                  </div>
+                  <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                    <div>
+                      <label className="adm-label">Endereço EVM</label>
+                      <div className="adm-field-row">
+                        <input className="adm-input mono" readOnly value={RAIN_EVM_ADMIN} />
+                        <CopyBtn k="rain-evm" value={RAIN_EVM_ADMIN} />
+                      </div>
+                    </div>
+                    {onExportWallet ? (
+                      <button className="adm-btn" onClick={onExportWallet}>
+                        <Eye size={14} /> Exportar chave privada (Privy)
+                      </button>
+                    ) : (
+                      <div className="adm-callout info"><Info size={15} /> Exportação de chave indisponível nesta sessão.</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ====================== SETTINGS ====================== */}
+          {activeTab === 'settings' && (
+            <>
+              <div className="adm-card">
+                <div className="adm-card-head">
+                  <div>
+                    <h3 className="adm-card-title">Redes e contratos</h3>
+                    <div className="adm-card-sub">Endereços de RPC e contratos USDT usados pelo app. Ficam salvos neste navegador.</div>
+                  </div>
+                </div>
+                <div className="adm-card-body">
+                  <div className="adm-grid-2-even" style={{ rowGap: 18 }}>
+                    <div>
+                      <label className="adm-label">RPC Solana</label>
+                      <input className="adm-input mono" value={solanaRpc || ''} onChange={(e) => setSolanaRpc?.(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="adm-label">Mint USDT (Solana)</label>
+                      <input className="adm-input mono" value={solanaUsdtMint || ''} onChange={(e) => setSolanaUsdtMint?.(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="adm-label">RPC Base Sepolia</label>
+                      <input className="adm-input mono" value={baseRpc || ''} onChange={(e) => setBaseRpc?.(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="adm-label">Contrato USDT (Base Sepolia)</label>
+                      <input className="adm-input mono" value={baseUsdtContract || ''} onChange={(e) => setBaseUsdtContract?.(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="adm-label">RPC TRON</label>
+                      <input className="adm-input mono" value={rpcUrl || ''} onChange={(e) => setRpcUrl?.(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="adm-label">Contrato USDT (TRON)</label>
+                      <input className="adm-input mono" value={usdtContract || ''} onChange={(e) => setUsdtContract?.(e.target.value)} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="adm-card">
+                <div className="adm-status-row" style={{ padding: '18px 20px' }}>
+                  <div>
+                    <div style={{ fontWeight: 700 }}>Patrocinar taxas de rede</div>
+                    <div className="adm-list-sub">A empresa paga o gás das transferências dos clientes.</div>
+                  </div>
+                  <button className={`adm-switch ${isGaslessEnabled ? 'on' : ''}`} onClick={() => setIsGaslessEnabled?.(!isGaslessEnabled)} aria-label="Alternar patrocínio de taxas" />
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       </main>
 
-      {/* Action modal for simulated actions */}
+      {/* ============================ MODAL: RAIN ONBOARDING ============================ */}
       {actionType && selectedUser && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          width: '100%',
-          height: '100%',
-          background: 'rgba(0,0,0,0.8)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 99999
-        }}>
-          <div style={{
-            width: '440px',
-            background: '#0c0c0c',
-            border: '1px solid rgba(255,255,255,0.06)',
-            borderRadius: '24px',
-            padding: '32px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '20px'
-          }}>
-            <div>
-              <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', margin: '0 0 6px 0', fontFamily: 'var(--font-display)' }}>
-                Onboarding de Cartão Corporativo
-              </h3>
-              <span style={{ fontSize: '12px', color: '#8c8e8d' }}>
-                Cliente selecionado: <strong>{selectedUser.email}</strong>
-              </span>
+        <div className="adm-overlay" onClick={() => { if (!actionLoading) { setActionType(null); setSelectedUser(null); } }}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <div>
+                <h3 className="adm-card-title" style={{ fontSize: 16 }}>Habilitar cartão Visa</h3>
+                <div className="adm-card-sub">{selectedUser.email}</div>
+              </div>
+              <button className="adm-btn adm-icon-btn adm-btn-ghost" onClick={() => { setActionType(null); setSelectedUser(null); }}><X size={16} /></button>
             </div>
-
-            <div style={{ background: 'rgba(255,170,0,0.02)', border: '1px solid rgba(255,170,0,0.1)', borderRadius: '16px', padding: '16px', fontSize: '12px', color: '#ffaa00', lineHeight: '1.5' }}>
-              Esta ação vai enviar os dados contábeis do cliente para o endpoint de cadastro sandbox da <strong>Rain API</strong> para registrar o Authorized User corporativo e preparar o cartão Visa.
+            <div className="adm-modal-body">
+              <div className="adm-callout info">
+                <Info size={15} />
+                <div>Os dados verificados do cliente serão vinculados ao emissor Visa para criar o titular do cartão. Depois disso ele já pode emitir o cartão virtual no app.</div>
+              </div>
+              {selectedUser.kyc_status !== 'APPROVED' && (
+                <div className="adm-callout warn"><TriangleAlert size={15} /> Este cliente ainda não concluiu a verificação de identidade.</div>
+              )}
             </div>
-
-            <div style={{ display: 'flex', gap: '12px', marginTop: '10px' }}>
-              <button
-                onClick={() => { setActionType(null); setSelectedUser(null); }}
-                style={{
-                  height: '48px',
-                  background: 'rgba(255,255,255,0.02)',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                  color: '#fff',
-                  borderRadius: '12px',
-                  flex: 1,
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  cursor: 'pointer'
-                }}
-              >
-                Cancelar
-              </button>
-
-              <button
-                onClick={executeAction}
-                disabled={actionLoading}
-                style={{
-                  height: '48px',
-                  background: 'var(--color-primary)',
-                  color: '#000',
-                  borderRadius: '12px',
-                  flex: 1,
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px'
-                }}
-              >
-                {actionLoading ? <RefreshCw className="spin-animation" size={16} /> : <span>Confirmar Operação</span>}
+            <div className="adm-modal-foot">
+              <button className="adm-btn" onClick={() => { setActionType(null); setSelectedUser(null); }}>Cancelar</button>
+              <button className="adm-btn adm-btn-primary" onClick={executeAction} disabled={actionLoading}>
+                {actionLoading ? <RefreshCw size={14} className="adm-spin" /> : <CreditCard size={14} />} Habilitar
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* ============================ MODAL: BALANCE ADJUSTMENT ============================ */}
+      {adjustModalUser && (
+        <div className="adm-overlay" onClick={() => { if (!adjusting) setAdjustModalUser(null); }}>
+          <div className="adm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="adm-modal-head">
+              <div>
+                <h3 className="adm-card-title" style={{ fontSize: 16 }}>Ajustar saldo</h3>
+                <div className="adm-card-sub">{adjustModalUser.email}</div>
+              </div>
+              <button className="adm-btn adm-icon-btn adm-btn-ghost" onClick={() => setAdjustModalUser(null)}><X size={16} /></button>
+            </div>
+            <div className="adm-modal-body">
+              <div className="adm-seg" style={{ width: '100%' }}>
+                <button className={adjustType === 'credit' ? 'on' : ''} style={{ flex: 1 }} onClick={() => setAdjustType('credit')}>
+                  <span className="t-pos" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Plus size={13} /> Creditar</span>
+                </button>
+                <button className={adjustType === 'debit' ? 'on' : ''} style={{ flex: 1 }} onClick={() => setAdjustType('debit')}>
+                  <span className="t-neg" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Minus size={13} /> Debitar</span>
+                </button>
+              </div>
+
+              <div>
+                <label className="adm-label">Valor (USDT)</label>
+                <input className="adm-input mono lg" type="number" min="0" step="0.01" placeholder="0.00" autoFocus value={adjustAmount} onChange={(e) => setAdjustAmount(e.target.value)} />
+              </div>
+
+              <div>
+                <label className="adm-label">Motivo</label>
+                <input className="adm-input" placeholder="Ex.: depósito recebido fora do app, estorno, correção" value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} />
+                <div className="adm-help">Fica registrado no livro-razão para auditoria.</div>
+              </div>
+
+              {(() => {
+                const current = adjustModalUser.balance?.available || 0;
+                const amt = parseFloat(adjustAmount) || 0;
+                const next = adjustType === 'credit' ? current + amt : current - amt;
+                return (
+                  <div style={{ background: '#0a0c0f', border: '1px solid var(--line)', borderRadius: 12, padding: '6px 16px' }}>
+                    <div className="adm-kv"><span>Saldo atual</span><span className="adm-mono">{fmt(current)} USDT</span></div>
+                    <div className="adm-kv">
+                      <span>{adjustType === 'credit' ? 'Crédito' : 'Débito'}</span>
+                      <span className={`adm-mono ${adjustType === 'credit' ? 't-pos' : 't-neg'}`}>{adjustType === 'credit' ? '+' : '−'}{fmt(amt)} USDT</span>
+                    </div>
+                    <div className="adm-kv"><span style={{ color: '#fff', fontWeight: 700 }}>Saldo após ajuste</span><strong className={`adm-mono ${next < 0 ? 't-neg' : ''}`}>{fmt(next)} USDT</strong></div>
+                  </div>
+                );
+              })()}
+
+              <div className="adm-callout info">
+                <Scale size={15} />
+                <div>
+                  Lançamento gerado: {adjustType === 'credit'
+                    ? <>débito em <b>Caixa da tesouraria</b> e crédito em <b>Saldo do cliente</b>.</>
+                    : <>débito em <b>Saldo do cliente</b> e crédito em <b>Caixa da tesouraria</b>.</>}
+                </div>
+              </div>
+            </div>
+            <div className="adm-modal-foot">
+              <button className="adm-btn" onClick={() => setAdjustModalUser(null)}>Cancelar</button>
+              <button className="adm-btn adm-btn-primary" onClick={handleAdjustBalance} disabled={adjusting || !(parseFloat(adjustAmount) > 0)}>
+                {adjusting ? <RefreshCw size={14} className="adm-spin" /> : <Check size={14} />} Confirmar lançamento
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================ TOASTS ============================ */}
+      <div className="adm-toasts">
+        {toasts.map((t) => (
+          <div key={t.id} className="adm-toast">
+            <span className="adm-toast-bar" style={{ background: t.type === 'success' ? 'var(--pos)' : t.type === 'error' ? 'var(--neg)' : 'var(--info)' }} />
+            <span>{t.message}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 };

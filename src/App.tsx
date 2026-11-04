@@ -5,6 +5,8 @@ import { PrivyProviderWrapper } from './components/PrivyProviderWrapper';
 import { Dashboard } from './components/Dashboard';
 import { AdminDashboard } from './components/AdminDashboard';
 import { KYCScreen } from './components/KYCScreen';
+import { KorePayLoader } from './components/KorePayLoader';
+import { DashboardSkeleton } from './components/Skeletons';
 import type { AppUser, LedgerData, Transaction } from './types';
 import { getSolanaKeypair } from './utils/solanaWeb3';
 
@@ -32,14 +34,15 @@ export const App: React.FC = () => {
   return (
     <>
       {isSettingsOpen && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ background: '#111', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 20, padding: 28, width: 340, color: '#fff', fontFamily: 'Inter, sans-serif' }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ background: '#0a0b0e', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 24, padding: 28, width: 340, color: '#fff', fontFamily: 'var(--font-sans)' }}>
             <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 20 }}>⚙️ Configurações</div>
             <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', marginBottom: 20 }}>
-              Privy App ID: <code style={{ color: '#00e5a3' }}>{privyAppId?.slice(0, 16)}...</code>
+              Privy App ID: <code style={{ color: '#ff884d', fontFamily: 'var(--font-mono)' }}>{privyAppId?.slice(0, 16)}...</code>
             </div>
             <button onClick={() => setIsSettingsOpen(false)}
-              style={{ width: '100%', padding: '12px', background: '#00e5a3', border: 'none', borderRadius: 12, color: '#000', fontWeight: 700, cursor: 'pointer', fontSize: 14 }}>
+              className="fintech-btn-primary"
+              style={{ width: '100%', height: 48, fontSize: 14 }}>
               Fechar
             </button>
           </div>
@@ -56,7 +59,7 @@ export const App: React.FC = () => {
         </div>
       }>
         <PrivyProviderWrapper appId={privyAppId}>
-          <ShiftPayApp onOpenSettings={() => setIsSettingsOpen(true)} />
+          <KorePayApp onOpenSettings={() => setIsSettingsOpen(true)} />
         </PrivyProviderWrapper>
       </ErrorBoundary>
     </>
@@ -65,7 +68,7 @@ export const App: React.FC = () => {
 
 // ─── Main App (inside Privy) ──────────────────────────────────────────────────
 
-function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
+function KorePayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { login, logout, authenticated, user, ready, exportWallet } = usePrivy();
   const { wallets } = useWallets();
 
@@ -76,10 +79,22 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [kycStatus, setKycStatus] = useState<string | null>(null);
   const [_webauthnAuthenticated, setWebauthnAuthenticated] = useState<boolean>(false);
   const [currentPath] = useState(window.location.pathname);
+  const [splashDone, setSplashDone] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSplashDone(true);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, []);
 
   // ── Admin route detection ──────────────────────────────────────────────────
   const isAttemptingAdmin = currentPath === '/admin' || currentPath.startsWith('/admin');
-  const isAdminUser = user?.email?.address === 'lucas@simoes.tec.br';
+  const adminEmails = (import.meta.env.VITE_ADMIN_EMAILS || 'admin@korepay.com')
+    .toLowerCase()
+    .split(',')
+    .map((e: string) => e.trim());
+  const isAdminUser = !!user?.email?.address && adminEmails.includes(user.email.address.toLowerCase());
 
   // ── Fetch ledger balance from API ──────────────────────────────────────────
   const fetchLedger = useCallback(async (userId: string) => {
@@ -100,10 +115,24 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
     }
   }, []);
 
+const getPrivyEmail = (u: any): string => {
+  if (!u) return '';
+  if (u.email?.address) return u.email.address;
+  if (u.google?.email) return u.google.email;
+  const linked = u.linkedAccounts?.find((a: any) => 
+    (a.type === 'email' || a.type === 'google_oauth') && a.email
+  );
+  if (linked?.email) return linked.email;
+  const addr = u.linkedAccounts?.find((a: any) => a.address && typeof a.address === 'string' && a.address.includes('@'));
+  if (addr?.address) return addr.address;
+  return '';
+};
+
   // ── Session setup on login ─────────────────────────────────────────────────
   const loadSession = useCallback(async () => {
     if (!authenticated || !ready || !user) return;
-    const email = user.email?.address || user.id || '';
+    const resolvedEmail = getPrivyEmail(user);
+    const email = resolvedEmail || (user.id ? `${user.id.replace(/[^a-zA-Z0-9]/g, '')}@korepay.com` : '');
 
     // Derive Solana address deterministically from user ID for JIT custodial treasury
     let solanaAddress = '';
@@ -120,28 +149,45 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
 
     // Fetch KYC status and bootstrap ledger
     let dbUsername = '';
+    let dbFullName = '';
     let hasPasskey = false;
     let dbKycStatus = 'PENDING';
     try {
+      const tgUserOnLoad = typeof window !== 'undefined' ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user : null;
       const kycRes = await fetch('/api/sumsub-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'get-kyc-token', userId: user.id, email, solanaAddress }),
+        body: JSON.stringify({ 
+          action: 'get-kyc-token', 
+          userId: user.id, 
+          email, 
+          solanaAddress,
+          telegramId: tgUserOnLoad?.id,
+          telegramUsername: tgUserOnLoad?.username
+        }),
       });
       const kycData = await kycRes.json();
       dbUsername = kycData.username || '';
+      dbFullName = kycData.fullName || '';
       hasPasskey = !!kycData.hasPasskey;
       dbKycStatus = kycData.kycStatus || 'PENDING';
       
-      // If user doesn't have a passkey yet, bypass the biometric verification gate
-      setWebauthnAuthenticated(!hasPasskey);
+      // If user doesn't have a passkey yet, or if in Telegram/iframe, bypass the biometric verification gate
+      const isTelegramOrIframe = typeof window !== 'undefined' && (
+        window.self !== window.top ||
+        !!(window as any).Telegram?.WebApp ||
+        /Telegram/i.test(navigator.userAgent)
+      );
+      setWebauthnAuthenticated(!hasPasskey || isTelegramOrIframe);
 
-      const localSkip = localStorage.getItem(`shiftpay_kyc_skipped_${user.id}`);
-      const agreementsAccepted = localStorage.getItem(`shiftpay_agreements_accepted_${user.id}`);
-      if (localSkip === 'true') {
+      const localSkip = localStorage.getItem(`korepay_kyc_skipped_${user.id}`) || localStorage.getItem(`shiftpay_kyc_skipped_${user.id}`);
+      if (dbKycStatus === 'APPROVED') {
+        setKycStatus('APPROVED');
+        try {
+          localStorage.setItem(`korepay_agreements_accepted_${user.id}`, 'true');
+        } catch {}
+      } else if (localSkip === 'true') {
         setKycStatus('SKIPPED');
-      } else if (dbKycStatus === 'APPROVED' && agreementsAccepted !== 'true') {
-        setKycStatus('PENDING_AGREEMENT');
       } else {
         setKycStatus(dbKycStatus);
       }
@@ -151,11 +197,31 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
       setWebauthnAuthenticated(true); // fallback
     }
 
+    const isCleanHandle = (u?: string) => {
+      if (!u) return false;
+      const clean = u.trim().toLowerCase();
+      if (clean.startsWith('didprivy') || clean.startsWith('did:privy') || clean.includes('@korepay.com') || clean.length > 20) {
+        return false;
+      }
+      return true;
+    };
+
+    const tgUser = typeof window !== 'undefined' ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user : null;
+    const tgFullName = tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ') : '';
+    const tgUsername = tgUser?.username || '';
+
+    const validUsername = isCleanHandle(dbUsername) 
+      ? dbUsername 
+      : (isCleanHandle(tgUsername) ? tgUsername : (email && email.includes('@') && !email.startsWith('didprivy') && !email.endsWith('@korepay.com') ? email.split('@')[0] : undefined));
+
+    const validFullName = (typeof dbFullName === 'string' && dbFullName.trim()) ? dbFullName.trim() : (tgFullName || undefined);
+
     const appUser: AppUser = {
       userId: user.id,
       email,
       solanaAddress,
-      username: dbUsername || undefined,
+      username: validUsername,
+      fullName: validFullName,
       hasPasskey,
     };
 
@@ -212,14 +278,9 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
     console.log(`[${type.toUpperCase()}]`, msg);
   };
 
-  // ── Not ready yet ──────────────────────────────────────────────────────────
-  if (!ready) {
-    return (
-      <div style={{ minHeight: '100vh', background: '#050505', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Loader2 size={32} color="#00e5a3" style={{ animation: 'spin 1s linear infinite' }} />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
+  // ── Not ready yet or minimum 3s logo splash ────────────────────────────────
+  if (!ready || !splashDone) {
+    return <KorePayLoader />;
   }
 
   // ── Admin route ────────────────────────────────────────────────────────────
@@ -268,26 +329,16 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
     return <LoginScreen onLogin={login} onOpenSettings={onOpenSettings} />;
   }
 
-  // ── KYC Gate ──────────────────────────────────────────────────────────────
-  if (kycStatus === null) {
-    return (
-      <div className="kast-backdrop">
-        <div className="kast-phone-frame">
-          <div className="kast-dynamic-island" />
-          <div className="kast-screen" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Loader2 size={28} color="#00e5a3" style={{ animation: 'spin 1s linear infinite' }} />
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          </div>
-        </div>
-      </div>
-    );
+  // ── Verificando Status / Sessão (Skeleton Loading) ──────────────────────────
+  if (kycStatus === null || !currentUser) {
+    return <DashboardSkeleton />;
   }
 
   if (kycStatus !== 'APPROVED' && kycStatus !== 'SKIPPED') {
     return (
       <KYCScreen
         userId={user!.id}
-        userEmail={user?.email?.address || ''}
+        userEmail={getPrivyEmail(user) || currentUser?.email || ''}
         initialUsername={currentUser?.username}
         onApproved={async () => {
           await loadSession();
@@ -295,7 +346,7 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
         }}
         onLogout={handleLogout}
         onSkip={() => {
-          localStorage.setItem(`shiftpay_kyc_skipped_${user!.id}`, 'true');
+          localStorage.setItem(`korepay_kyc_skipped_${user!.id}`, 'true');
           setKycStatus('SKIPPED');
         }}
       />
@@ -304,16 +355,7 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
 
   // ── Dashboard ──────────────────────────────────────────────────────────────
   if (!currentUser) {
-    return (
-      <div className="kast-backdrop">
-        <div className="kast-phone-frame">
-          <div className="kast-dynamic-island" />
-          <div className="kast-screen" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Loader2 size={28} color="#00e5a3" style={{ animation: 'spin 1s linear infinite' }} />
-          </div>
-        </div>
-      </div>
-    );
+    return <KorePayLoader text="Carregando Dados..." />;
   }
 
   // TEMP: biometrics gate disabled during production testing
@@ -329,6 +371,7 @@ function ShiftPayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
   // }
 
   const handleStartKYC = () => {
+    localStorage.removeItem(`korepay_kyc_skipped_${user!.id}`);
     localStorage.removeItem(`shiftpay_kyc_skipped_${user!.id}`);
     setKycStatus('PENDING');
   };
@@ -420,18 +463,18 @@ function _BiometricsAuthScreen({
           
           <div style={{ textAlign: 'center', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', marginBottom: '40px' }}>
             <img 
-              src="https://id-preview--3cf84c80-9364-4ed2-8565-899d07c18cf6.lovable.app/__l5e/assets-v1/6136dd71-ae06-42f4-8c04-006623eae28e/shiftpay.png" 
-              alt="ShiftPay" 
-              style={{ width: '150px', height: 'auto', filter: 'invert(1)', marginBottom: '16px' }}
+              src="/korepay-logo.png" 
+              alt="KorePay" 
+              style={{ width: '160px', height: 'auto', marginBottom: '16px' }}
             />
             
             <div style={{
               width: '64px', height: '64px', borderRadius: '50%',
-              background: 'rgba(0, 229, 163, 0.06)',
-              border: '1px solid rgba(0, 229, 163, 0.15)',
+              background: 'rgba(255, 94, 0, 0.08)',
+              border: '1px solid rgba(255, 94, 0, 0.25)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '28px', color: '#00e5a3', margin: '8px 0',
-              boxShadow: '0 0 24px rgba(0, 229, 163, 0.1)',
+              fontSize: '28px', color: '#ff6600', margin: '8px 0',
+              boxShadow: '0 0 24px rgba(255, 94, 0, 0.15)',
             }}>
               🪪
             </div>
@@ -452,14 +495,11 @@ function _BiometricsAuthScreen({
               <button
                 onClick={triggerAuth}
                 disabled={loading}
+                className="fintech-btn-primary"
                 style={{
                   width: '100%', maxWidth: '280px', padding: '16px',
-                  background: 'linear-gradient(135deg, #00e5a3, #00b87c)',
-                  border: 'none', borderRadius: 16,
-                  color: '#000', fontSize: '14px', fontWeight: 800,
-                  cursor: 'pointer', fontFamily: 'var(--font-display)',
-                  boxShadow: '0 4px 20px rgba(0,229,163,0.3)',
-                  transition: 'all 0.2s',
+                  fontSize: '14px',
+                  cursor: loading ? 'not-allowed' : 'pointer',
                   opacity: loading ? 0.6 : 1,
                 }}
               >
@@ -498,9 +538,9 @@ function LoginScreen({ onLogin, onOpenSettings }: { onLogin: () => void; onOpenS
           {/* Logo Container */}
           <div style={{ textAlign: 'center', width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px', marginBottom: '40px' }}>
             <img 
-              src="https://id-preview--3cf84c80-9364-4ed2-8565-899d07c18cf6.lovable.app/__l5e/assets-v1/6136dd71-ae06-42f4-8c04-006623eae28e/shiftpay.png" 
-              alt="ShiftPay" 
-              style={{ width: '160px', height: 'auto', marginBottom: '8px', filter: 'invert(1)' }}
+              src="/korepay-logo.png" 
+              alt="KorePay" 
+              style={{ width: '180px', height: 'auto', marginBottom: '12px' }}
             />
             <p style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.6, maxWidth: 240, margin: '0 auto', fontFamily: 'var(--font-sans)' }}>
               Seu banco digital USDT na rede Solana
@@ -512,14 +552,10 @@ function LoginScreen({ onLogin, onOpenSettings }: { onLogin: () => void; onOpenS
             <button
               id="login-btn"
               onClick={onLogin}
+              className="fintech-btn-primary"
               style={{
                 width: '100%', maxWidth: '280px', padding: '16px',
-                background: 'linear-gradient(135deg, #00e5a3, #00b87c)',
-                border: 'none', borderRadius: 16,
-                color: '#000', fontSize: 15, fontWeight: 800,
-                cursor: 'pointer', fontFamily: 'var(--font-display)',
-                boxShadow: '0 4px 20px rgba(0,229,163,0.3)',
-                transition: 'all 0.2s'
+                fontSize: '15px', cursor: 'pointer'
               }}
             >
               Entrar com Email ou Google
@@ -529,12 +565,12 @@ function LoginScreen({ onLogin, onOpenSettings }: { onLogin: () => void; onOpenS
               onClick={onOpenSettings}
               style={{
                 background: 'none', border: 'none',
-                color: 'rgba(255, 255, 255, 0.4)', fontSize: 11,
+                color: 'rgba(255, 255, 255, 0.4)', fontSize: '11px',
                 cursor: 'pointer', fontFamily: 'var(--font-sans)',
                 marginTop: '10px'
               }}
             >
-              Configurações do SDK (Sandbox)
+              Configurações
             </button>
           </div>
 

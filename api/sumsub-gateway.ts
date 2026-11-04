@@ -124,7 +124,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
 
           if (!realEmail || !realEmail.includes('@')) {
-            realEmail = info.email || `${externalUserId}@shiftpay.com`;
+            realEmail = info.email || `${externalUserId}@korepay.com`;
           }
 
           let phoneCountry = '55';
@@ -283,9 +283,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ received: true });
   }
 
-  const action = req.method === 'GET'
-    ? (req.query.action as string)
-    : (req.body?.action as string);
+  const action = ((req.query.action as string) || req.body?.action) as string;
 
   if (!action) return res.status(400).json({ error: 'Parâmetro action é obrigatório.' });
 
@@ -297,17 +295,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
 
       const userIdentifier = email || userId;
-      // 1. Registra usuário no Supabase se ainda não existir, passando solanaAddress e email associados
-      await upsertUser(userId, email || userId, 'PENDING', solanaAddress);
-
-      // 2. Busca status atual e rain_user_id no Supabase
-
       let currentStatus = 'PENDING';
       let rainUserId = '';
 
       try {
         const checkRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(userIdentifier)}&select=kyc_status,rain_user_id,kyc_data`,
+          `${SUPABASE_URL}/rest/v1/users?or=(id.eq.${encodeURIComponent(userId)},email.eq.${encodeURIComponent(userIdentifier)})&select=id,email,kyc_status,rain_user_id,kyc_data`,
           {
             headers: {
               'Content-Type': 'application/json',
@@ -319,25 +312,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (checkRes.ok) {
           const uData = await checkRes.json();
           if (uData.length > 0) {
-            currentStatus = uData[0].kyc_status || 'PENDING';
-            rainUserId = uData[0].rain_user_id || '';
-            const kData = uData[0].kyc_data || {};
+            const userRow = uData[0];
+            rainUserId = userRow.rain_user_id || '';
+            const dbStatus = userRow.kyc_status;
+
+            if (dbStatus === 'APPROVED') {
+              currentStatus = 'APPROVED';
+            } else {
+              currentStatus = dbStatus || 'PENDING';
+            }
+
+            const kData = userRow.kyc_data || {};
             if (kData.username) {
               res.setHeader('X-User-Username', kData.username);
             }
+
+            // Sync telegram_id and telegram_username if provided
+            const reqTgId = req.body?.telegramId;
+            const reqTgUser = req.body?.telegramUsername;
+            if (reqTgId && (!kData.telegram_id || kData.telegram_id !== reqTgId || (reqTgUser && kData.telegram_username !== reqTgUser))) {
+              const updatedK = { ...kData, telegram_id: reqTgId, ...(reqTgUser ? { telegram_username: reqTgUser } : {}) };
+              fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userRow.id || userId)}`, {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'apikey': SUPABASE_KEY,
+                  'Authorization': `Bearer ${SUPABASE_KEY}`
+                },
+                body: JSON.stringify({ kyc_data: updatedK })
+              }).catch(() => {});
+            }
+          } else {
+            await upsertUser(userId, email || userId, 'PENDING', solanaAddress);
           }
         }
       } catch (err) {
         console.error('[Sumsub Gateway] Error fetching user data from Supabase:', err);
       }
 
-      // 3. Gera access token para o SDK
-      const path = `/resources/accessTokens?userId=${encodeURIComponent(userId)}&levelName=${SUMSUB_LEVEL_NAME}&ttlInSecs=1800`;
-      const data = await sumsubRequest<{ token: string; userId: string; expiresAt: string }>(
-        'POST', path
-      );
-
-      // Extract username and passkey if found
+      // 3. Extract username and passkey if found
       let userDbUsername = '';
       let hasPasskey = false;
       try {
@@ -350,23 +363,52 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (uData2.length > 0) {
             const kData2 = uData2[0].kyc_data || {};
             userDbUsername = kData2.username || '';
+            var userFullName = kData2.fullName || kData2.name || '';
             hasPasskey = !!kData2.passkey;
           }
         }
       } catch {}
 
+      // 4. Se já aprovado, retorna imediatamente
+      if (currentStatus === 'APPROVED') {
+        return res.status(200).json({
+          token: null,
+          userId,
+          kycStatus: 'APPROVED',
+          rainUserId,
+          username: userDbUsername,
+          fullName: userFullName || '',
+          hasPasskey,
+        });
+      }
+
+      // 5. Gera access token para o SDK caso Sumsub esteja configurado
+      let token = null;
+      let expiresAt = null;
+      if (SUMSUB_APP_TOKEN && SUMSUB_SECRET_KEY) {
+        try {
+          const path = `/resources/accessTokens?userId=${encodeURIComponent(userId)}&levelName=${SUMSUB_LEVEL_NAME}&ttlInSecs=1800`;
+          const data = await sumsubRequest<{ token: string; userId: string; expiresAt: string }>('POST', path);
+          token = data.token;
+          expiresAt = data.expiresAt;
+        } catch (sumsubErr: any) {
+          console.warn('[Sumsub Gateway] Sumsub request skipped/failed:', sumsubErr.message);
+        }
+      }
+
       return res.status(200).json({
-        token: data.token,
+        token,
         userId,
         kycStatus: currentStatus,
         rainUserId,
         username: userDbUsername,
+        fullName: userFullName || '',
         hasPasskey,
-        expiresAt: data.expiresAt,
+        expiresAt,
       });
     } catch (err: any) {
       console.error('[Sumsub] get-kyc-token error:', err.message);
-      return res.status(500).json({ error: 'Falha ao gerar token KYC.', detail: err.message });
+      return res.status(200).json({ token: null, userId: req.body?.userId, kycStatus: 'PENDING' });
     }
   }
 
@@ -535,9 +577,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  // ── Salva username personalizado no kyc_data do usuário ───────────────────
+  // ── Salva username e nome personalizado no kyc_data do usuário ───────────────────
   if (action === 'save-username') {
-    const { userId, username } = req.body || {};
+    const { userId, username, fullName, telegramId, telegramUsername } = req.body || {};
     if (!userId || !username) return res.status(400).json({ error: 'userId e username são obrigatórios.' });
 
     // Validate username characters & length
@@ -581,10 +623,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      // 3. Update the username inside kyc_data
+      // 3. Update the username, fullName, and telegramId inside kyc_data
+      const cleanFullName = typeof fullName === 'string' ? fullName.trim() : '';
       const updatedKycData = {
         ...currentKycData,
-        username: cleanUsername
+        username: cleanUsername,
+        ...(cleanFullName ? { fullName: cleanFullName } : {}),
+        ...(telegramId ? { telegram_id: telegramId } : {}),
+        ...(telegramUsername ? { telegram_username: telegramUsername } : {})
       };
 
       const patchRes = await fetch(
@@ -600,7 +646,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         throw new Error(await patchRes.text());
       }
 
-      return res.status(200).json({ success: true, username: cleanUsername });
+      return res.status(200).json({ success: true, username: cleanUsername, fullName: updatedKycData.fullName || cleanFullName });
     } catch (err: any) {
       console.error('[Sumsub] save-username error:', err.message);
       return res.status(500).json({ error: 'Falha ao salvar username.', detail: err.message });

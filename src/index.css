@@ -1,42 +1,46 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
 
-/* Veloce Bank - Kast.xyz Style System */
+/* KorePay - Obsidian & Ember High-Fintech Design System */
 
 :root {
-  --bg-dark-absolute: #030303;
-  --bg-dark-app: #030303;
-  --bg-dark-card: rgba(255, 255, 255, 0.02);
-  --bg-dark-input: rgba(255, 255, 255, 0.02);
+  --bg-dark-absolute: #000000;
+  --bg-dark-app: #06070a;
+  --bg-dark-card: rgba(255, 255, 255, 0.025);
+  --bg-dark-input: rgba(255, 255, 255, 0.03);
   
-  --color-mint: #00e5a3;
-  --color-mint-glow: rgba(0, 229, 163, 0.15);
+  --color-orange: #ff5500;
+  --color-orange-glow: rgba(255, 85, 0, 0.35);
+  --color-ember: #ff4500;
+  --color-ember-glow: rgba(255, 69, 0, 0.25);
+  --color-mint: #ff5e00;
+  --color-mint-glow: rgba(255, 94, 0, 0.25);
   --color-gold: #facc15;
   --color-gold-glow: rgba(250, 204, 21, 0.1);
   --color-red: #ef4444;
   --color-blue: #3b82f6;
   
-  --color-primary: var(--color-mint);
-  --color-primary-hover: #00b87c;
+  --color-primary: var(--color-orange);
+  --color-primary-hover: #ff6a00;
   --color-text-white: #ffffff;
-  --color-text-gray: #8c8e8d;
+  --color-text-gray: #9ba0a6;
   --color-text-secondary: var(--color-text-gray);
-  --color-text-muted: #535554;
+  --color-text-muted: #5e646e;
   
-  --border-fine: rgba(255, 255, 255, 0.04);
+  --border-fine: rgba(255, 255, 255, 0.05);
   --border-fine-active: rgba(255, 255, 255, 0.15);
   --border-glass: rgba(255, 255, 255, 0.08);
   
-  --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
   
-  --transition-smooth: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-smooth: 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
   
   /* Grid border radius mathematically coherent for ultra-premium UX */
   --radius-control: 14px;
-  --radius-card: 20px;
-  --radius-drawer: 28px;
+  --radius-card: 22px;
+  --radius-drawer: 32px;
 }
 
 * {
@@ -55,12 +59,14 @@ body {
   overflow: hidden;
 }
 
-/* Immersive Slate Teal Glow Backdrop */
+/* Immersive Obsidian & Ember Ambient Glow Backdrop */
 .kast-backdrop {
   min-height: 100vh;
   width: 100%;
-  background: var(--bg-dark-absolute);
-  background-image: radial-gradient(circle at top, rgba(3, 36, 46, 0.45) 0%, rgba(3, 4, 3, 1) 70%);
+  background: #000000;
+  background-image: 
+    radial-gradient(circle at 50% 12%, rgba(255, 85, 0, 0.08) 0%, rgba(0, 0, 0, 0.98) 55%),
+    radial-gradient(circle at 85% 85%, rgba(255, 85, 0, 0.04) 0%, transparent 40%);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -540,10 +546,11 @@ body {
 }
 
 /* Primary Action Buttons */
-.kast-btn-primary {
+.kast-btn-primary,
+.btn-primary {
   width: 100%;
-  background: var(--color-mint);
-  color: #000000;
+  background: linear-gradient(135deg, #ff5e00 0%, #ff3800 100%);
+  color: #ffffff;
   border: none;
   border-radius: 18px;
   padding: 16px;
@@ -556,12 +563,15 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  box-shadow: 0 4px 20px rgba(255, 94, 0, 0.35);
 }
-.kast-btn-primary:hover {
+.kast-btn-primary:hover,
+.btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(0, 229, 163, 0.25);
+  box-shadow: 0 8px 28px rgba(255, 94, 0, 0.45);
 }
-.kast-btn-primary:disabled {
+.kast-btn-primary:disabled,
+.btn-primary:disabled {
   background: rgba(255, 255, 255, 0.04);
   color: var(--color-text-muted);
   cursor: not-allowed;
@@ -984,17 +994,17 @@ body {
   width: 72px;
   height: 72px;
   border-radius: 24px;
-  background: linear-gradient(135deg, rgba(0, 229, 163, 0.2) 0%, rgba(0, 0, 0, 0) 100%);
-  border: 2px solid var(--color-mint);
+  background: linear-gradient(135deg, rgba(255, 94, 0, 0.2) 0%, rgba(0, 0, 0, 0) 100%);
+  border: 2px solid #ff5e00;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 32px;
   font-weight: 800;
-  color: var(--color-mint);
+  color: #ff5e00;
   font-family: var(--font-display);
   margin-bottom: 24px;
-  box-shadow: 0 12px 30px var(--color-mint-glow);
+  box-shadow: 0 12px 30px rgba(255, 94, 0, 0.25);
 }
 
 .kast-auth-title {
@@ -1033,6 +1043,39 @@ body {
   }
 }
 
+/* Premium Obsidian & Ember Fintech Spinner */
+.fintech-spinner {
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid rgba(255, 94, 0, 0.15);
+  border-top-color: #ff5e00;
+  border-right-color: #ff884d;
+  border-radius: 50%;
+  animation: spin 0.75s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+  box-shadow: 0 0 16px rgba(255, 94, 0, 0.25);
+  display: inline-block;
+}
+
+.fintech-btn-primary {
+  background: linear-gradient(135deg, #ff5e00 0%, #ff3800 100%) !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 16px !important;
+  font-family: var(--font-display) !important;
+  font-weight: 800 !important;
+  box-shadow: 0 6px 24px rgba(255, 85, 0, 0.3) !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.fintech-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 30px rgba(255, 85, 0, 0.45) !important;
+}
+.fintech-btn-primary:disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+}
+
 .fade-in {
   animation: fadeIn 0.25s ease-out forwards;
 }
@@ -1055,35 +1098,105 @@ body {
 .kast-tx-badge.solana { background: rgba(20, 241, 149, 0.08); color: #14F195; }
 .kast-tx-badge.base { background: rgba(0, 82, 255, 0.08); color: #0052FF; }
 
-/* Responsive adjustments */
+/* Responsive adjustments for mobile & Telegram Mini App */
 @media (max-width: 1024px) {
+  html, body {
+    height: 100% !important;
+    height: 100dvh !important;
+    overflow: hidden !important;
+  }
+  #root {
+    height: 100% !important;
+    height: 100dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
   .kast-backdrop {
     padding: 0 !important;
-    background-image: radial-gradient(circle at top, rgba(9, 44, 28, 0.35) 0%, rgba(3, 4, 3, 1) 90%) !important;
-    height: 100vh !important;
+    background: #06070a !important;
+    background-image: radial-gradient(circle at 50% 0%, rgba(255, 85, 0, 0.12) 0%, rgba(6, 7, 10, 0.98) 60%) !important;
+    height: 100% !important;
+    height: 100dvh !important;
+    min-height: 100% !important;
     width: 100% !important;
-    display: block !important;
+    display: flex !important;
+    flex-direction: column !important;
     overflow: hidden !important;
   }
   .kast-phone-frame {
     width: 100% !important;
-    height: 100vh !important;
+    height: 100% !important;
+    height: 100dvh !important;
     border-radius: 0 !important;
     border: none !important;
     box-shadow: none !important;
     margin: 0 !important;
-    max-width: 100vw !important;
-    max-height: 100vh !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
   }
   .kast-dynamic-island {
     display: none !important;
   }
   .kast-screen {
-    padding: 20px 16px 84px 16px !important;
+    flex: 1 !important;
+    height: 100% !important;
+    padding: 16px 16px 100px 16px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
   }
   .desktop-sidebar {
     display: none !important;
   }
+}
+
+/* Telegram Mini App & Iframe Viewport Support */
+body.in-telegram,
+body.in-iframe,
+html.in-telegram,
+html.in-iframe {
+  height: 100% !important;
+  height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.in-telegram .kast-backdrop,
+body.in-iframe .kast-backdrop {
+  padding: 0 !important;
+  height: 100% !important;
+  height: 100dvh !important;
+  min-height: 100% !important;
+  width: 100% !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: stretch !important;
+}
+
+body.in-telegram .kast-phone-frame,
+body.in-iframe .kast-phone-frame {
+  width: 100% !important;
+  height: 100% !important;
+  height: 100dvh !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  border-radius: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+body.in-telegram .kast-dynamic-island,
+body.in-iframe .kast-dynamic-island {
+  display: none !important;
+}
+
+body.in-telegram .kast-screen,
+body.in-iframe .kast-screen {
+  flex: 1 !important;
+  padding: 16px 16px 100px 16px !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
 }
 
 /* Widescreen Desktop Styles (> 1024px) */
@@ -1358,25 +1471,27 @@ body {
 .sig-spin {
   width: 48px;
   height: 48px;
-  border: 3px solid rgba(230, 255, 45, 0.1);
-  border-top-color: var(--color-mint);
+  border: 3px solid rgba(255, 94, 0, 0.15);
+  border-top-color: #ff5e00;
+  border-right-color: #ff884d;
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: spin 0.8s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
   margin-bottom: 20px;
+  box-shadow: 0 0 20px rgba(255, 94, 0, 0.25);
 }
 
 .sig-success-icon {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: rgba(230, 255, 45, 0.08);
-  border: 2px solid var(--color-mint);
-  color: var(--color-mint);
+  background: rgba(255, 94, 0, 0.08);
+  border: 2px solid #ff5e00;
+  color: #ff5e00;
   display: flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 20px;
-  box-shadow: 0 0 16px var(--color-mint-glow);
+  box-shadow: 0 0 20px rgba(255, 94, 0, 0.35);
 }
 
 /* ============================================================================
@@ -2270,19 +2385,20 @@ body {
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: rgba(0, 229, 163, 0.08);
-  border: 1px solid rgba(0, 229, 163, 0.15);
+  background: rgba(255, 94, 0, 0.08);
+  border: 1px solid rgba(255, 94, 0, 0.2);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-mint);
-  box-shadow: 0 4px 10px rgba(0, 229, 163, 0.05);
+  color: #ff5e00;
+  box-shadow: 0 4px 10px rgba(255, 94, 0, 0.1);
   transition: all 0.2s ease;
 }
 
 .karta-grid-action-btn:hover .karta-grid-action-icon {
-  background: rgba(0, 229, 163, 0.15);
-  box-shadow: 0 4px 15px rgba(0, 229, 163, 0.2);
+  background: rgba(255, 94, 0, 0.18);
+  border-color: rgba(255, 94, 0, 0.35);
+  box-shadow: 0 4px 16px rgba(255, 94, 0, 0.25);
 }
 
 .karta-grid-action-text {
@@ -2336,8 +2452,8 @@ body {
 
   /* Enlarge inputs, selects, and buttons to premium 52px high-tactile targets */
   .kast-input,
-  input[type="text"],
-  input[type="number"],
+  input[type="text"]:not(.raw-input),
+  input[type="number"]:not(.big-amount-input),
   select,
   .kast-action-btn,
   .btn-primary,
@@ -2395,14 +2511,6 @@ body {
 
   .asset-gas-info {
     font-size: 13px !important;
-  }
-
-  /* Eliminate excessive empty space at the bottom of the screens */
-  .kast-screen > div:not(.kast-header) {
-    min-height: 82vh !important;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
   }
 }
 
@@ -2489,6 +2597,13 @@ input.kast-amount-input[type=number] {
   100% {
     background-position: 200% 0;
   }
+}
+
+.fintech-skeleton {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.03) 0%, rgba(255, 255, 255, 0.09) 50%, rgba(255, 255, 255, 0.03) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+  border-radius: 8px;
 }
 
 /* SHIFTPAY PREMIUM REBRANDING & HIGH FIDELITY CLASSES */
@@ -2830,17 +2945,441 @@ input.kast-amount-input[type=number] {
 
 /* Tab slide-fade entrance animation */
 .tab-slide-fade {
-  animation: tabSlideFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: tabSlideFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes tabSlideFadeIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px) scale(0.98);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
+
+/* ─── Redesign 2026: Ember & Obsidian Neo-Fintech System ─── */
+
+/* Earn Pill Badge (Top Header) */
+.earn-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: blur(10px);
+}
+.earn-pill-badge:hover {
+  background: rgba(255, 85, 0, 0.12);
+  border-color: rgba(255, 85, 0, 0.35);
+  transform: translateY(-1px);
+}
+.earn-pill-badge .dot-orange {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ff5500;
+  box-shadow: 0 0 6px rgba(255, 85, 0, 0.8);
+}
+
+/* Circular Notification Bell */
+.header-bell-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.header-bell-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  transform: scale(1.05);
+}
+.header-bell-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #ff5500;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #06070a;
+  box-shadow: 0 2px 8px rgba(255, 85, 0, 0.5);
+}
+
+/* 4 Circular Quick Actions */
+.quick-action-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  user-select: none;
+}
+.quick-action-col:hover {
+  transform: translateY(-2px);
+}
+.quick-action-col:active {
+  transform: scale(0.95);
+}
+.quick-action-circle-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  backdrop-filter: blur(8px);
+}
+.quick-action-col:hover .quick-action-circle-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+.quick-action-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #b0b5be;
+  letter-spacing: -0.01em;
+  font-family: var(--font-sans);
+}
+
+/* Transactions Container */
+.transactions-panel {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 28px;
+  padding: 20px 18px;
+  backdrop-filter: blur(12px);
+}
+.transactions-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.transactions-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+}
+.transactions-row-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+  transition: background 0.15s;
+}
+.transactions-row-item:last-child {
+  border-bottom: none;
+}
+.transactions-logo-circle {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #ffffff;
+  font-size: 15px;
+}
+.transactions-meta-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 3px;
+  font-family: var(--font-display);
+}
+.transactions-meta-sub {
+  font-size: 11px;
+  color: #717782;
+  font-weight: 500;
+}
+.transactions-amount-val {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+}
+
+/* Floating Bottom Dock */
+.floating-bottom-dock {
+  position: absolute;
+  bottom: 22px;
+  left: 20px;
+  right: 20px;
+  height: 62px;
+  background: rgba(14, 15, 18, 0.92);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 0 16px;
+  z-index: 100;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.dock-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #8c929c;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 20px;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: var(--font-display);
+}
+.dock-nav-item:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.04);
+}
+.dock-nav-item.active {
+  color: #ff884d;
+  background: rgba(255, 94, 0, 0.12);
+  border: 1px solid rgba(255, 94, 0, 0.28);
+  box-shadow: 0 0 14px rgba(255, 94, 0, 0.15);
+}
+.dock-orange-card-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff5e00 0%, #ff3800 100%);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(255, 85, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  flex-shrink: 0;
+}
+.dock-orange-card-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 8px 24px rgba(255, 85, 0, 0.65);
+}
+.dock-orange-card-btn:active {
+  transform: scale(0.96);
+}
+
+/* ─── HORIZONTAL VISA CARD COMPONENT ─── */
+.horizontal-card-container {
+  width: 100%;
+  max-width: 342px;
+  height: 215px;
+  border-radius: 22px;
+  position: relative;
+  overflow: hidden;
+  margin: 0 auto;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.85), 0 0 36px rgba(255, 85, 0, 0.22);
+  user-select: none;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+.horizontal-card-container:hover {
+  transform: translateY(-3px) scale(1.01);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.9), 0 0 45px rgba(255, 85, 0, 0.3);
+}
+
+.horizontal-card-flame {
+  background: #09090e;
+  background-image: 
+    radial-gradient(ellipse 120% 90% at 85% 15%, #ff5500 0%, #c42700 40%, #200701 80%, #09090e 100%);
+  border: 1.5px solid rgba(255, 120, 40, 0.35);
+}
+
+.horizontal-card-sheen {
+  position: absolute;
+  top: 0;
+  left: -150%;
+  width: 120%;
+  height: 100%;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.03) 40%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.03) 60%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  pointer-events: none;
+  z-index: 5;
+  animation: card-glide 4.5s ease-in-out infinite;
+}
+
+/* ─── VERTICAL VISA CARD COMPONENT (Legacy fallback) ─── */
+.vertical-card-container {
+  width: 236px;
+  height: 374px;
+  border-radius: 26px;
+  position: relative;
+  overflow: hidden;
+  margin: 0 auto;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 40px rgba(255, 85, 0, 0.15);
+  user-select: none;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.vertical-card-container:hover {
+  transform: translateY(-4px) rotate(0.5deg);
+}
+
+/* Ember Flame Radial Background */
+.vertical-card-flame {
+  background: #08080c;
+  background-image: 
+    radial-gradient(ellipse 130% 90% at 75% 30%, #ff5500 0%, #cc2600 40%, #1c0600 75%, #08080c 100%);
+  border: 1px solid rgba(255, 120, 40, 0.2);
+}
+
+/* Silver Metallic Titanium Background */
+.vertical-card-silver {
+  background: #14161a;
+  background-image: 
+    linear-gradient(145deg, #e4e7eb 0%, #b8bcc3 35%, #767a84 75%, #4a4d56 100%);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #0b0c0e !important;
+}
+
+/* Cutout Notch at the bottom center */
+.card-bottom-notch {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 14px;
+  background: #06070a;
+  border-radius: 12px 12px 0 0;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+/* Golden EMV Chip */
+.golden-emv-chip {
+  width: 40px;
+  height: 32px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #ffdf00 0%, #e6a800 50%, #d49000 100%);
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  position: relative;
+  overflow: hidden;
+}
+.golden-emv-chip::before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.golden-emv-chip::after {
+  content: '';
+  position: absolute;
+  left: 19px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+/* Contactless Wave Lines */
+.contactless-waves-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.85;
+}
+
+/* Rotated Vertical VISA Text */
+.vertical-visa-logo {
+  position: absolute;
+  left: 20px;
+  bottom: 34px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+  font-weight: 900;
+  font-style: italic;
+  font-size: 26px;
+  letter-spacing: 2px;
+  line-height: 1;
+}
+
+/* Rotated Brand Name (SHIFT) on Right Edge */
+.vertical-brand-logo {
+  position: absolute;
+  right: 20px;
+  bottom: 34px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 3px;
+  opacity: 0.85;
+  line-height: 1;
+}
+
+/* Style Swatch Buttons (Silver vs Ember) */
+.style-swatches-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 18px 0;
+}
+.style-swatch-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+.style-swatch-circle.active {
+  box-shadow: 0 0 0 2px #06070a, 0 0 0 4px #ffffff;
+  transform: scale(1.1);
+}
+
 

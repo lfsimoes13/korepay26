@@ -5,12 +5,14 @@ import {
   Unlock, 
   Copy, 
   Check, 
-  QrCode, 
   RefreshCw, 
   AlertCircle, 
   ShieldCheck,
-  CheckCircle2
+  CheckCircle2,
+  ArrowRight,
+  Sparkles
 } from 'lucide-react';
+import { CardSkeleton } from './Skeletons';
 // Minimal wallet info needed by RainCardPanel
 interface WalletInfo {
   address: string;
@@ -22,6 +24,7 @@ interface RainCardPanelProps {
   logAction: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
   kycStatus?: string;
   onStartKYC?: () => void;
+  onBack?: () => void;
 }
 
 interface RainCardData {
@@ -36,7 +39,7 @@ interface RainCardData {
   status: 'ACTIVE' | 'FROZEN' | 'TERMINATED';
   spendingLimit: number;
   spentAmount: number;
-  depositAddress: string;
+  depositAddress?: string;
 }
 
 export const RainCardPanel: React.FC<RainCardPanelProps> = ({
@@ -44,10 +47,12 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   logAction,
   kycStatus,
   onStartKYC,
+  onBack,
 }) => {
   // UI states
   const [loading, setLoading] = useState(true);
   const [isPendingLicense, setIsPendingLicense] = useState(false);
+  const [cardTheme, setCardTheme] = useState<'flame' | 'silver'>('flame');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (kycStatus === 'SKIPPED') {
@@ -58,31 +63,26 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         </div>
         <h4 style={{ fontSize: '15px', fontWeight: 800, color: '#fff', margin: '0 0 8px' }}>Módulo de Cartão Bloqueado</h4>
         <p style={{ fontSize: '12px', color: '#8c8e8d', lineHeight: 1.5, margin: '0 0 8px' }}>
-          ⚠️ <strong>Atenção:</strong> Para emitir e utilizar o cartão corporativo Visa Virtual, a verificação real de KYC no Sumsub é obrigatória.
+          ⚠️ <strong>Atenção:</strong> Para emitir e utilizar o Cartão Visa Virtual, a comprovação oficial de identidade é obrigatória.
         </p>
         <p style={{ fontSize: '11px', color: '#666', lineHeight: 1.4, margin: '0 0 20px' }}>
           Você está navegando em modo de testes (Bypass). Conclua a verificação real para liberar o cartão.
         </p>
         <button 
           onClick={onStartKYC}
+          className="fintech-btn-primary"
           style={{
             width: '100%',
-            height: '48px',
-            fontWeight: 700,
+            height: '50px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
-            borderRadius: '12px',
-            background: 'linear-gradient(135deg, #00e5a3 0%, #00b37e 100%)',
-            border: 'none',
-            color: '#000',
-            cursor: 'pointer',
-            fontSize: '13px',
-            boxShadow: '0 4px 14px rgba(0, 229, 163, 0.2)'
+            fontSize: '14px',
+            cursor: 'pointer'
           }}
         >
-          Iniciar Verificação Real (KYC)
+          Iniciar Verificação de Identidade
         </button>
       </div>
     );
@@ -100,7 +100,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const [fetchingSecrets, setFetchingSecrets] = useState(false);
   const [cardSecrets, setCardSecrets] = useState<any>(null);
   const [secretsModalOpen, setSecretsModalOpen] = useState(false);
-  const [copiedText, setCopiedText] = useState<'NUMBER' | 'ADDRESS' | null>(null);
+  const [copiedText, setCopiedText] = useState<'NUMBER' | 'ADDRESS' | 'NAME' | 'EXP' | 'CVV' | null>(null);
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [_cardTransactions, setCardTransactions] = useState<any[]>([]);
   const [emailInput, setEmailInput] = useState('');
@@ -136,7 +136,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const handleAutoOnboard = async () => {
     setLoading(true);
     setErrorMessage(null);
-    logAction('info', 'Cadastrando usuário corporativo na Rain Produção...');
+    logAction('info', 'Cadastrando titular no emissor Visa...');
     try {
       localStorage.removeItem(`rain_user_id_${userWallet.email}`);
       const onboardRes = await fetch('/api/rain-gateway', {
@@ -153,7 +153,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       const onboardData = await onboardRes.json();
       if (onboardRes.ok && onboardData.id) {
         localStorage.setItem(`rain_user_id_${userWallet.email}`, onboardData.id);
-        logAction('success', `Usuário cadastrado com sucesso na Rain Produção! ID: ${onboardData.id}`);
+        logAction('success', `Titular cadastrado com sucesso no emissor Visa! ID: ${onboardData.id}`);
 
         // Link in Supabase
         await fetch('/api/rain-gateway', {
@@ -170,7 +170,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         logAction('info', 'Emitindo cartão virtual Visa de produção...');
         await emitCardForApprovedUser(onboardData.id);
       } else {
-        throw new Error(onboardData.message || onboardData.error || 'Falha ao registrar usuário na Rain.');
+        throw new Error(onboardData.message || onboardData.error || 'Falha ao registrar titular no emissor Visa.');
       }
     } catch (onboardErr: any) {
       logAction('error', `Falha no onboarding: ${onboardErr.message}`);
@@ -192,7 +192,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     setLoading(true);
     setErrorMessage(null);
     try {
-      logAction('info', 'Consultando status de cartões ativos na rede Rain...');
+      logAction('info', 'Consultando status de cartões ativos no emissor Visa...');
       
       let realUserId = localStorage.getItem(`rain_user_id_${userWallet.email}`);
       
@@ -249,9 +249,36 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
 
       // Check application status first to see if they are approved
-      const appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${realUserId}`);
-      const appData = await appRes.json();
+      let appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${realUserId}`);
+      let appData = await appRes.json();
       
+      // Se o ID salvo não estiver aprovado, busca na Rain se o usuário já possui outra aplicação APROVADA
+      if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved' && userWallet.email) {
+        try {
+          const userRes = await fetch(`/api/rain-gateway?action=get-user-by-email&email=${encodeURIComponent(userWallet.email)}`);
+          const userData = await userRes.json();
+          if (userRes.ok && Array.isArray(userData)) {
+            const approvedUser = userData.find((u: any) => u.applicationStatus === 'approved');
+            if (approvedUser && approvedUser.id && approvedUser.id !== realUserId) {
+              realUserId = approvedUser.id;
+              localStorage.setItem(`rain_user_id_${userWallet.email}`, approvedUser.id);
+              fetch('/api/rain-gateway', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'link-rain-user', email: userWallet.email, rainUserId: approvedUser.id })
+              }).catch(() => {});
+              appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${realUserId}`);
+              appData = await appRes.json();
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (!realUserId) {
+        await handleAutoOnboard();
+        return;
+      }
+
       // If user ID from old sandbox is not found in Rain production, wipe it and auto-onboard!
       if (appRes.status === 404 || (appData.message && appData.message.toLowerCase().includes('not found'))) {
         logAction('info', 'ID salvo pertencia ao ambiente anterior (não encontrado na Produção). Criando novo usuário...');
@@ -260,7 +287,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
 
       if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved') {
-        logAction('info', `Status da aplicação na Rain: "${appData.applicationStatus}". Tentando sincronizar com Sumsub...`);
+        logAction('info', `Status da solicitação: "${appData.applicationStatus}". Sincronizando verificação de conformidade...`);
         try {
           const syncRes = await fetch('/api/sumsub-gateway', {
             method: 'POST',
@@ -331,20 +358,20 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           userId: rawCard.userId,
           type: rawCard.type ? rawCard.type.toUpperCase() as 'VIRTUAL' | 'PHYSICAL' : 'VIRTUAL',
           brand: 'VISA',
-          cardNumber: rawCard.last4 ? `4000 1234 5678 ${rawCard.last4}` : '•••• •••• •••• 4000',
+          cardNumber: rawCard.last4 ? `•••• •••• •••• ${rawCard.last4}` : '•••• •••• •••• ••••',
           expiryDate: (rawCard.expirationMonth && rawCard.expirationYear) 
             ? `${String(rawCard.expirationMonth).padStart(2, '0')}/${String(rawCard.expirationYear).slice(-2)}`
-            : '12/28',
-          cvv: '123', // Sandbox default
+            : '--/--',
+          cvv: '•••',
           displayName: rawCard.configuration?.displayName || rawCard.displayName || 'Membro Corporativo',
           status: (rawCard.status || '').toLowerCase() === 'active' ? 'ACTIVE' : 'FROZEN',
           spendingLimit: rawCard.limit?.amount ? rawCard.limit.amount / 100 : 2500.00,
           spentAmount: 0.00,
-          depositAddress: rawCard.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)
+          depositAddress: rawCard.depositAddress || undefined
         };
         
         setCard(normalizedCard);
-        logAction('success', `Cartão Virtual Shift Carbon carregado com sucesso (Final: ${rawCard.last4 || 'N/A'}).`);
+        logAction('success', `Cartão Virtual Kore Titanium carregado com sucesso (Final: ${rawCard.last4 || 'N/A'}).`);
         fetchTransactions(rawCard.id);
       } else {
         logAction('info', 'Emissão automática de Cartão Virtual iniciada...');
@@ -363,7 +390,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     setCheckingKyc(true);
     logAction('info', 'Sincronizando aprovação de KYC com o emissor...');
     try {
-      // 1. Tenta sincronizar KYC do Sumsub para a Rain primeiro
+      // 1. Tenta sincronizar KYC para o emissor Visa primeiro
       try {
         await fetch('/api/sumsub-gateway', {
           method: 'POST',
@@ -417,7 +444,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         configuration: {
           productId: '406',
           virtualCardArt: '0c515d7eb0a140fa8f938f8242b0780a',
-          displayName: `${(userWallet.email || 'membro').split('@')[0].toUpperCase()} SHIFTPAY`.slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
+          displayName: `${(userWallet.email || 'membro').split('@')[0].toUpperCase()} KOREPAY`.slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
         }
       };
 
@@ -451,7 +478,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           return;
         }
         if (cardRes.status === 404 || (cardResData.message && cardResData.message.toLowerCase().includes('not found'))) {
-          logAction('info', 'ID de usuário antigo inválido na Rain. Criando novo cadastro...');
+          logAction('info', 'ID de titular expirado no emissor Visa. Renovando cadastro...');
           await handleAutoOnboard();
           return;
         }
@@ -463,16 +490,16 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         userId: cardResData.userId,
         type: cardResData.type ? cardResData.type.toUpperCase() as 'VIRTUAL' | 'PHYSICAL' : 'VIRTUAL',
         brand: 'VISA',
-        cardNumber: cardResData.last4 ? `4000 1234 5678 ${cardResData.last4}` : '•••• •••• •••• 4000',
+        cardNumber: cardResData.last4 ? `•••• •••• •••• ${cardResData.last4}` : '•••• •••• •••• ••••',
         expiryDate: (cardResData.expirationMonth && cardResData.expirationYear) 
           ? `${String(cardResData.expirationMonth).padStart(2, '0')}/${String(cardResData.expirationYear).slice(-2)}`
-          : '12/28',
-        cvv: '123',
+          : '--/--',
+        cvv: '•••',
         displayName: cardResData.configuration?.displayName || cardResData.displayName || 'MEMBRO CORPORATIVO',
         status: (cardResData.status || '').toLowerCase() === 'active' ? 'ACTIVE' : 'FROZEN',
         spendingLimit: cardResData.limit?.amount ? cardResData.limit.amount / 100 : 2500.00,
         spentAmount: 0.00,
-        depositAddress: cardResData.depositAddress || '0x' + Array(40).fill(0).map((_, i) => (i % 2 === 0 ? 'd' : '7') + (i % 3 === 0 ? 'a' : 'c')).join('').slice(0, 40)
+        depositAddress: cardResData.depositAddress || undefined
       };
 
       logAction('success', `Parabéns! Seu cartão virtual Visa ${normalizedCard.cardNumber} foi emitido com sucesso.`);
@@ -503,7 +530,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const handleFetchSecrets = async () => {
     if (!card) return;
     setFetchingSecrets(true);
-    logAction('info', 'Consultando endpoint /secrets do cartão na Rain...');
+    logAction('info', 'Consultando chaves criptografadas do cartão Visa...');
     try {
       const res = await fetch(`/api/rain-gateway?action=get-card-secrets&cardId=${card.id}`);
       const data = await res.json();
@@ -589,21 +616,17 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     }
   };
 
-  const copyToClipboard = (text: string, type: 'NUMBER' | 'ADDRESS') => {
+  const copyToClipboard = (text: string, type: 'NUMBER' | 'ADDRESS' | 'NAME' | 'EXP' | 'CVV') => {
+    if (!text) return;
     navigator.clipboard.writeText(text);
     setCopiedText(type);
-    logAction('success', `${type === 'NUMBER' ? 'Número do cartão' : 'Endereço de recarga'} copiado.`);
+    logAction('success', `Copiado para área de transferência.`);
     setTimeout(() => setCopiedText(null), 2000);
   };
 
   // UI rendering blocks
   if (loading) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 20px', gap: '16px' }}>
-        <RefreshCw size={32} className="spin-animation" style={{ color: 'var(--color-mint)' }} />
-        <span style={{ fontSize: '13.5px', color: 'var(--color-text-muted)', fontFamily: 'var(--font-mono)' }}>Sincronizando com a rede...</span>
-      </div>
-    );
+    return <CardSkeleton />;
   }
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -672,20 +695,20 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     return (
       <div className="fade-in" style={{ width: '100%' }}>
         <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-fine)', borderRadius: '24px', padding: '24px', textAlign: 'center', marginBottom: '24px' }}>
-          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.06)', border: '1px solid rgba(230, 255, 45, 0.15)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(255, 94, 0, 0.08)', border: '1px solid rgba(255, 94, 0, 0.2)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: '#ff6600', justifyContent: 'center' }}>
             <ShieldCheck size={28} />
           </div>
-          <h4 style={{ fontSize: '17px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Cartão Corporativo Visa ShiftPay</h4>
+          <h4 style={{ fontSize: '17px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Cartão Corporativo Visa KorePay</h4>
           <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: 0 }}>
-            Sua solicitação de infraestrutura empresarial está ativa. A parceria com a <strong>Rain Technologies</strong> e a bandeira <strong>Visa</strong> está em fase final de conformidade regulatória.
+            Sua solicitação de infraestrutura empresarial está ativa. O programa corporativo com a bandeira <strong>Visa</strong> está em fase final de conformidade regulatória.
           </p>
         </div>
 
         {/* Dynamic status pipeline */}
         <h5 style={{ fontSize: '12px', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '16px', paddingLeft: '4px' }}>Pipeline de Ativação Visa</h5>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '24px' }}>
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(230, 255, 45, 0.03)', border: '1px solid rgba(230, 255, 45, 0.1)', borderRadius: '16px' }}>
-            <CheckCircle2 size={16} style={{ color: 'var(--color-mint)', marginTop: '2px', flexShrink: 0 }} />
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(255, 94, 0, 0.03)', border: '1px solid rgba(255, 94, 0, 0.12)', borderRadius: '16px' }}>
+            <CheckCircle2 size={16} style={{ color: '#ff6600', marginTop: '2px', flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'white' }}>1. Verificação Corporativa PJ</div>
               <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '2px' }}>Cadastro institucional da licença concluído com sucesso.</div>
@@ -703,8 +726,8 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', padding: '12px 16px', opacity: 0.5 }}>
             <div style={{ width: '16px', height: '16px', borderRadius: '50%', border: '2px solid var(--color-text-muted)', flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'white' }}>3. Ativação do Token API de Produção</div>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '2px' }}>Disponibilização da chave RAIN_API_KEY no arquivo .env seguro.</div>
+              <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'white' }}>3. Ativação de Emissão de Produção</div>
+              <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '2px' }}>Disponibilização da infraestrutura criptografada de cartões.</div>
             </div>
           </div>
         </div>
@@ -723,131 +746,312 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
   // KYC PENDING SCREEN (If user registered but KYC is incomplete)
   if (pendingKyc) {
+    const isNeedsVerification = !pendingKyc.status || pendingKyc.status === 'NEEDSVERIFICATION' || pendingKyc.status === 'PENDING_VERIFICATION';
+    
     return (
-      <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '18px', paddingTop: '16px', paddingBottom: '140px', maxWidth: '380px', margin: '0 auto', boxSizing: 'border-box' }}>
+        
+        {/* Visual Showcase: Floating Horizontal Card Mockup with Amber Lock */}
+        <div style={{ position: 'relative', width: '100%', maxWidth: '342px', margin: '0 auto' }}>
+          <div 
+            className="horizontal-card-container horizontal-card-flame"
+            style={{ 
+              height: '190px', 
+              boxShadow: '0 16px 40px rgba(0,0,0,0.85), 0 0 30px rgba(255, 94, 0, 0.25)',
+              position: 'relative',
+              filter: 'brightness(0.95)'
+            }}
+          >
+            <div className="horizontal-card-sheen" />
+            
+            {/* Top row */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '18px 20px 0 20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div className="golden-emv-chip" style={{ width: '36px', height: '28px' }} />
+                <span style={{ fontSize: '15px', opacity: 0.85, color: '#fff' }}>📶</span>
+              </div>
+              <div style={{ fontSize: '13px', fontWeight: 900, letterSpacing: '2px', color: 'rgba(255, 255, 255, 0.9)', fontFamily: 'var(--font-display)' }}>
+                KOREPAY
+              </div>
+            </div>
+
+            {/* Masked Card Number */}
+            <div style={{ padding: '22px 20px 0 20px', fontFamily: 'var(--font-mono)', fontSize: '15px', letterSpacing: '0.14em', color: 'rgba(255, 255, 255, 0.95)', fontWeight: 800 }}>
+              ••••  ••••  ••••  4829
+            </div>
+
+            {/* Bottom row */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', padding: '16px 20px 0 20px' }}>
+              <div>
+                <div style={{ fontSize: '8px', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>TITULAR</div>
+                <div style={{ fontSize: '11px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.05em' }}>
+                  {userWallet.email?.split('@')[0]?.toUpperCase() || 'CLIENTE KOREPAY'}
+                </div>
+              </div>
+              <div style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif', fontWeight: 900, fontStyle: 'italic', fontSize: '24px', letterSpacing: '1px', color: '#ffffff', lineHeight: 1 }}>
+                VISA
+              </div>
+            </div>
+
+            {/* Glowing Frosted Amber Lock Overlay Badge */}
+            <div style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(8, 8, 12, 0.42)',
+              backdropFilter: 'blur(3px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexDirection: 'column',
+              gap: '8px',
+              borderRadius: '22px'
+            }}>
+              <div style={{
+                background: 'rgba(255, 94, 0, 0.18)',
+                border: '1.5px solid rgba(255, 140, 0, 0.45)',
+                borderRadius: '100px',
+                padding: '7px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.6), 0 0 16px rgba(255, 94, 0, 0.3)'
+              }}>
+                <Lock size={14} color="#ff9d5c" />
+                <span style={{ fontSize: '11px', fontWeight: 800, color: '#ffbd80', letterSpacing: '0.04em' }}>
+                  Aguardando Validação de Identidade
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
         
         {/* Premium obsidian glassmorphic card body */}
         <div 
           style={{ 
-            background: 'rgba(255,255,255,0.015)', 
-            border: '1px solid rgba(255,255,255,0.04)', 
-            borderRadius: '24px', 
-            padding: '30px 24px', 
+            background: 'linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(14, 14, 18, 0.95) 100%)', 
+            border: '1px solid rgba(255, 255, 255, 0.07)', 
+            borderRadius: '28px', 
+            padding: '24px 20px', 
             textAlign: 'center', 
             position: 'relative', 
             overflow: 'hidden',
-            boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.35)'
+            boxShadow: '0 20px 48px rgba(0, 0, 0, 0.65)'
           }}
         >
           {/* Top orange radial ambient glow */}
-          <div style={{ position: 'absolute', top: '-60px', right: '-60px', width: '180px', height: '180px', borderRadius: '50%', background: 'rgba(255, 102, 0, 0.05)', filter: 'blur(35px)', pointerEvents: 'none' }} />
+          <div style={{ position: 'absolute', top: '-70px', right: '-70px', width: '220px', height: '220px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255, 94, 0, 0.15) 0%, transparent 70%)', filter: 'blur(30px)', pointerEvents: 'none' }} />
+          <div style={{ position: 'absolute', bottom: '-80px', left: '-80px', width: '200px', height: '200px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(255, 140, 0, 0.08) 0%, transparent 70%)', filter: 'blur(35px)', pointerEvents: 'none' }} />
           
-          <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(230, 255, 45, 0.05)', border: '1px solid rgba(230, 255, 45, 0.12)', display: 'flex', alignItems: 'center', margin: '0 auto 16px auto', color: 'var(--color-mint)', justifyContent: 'center' }}>
-            <ShieldCheck size={28} />
-          </div>
+          <h4 style={{ fontSize: '19px', fontWeight: 800, color: '#ffffff', marginBottom: '8px', fontFamily: 'var(--font-display)', letterSpacing: '0.01em' }}>
+            Validação Oficial de Identidade
+          </h4>
           
-          <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'white', marginBottom: '6px', fontFamily: 'var(--font-display)', letterSpacing: '0.01em' }}>Verificação KYC Pendente</h4>
-          
-          <p style={{ fontSize: '12.5px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: '0 auto 16px auto', maxWidth: '340px' }}>
-            A parceria com a <strong>Rain Technologies</strong> e a bandeira <strong>Visa</strong> exige a comprovação de identidade para ativação do seu cartão corporativo.
+          <p style={{ fontSize: '12.5px', color: 'rgba(255, 255, 255, 0.65)', lineHeight: '1.55', margin: '0 auto 18px auto', maxWidth: '330px' }}>
+            Para liberar seu Cartão Visa Kore Titanium, é necessário confirmar seus dados de titularidade e biometria de segurança.
           </p>
 
-          {/* Active status badge with neon glow */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: 'rgba(240, 184, 63, 0.06)', border: '1px solid rgba(240, 184, 63, 0.12)', borderRadius: '20px', marginBottom: '20px' }}>
-            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--color-gold)', display: 'inline-block', boxShadow: '0 0 8px var(--color-gold)' }} />
-            <span style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-gold)', textTransform: 'uppercase', letterSpacing: '0.06em', fontFamily: 'var(--font-mono)' }}>
-              Status: {pendingKyc.status || 'PENDING_VERIFICATION'}
+          {/* Clean Formatted Status Badge */}
+          <div style={{ 
+            display: 'inline-flex', 
+            alignItems: 'center', 
+            gap: '8px', 
+            padding: '6px 16px', 
+            background: isNeedsVerification ? 'rgba(255, 140, 0, 0.08)' : 'rgba(34, 197, 94, 0.08)', 
+            border: `1px solid ${isNeedsVerification ? 'rgba(255, 140, 0, 0.25)' : 'rgba(34, 197, 94, 0.25)'}`, 
+            borderRadius: '100px', 
+            marginBottom: '22px' 
+          }}>
+            <span style={{ 
+              width: '7px', 
+              height: '7px', 
+              borderRadius: '50%', 
+              background: isNeedsVerification ? '#ff884d' : '#22c55e', 
+              display: 'inline-block', 
+              boxShadow: isNeedsVerification ? '0 0 10px #ff884d' : '0 0 10px #22c55e' 
+            }} />
+            <span style={{ 
+              fontSize: '11px', 
+              fontWeight: 800, 
+              color: isNeedsVerification ? '#ff9d5c' : '#4ade80', 
+              letterSpacing: '0.04em', 
+              fontFamily: 'var(--font-sans)' 
+            }}>
+              {isNeedsVerification ? 'Aguardando Validação Cadastral' : 'Validação em Análise'}
             </span>
           </div>
 
           {/* High-fidelity Stepper Timeline */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', margin: '8px 0 24px 0', textAlign: 'left' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', margin: '4px 0 24px 0', textAlign: 'left' }}>
             {/* Step 1: Completed */}
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(52, 199, 89, 0.02)', border: '1px solid rgba(52, 199, 89, 0.08)', borderRadius: '16px' }}>
-              <CheckCircle2 size={18} style={{ color: 'var(--color-mint)', marginTop: '2px', flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: '13px', fontWeight: 800, color: 'white', letterSpacing: '0.01em' }}>1. Cadastro do Titular Inicializado</div>
-                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '3px', lineHeight: '1.4' }}>Dados cadastrais associados com sucesso ao identificador sandbox da Rain.</div>
+            <div style={{ 
+              display: 'flex', 
+              gap: '14px', 
+              alignItems: 'center', 
+              padding: '14px 16px', 
+              background: 'rgba(34, 197, 94, 0.04)', 
+              border: '1px solid rgba(34, 197, 94, 0.16)', 
+              borderRadius: '18px' 
+            }}>
+              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'rgba(34, 197, 94, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <CheckCircle2 size={16} style={{ color: '#22c55e' }} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff' }}>1. Cadastro do Titular</div>
+                  <span style={{ fontSize: '10px', fontWeight: 800, color: '#22c55e' }}>Concluído ✓</span>
+                </div>
+                <div style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.5)', marginTop: '2px', lineHeight: '1.4' }}>
+                  Dados cadastrais vinculados com sucesso à sua conta KorePay.
+                </div>
               </div>
             </div>
 
             {/* Step 2: In Progress (Action Required) */}
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(240, 184, 63, 0.03)', border: '1px solid rgba(240, 184, 63, 0.12)', borderRadius: '16px', boxShadow: '0 0 12px rgba(240, 184, 63, 0.02)' }}>
-              <AlertCircle size={18} className="pulse-animation" style={{ color: 'var(--color-gold)', marginTop: '2px', flexShrink: 0 }} />
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <div style={{ fontSize: '13px', fontWeight: 800, color: 'white', letterSpacing: '0.01em' }}>2. Verificação de Identidade (Sumsub)</div>
-                  <span style={{ fontSize: '8px', fontWeight: 900, color: 'var(--color-gold)', background: 'rgba(240, 184, 63, 0.08)', padding: '2px 5px', borderRadius: '6px', textTransform: 'uppercase', letterSpacing: '0.02em' }}>Ação Requerida</span>
+            <div style={{ 
+              display: 'flex', 
+              gap: '14px', 
+              alignItems: 'center', 
+              padding: '14px 16px', 
+              background: 'linear-gradient(135deg, rgba(255, 94, 0, 0.08) 0%, rgba(255, 140, 0, 0.02) 100%)', 
+              border: '1.5px solid rgba(255, 94, 0, 0.28)', 
+              borderRadius: '18px', 
+              boxShadow: '0 0 20px rgba(255, 94, 0, 0.08)' 
+            }}>
+              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'rgba(255, 94, 0, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Sparkles size={16} className="pulse-animation" style={{ color: '#ff7722' }} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff' }}>2. Validação Oficial com Foto</div>
+                  <span style={{ 
+                    fontSize: '9px', 
+                    fontWeight: 900, 
+                    color: '#ff884d', 
+                    background: 'rgba(255, 140, 0, 0.12)', 
+                    padding: '2px 8px', 
+                    borderRadius: '8px', 
+                    textTransform: 'uppercase', 
+                    letterSpacing: '0.04em' 
+                  }}>
+                    Ação Requerida
+                  </span>
                 </div>
-                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '3px', lineHeight: '1.4' }}>Clique no botão abaixo para concluir o onboarding de teste em 1-clique.</div>
+                <div style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.55)', marginTop: '2px', lineHeight: '1.4' }}>
+                  Envio de documento oficial com foto e biometria facial de segurança.
+                </div>
               </div>
             </div>
 
-            {/* Step 3: Locked (Waiting for KYC approval) */}
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', padding: '12px 16px', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.02)', borderRadius: '16px', opacity: 0.45 }}>
-              <Lock size={18} style={{ color: 'var(--color-text-muted)', marginTop: '2px', flexShrink: 0 }} />
-              <div>
-                <div style={{ fontSize: '13px', fontWeight: 800, color: 'rgba(255,255,255,0.8)', letterSpacing: '0.01em' }}>3. Emissão do Cartão</div>
-                <div style={{ fontSize: '11px', color: 'var(--color-text-muted)', marginTop: '3px', lineHeight: '1.4' }}>Geração de número virtual on-chain com limite corporativo ativo.</div>
+            {/* Step 3: Locked */}
+            <div style={{ 
+              display: 'flex', 
+              gap: '14px', 
+              alignItems: 'center', 
+              padding: '14px 16px', 
+              background: 'rgba(255, 255, 255, 0.015)', 
+              border: '1px solid rgba(255, 255, 255, 0.04)', 
+              borderRadius: '18px', 
+              opacity: 0.5 
+            }}>
+              <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: 'rgba(255, 255, 255, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <Lock size={15} style={{ color: 'rgba(255, 255, 255, 0.4)' }} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 800, color: 'rgba(255, 255, 255, 0.7)' }}>3. Emissão do Cartão Visa Titanium</div>
+                  <span style={{ fontSize: '9px', fontWeight: 700, color: 'rgba(255, 255, 255, 0.35)' }}>Aguardando</span>
+                </div>
+                <div style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.4)', marginTop: '2px', lineHeight: '1.4' }}>
+                  Liberação instantânea do cartão virtual no app e limites ativos.
+                </div>
               </div>
             </div>
           </div>
 
-
-
           {/* Control Actions */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {pendingKyc.verificationUrl && (
-              <a 
-                href={pendingKyc.verificationUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="btn btn-primary"
+              <button 
+                type="button"
+                onClick={() => {
+                  const url = pendingKyc.verificationUrl;
+                  if (!url) return;
+                  if (typeof window !== 'undefined' && (window as any).Telegram?.WebApp?.openLink) {
+                    (window as any).Telegram.WebApp.openLink(url, { try_instant_view: false });
+                  } else {
+                    window.location.href = url;
+                  }
+                }}
+                className="fintech-btn-primary"
                 style={{
-                  height: '48px',
-                  fontWeight: 800,
+                  height: '52px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  borderRadius: '14px',
-                  textDecoration: 'none',
-                  background: 'linear-gradient(135deg, #00e5a3, #00b87c)',
-                  color: '#000',
-                  fontSize: '13px'
+                  fontSize: '14px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  width: '100%',
+                  borderRadius: '16px',
+                  boxShadow: '0 8px 24px rgba(255, 94, 0, 0.35)'
                 }}
               >
-                Completar Verificação Visa (1-Clique) →
-              </a>
+                <span>Iniciar Validação de Identidade Visa</span>
+                <ArrowRight size={16} />
+              </button>
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
-            <button 
-              type="button"
-              className="btn btn-secondary" 
-              onClick={() => checkApplicationStatus(pendingKyc.userId)}
-              disabled={checkingKyc}
-              style={{ height: '48px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px' }}
-            >
-              <RefreshCw size={14} className={checkingKyc ? 'spin-animation' : ''} />
-              {checkingKyc ? 'Sincronizando...' : 'Sincronizar KYC'}
-            </button>
+              <button 
+                type="button"
+                className="btn btn-secondary" 
+                onClick={() => checkApplicationStatus(pendingKyc.userId)}
+                disabled={checkingKyc}
+                style={{ 
+                  height: '46px', 
+                  fontWeight: 700, 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  justifyContent: 'center', 
+                  gap: '8px', 
+                  borderRadius: '14px',
+                  fontSize: '12.5px'
+                }}
+              >
+                <RefreshCw size={14} className={checkingKyc ? 'spin-animation' : ''} />
+                {checkingKyc ? 'Atualizando...' : 'Atualizar Status'}
+              </button>
 
-            <button 
-              type="button"
-              className="btn btn-secondary" 
-              onClick={() => {
-                if (confirm('Tem certeza que deseja reiniciar o onboarding? Isso apagará o ID local deste e-mail.')) {
-                  localStorage.removeItem(`rain_user_id_${userWallet.email || 'user'}`);
-                  setPendingKyc(null);
-                  setCard(null);
-                  logAction('info', 'Onboarding de cartão reiniciado pelo usuário.');
-                }
-              }}
-              style={{ height: '48px', fontWeight: 'bold', background: 'rgba(255,51,68,0.02)', borderColor: 'rgba(255,51,68,0.08)', color: 'var(--color-red)', borderRadius: '14px' }}
-            >
-              Reiniciar
-            </button>
+              <button 
+                type="button"
+                className="btn btn-secondary" 
+                onClick={() => {
+                  if (confirm('Deseja reiniciar seu cadastro para preencher novamente?')) {
+                    localStorage.removeItem(`rain_user_id_${userWallet.email || 'user'}`);
+                    setPendingKyc(null);
+                    setCard(null);
+                    logAction('info', 'Cadastro de cartão reiniciado pelo titular.');
+                  }
+                }}
+                style={{ 
+                  height: '46px', 
+                  fontWeight: 700, 
+                  background: 'rgba(255, 51, 68, 0.04)', 
+                  borderColor: 'rgba(255, 51, 68, 0.15)', 
+                  color: 'var(--color-red)', 
+                  borderRadius: '14px',
+                  fontSize: '12.5px'
+                }}
+              >
+                Recomeçar
+              </button>
+            </div>
+
+            {/* Security Guarantee */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', marginTop: '6px', color: 'rgba(255, 255, 255, 0.35)', fontSize: '11px' }}>
+              <Lock size={12} />
+              <span>Ambiente criptografado · Emissão Oficial Visa</span>
             </div>
           </div>
         </div>
@@ -859,7 +1063,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   if (!card) {
     return (
       <div className="fade-in" style={{ width: '100%', textAlign: 'center', padding: '32px 16px', background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.04)', borderRadius: '20px' }}>
-        <div style={{ width: '56px', height: '56px', borderRadius: '18px', background: 'rgba(0, 229, 163, 0.05)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: 'var(--color-mint)' }}>
+        <div style={{ width: '56px', height: '56px', borderRadius: '18px', background: 'rgba(255, 94, 0, 0.08)', border: '1px solid rgba(255, 94, 0, 0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: '#ff6600' }}>
           <CreditCard size={28} />
         </div>
         <h4 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', margin: '0 0 8px', fontFamily: 'var(--font-display)' }}>Cartão Virtual Corporativo</h4>
@@ -876,13 +1080,13 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
         <button 
           onClick={() => fetchCardStatus()}
-          className="btn btn-primary"
-          style={{ width: '100%', height: '52px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px' }}
+          className="fintech-btn-primary"
+          style={{ width: '100%', height: '52px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '16px', cursor: 'pointer' }}
           disabled={loading}
         >
           {loading ? (
             <>
-              <RefreshCw size={16} className="spin-animation" />
+              <div className="fintech-spinner" style={{ width: 18, height: 18, borderWidth: 2 }} />
               Sincronizando com a Visa...
             </>
           ) : (
@@ -893,147 +1097,196 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     );
   }
 
-  // ACTIVE CARD DASHBOARD VIEW
+  // ACTIVE CARD DASHBOARD VIEW (Reference: Horizontal Orange Visa Card)
   return (
-    <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box' }}>
+    <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box', paddingBottom: '140px' }}>
       
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ fontSize: '24px', fontWeight: 800, color: '#fff', margin: 0, fontFamily: 'var(--font-display)' }}>Cartão</h2>
-        <span style={{ fontSize: '18px', cursor: 'pointer', opacity: 0.8 }}>🔔</span>
-      </div>
-      <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', margin: '0 0 4px', marginTop: '-12px', textAlign: 'left' }}>
-        Gerencie seu poder de compra global.
-      </p>
-
-      {/* 1. Purple Gradient Virtual Card */}
-      <div 
-        className="shift-carbon-card"
-        style={{ 
-          padding: '24px', 
-          position: 'relative',
-          overflow: 'hidden',
-          aspectRatio: '1.586/1',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          background: 'linear-gradient(135deg, rgb(122, 38, 248) 0%, rgb(74, 0, 224) 100%)',
-          borderRadius: '24px',
-          boxShadow: '0 12px 36px rgba(122, 38, 248, 0.25), inset 0 1px 1px rgba(255,255,255,0.25)',
-          border: 'none',
-          boxSizing: 'border-box'
-        }}
-      >
-        {/* Contactless payment wave icon */}
-        <div style={{ position: 'absolute', top: '24px', right: '24px', opacity: 0.8, color: '#fff', zIndex: 2 }}>
-          <span style={{ fontSize: '16px' }}>📶</span>
-        </div>
-
-        {/* Golden Card Chip */}
-        <div style={{ 
-          width: '38px', 
-          height: '28px', 
-          borderRadius: '6px', 
-          background: 'linear-gradient(135deg, #ffd700 0%, #ffa500 100%)', 
-          border: '1px solid rgba(0,0,0,0.1)', 
-          position: 'relative',
-          zIndex: 2,
-          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.4)'
-        }}>
-          <div style={{ position: 'absolute', width: '100%', height: '1px', background: 'rgba(0,0,0,0.15)', top: '14px' }} />
-          <div style={{ position: 'absolute', height: '100%', width: '1px', background: 'rgba(0,0,0,0.15)', left: '19px' }} />
-        </div>
-
-        {/* Card Type Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '-10px', zIndex: 2 }}>
-          <span style={{ fontSize: '9px', fontWeight: 800, color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase', letterSpacing: '0.12em' }}>VIRTUAL CARD</span>
-          <span style={{ fontSize: '11px', fontWeight: 700, color: '#fff', opacity: 0.9 }}>Premium Card</span>
-        </div>
-
-        {/* Card Number */}
+      {/* ── 1. Horizontal Visa Card (Aspect Ratio ~ 1.586, Orange Flame Only) ── */}
+      <div style={{ position: 'relative', margin: '4px auto 0 auto', width: '100%', maxWidth: '342px' }}>
         <div 
-          onClick={() => copyToClipboard(cardSecrets?.pan || card.cardNumber, 'NUMBER')}
-          title="Clique para copiar"
-          style={{ 
-            fontSize: '19px', 
-            fontWeight: 'bold', 
-            color: '#fff', 
-            fontFamily: 'var(--font-mono)', 
-            letterSpacing: '0.12em', 
-            margin: '8px 0',
+          className="horizontal-card-container horizontal-card-flame"
+          onClick={() => {
+            setSecretsModalOpen(true);
+            if (!cardSecrets) handleFetchSecrets();
+          }}
+          style={{ cursor: 'pointer', zIndex: 1 }}
+          title="Toque no cartão para ver os dados confidenciais"
+        >
+          <div className="horizontal-card-sheen" />
+
+          {/* Top Row: Chip, Contactless & Brand */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '22px 24px 0 24px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div className="golden-emv-chip" style={{ width: '40px', height: '30px' }} />
+              <span style={{ fontSize: '16px', opacity: 0.85, color: '#fff' }}>📶</span>
+            </div>
+            <div style={{ 
+              fontSize: '14px', 
+              fontWeight: 900, 
+              letterSpacing: '2.5px', 
+              color: 'rgba(255, 255, 255, 0.95)', 
+              fontFamily: 'var(--font-display)' 
+            }}>
+              KOREPAY
+            </div>
+          </div>
+
+          {/* Card Middle: Masked PAN (NEVER revealed directly on card front) */}
+          <div style={{
+            padding: '26px 24px 0 24px',
+            textAlign: 'left',
+            fontFamily: 'var(--font-mono)',
+            fontSize: '18px',
+            fontWeight: 800,
+            letterSpacing: '0.14em',
+            color: '#ffffff',
+            textShadow: '0 2px 8px rgba(0,0,0,0.6)'
+          }}>
+            ••••  ••••  ••••  {card.cardNumber.slice(-4)}
+          </div>
+
+          {/* Bottom Row: Titular, Exp & VISA Logo */}
+          <div style={{ 
+            display: 'flex', 
+            justifyContent: 'space-between', 
+            alignItems: 'flex-end', 
+            padding: '18px 24px 0 24px' 
+          }}>
+            <div>
+              <div style={{ fontSize: '8px', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>
+                TITULAR
+              </div>
+              <div style={{ fontSize: '12px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.04em' }}>
+                {userWallet.email?.split('@')[0]?.toUpperCase() || 'TITULAR DO CARTÃO'}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+              <div>
+                <div style={{ fontSize: '8px', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>
+                  VALIDADE
+                </div>
+                <div style={{ fontSize: '11px', fontWeight: 800, color: '#ffffff', fontFamily: 'var(--font-mono)' }}>
+                  {card.expiryDate}
+                </div>
+              </div>
+
+              <div style={{ 
+                fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif', 
+                fontWeight: 900, 
+                fontStyle: 'italic', 
+                fontSize: '26px', 
+                letterSpacing: '1px', 
+                color: '#ffffff',
+                lineHeight: 1
+              }}>
+                VISA
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── 2. Card Title & Description ── */}
+      <div style={{ textAlign: 'center', margin: '4px 0 2px 0' }}>
+        <h3 style={{ fontSize: '20px', fontWeight: 800, color: '#ffffff', margin: '0 0 6px 0', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}>
+          Cartão Virtual Visa
+        </h3>
+        <p style={{ fontSize: '12.5px', color: '#8c929c', lineHeight: 1.5, margin: '0 auto', maxWidth: '290px', fontFamily: 'var(--font-sans)' }}>
+          Pagamentos internacionais no débito usando seu saldo em USDT com aprovação instantânea.
+        </p>
+      </div>
+
+      {/* ── 3. Main Action Button: Ver Detalhes do Cartão (Solid Pill) ── */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <button
+          type="button"
+          onClick={() => {
+            setSecretsModalOpen(true);
+            if (!cardSecrets) handleFetchSecrets();
+          }}
+          disabled={fetchingSecrets}
+          style={{
+            width: '100%',
+            height: '50px',
+            background: '#ffffff',
+            color: '#06070a',
+            border: 'none',
+            borderRadius: '25px',
+            fontSize: '14px',
+            fontWeight: 800,
+            cursor: fetchingSecrets ? 'not-allowed' : 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            fontFamily: 'var(--font-display)',
+            boxShadow: '0 4px 20px rgba(255, 255, 255, 0.18)',
+            transition: 'all 0.2s',
+            opacity: fetchingSecrets ? 0.7 : 1
+          }}
+        >
+          {fetchingSecrets ? (
+            <>
+              <div className="fintech-spinner" style={{ width: 15, height: 15, borderWidth: 2 }} />
+              <span>Descriptografando Dados...</span>
+            </>
+          ) : (
+            'Ver Detalhes do Cartão'
+          )}
+        </button>
+
+        {/* Apple Wallet Quick CTA */}
+        <button
+          type="button"
+          onClick={() => {
+            setSecretsModalOpen(true);
+            if (!cardSecrets) handleFetchSecrets();
+          }}
+          style={{
+            width: '100%',
+            height: '46px',
+            background: '#0a0b0e',
+            color: '#ffffff',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            borderRadius: '23px',
+            fontSize: '13px',
+            fontWeight: 700,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
+            justifyContent: 'center',
             gap: '8px',
-            zIndex: 2
+            transition: 'background 0.2s'
           }}
         >
-          <span>
-            {revealSensitive && cardSecrets?.pan
-              ? cardSecrets.pan.replace(/(\d{4})/g, '$1 ').trim()
-              : revealSensitive
-              ? card.cardNumber
-              : `•••• •••• •••• ${card.cardNumber.slice(-4)}`}
-          </span>
-          {copiedText === 'NUMBER' ? <Check size={14} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} style={{ opacity: 0.4 }} />}
-        </div>
-
-        {/* Expiry, CVV and Network Logo */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', zIndex: 2 }}>
-          <div style={{ display: 'flex', gap: '20px' }}>
-            <div>
-              <span style={{ fontSize: '6.5px', color: 'rgba(255,255,255,0.4)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '2px' }}>EXPIRA EM</span>
-              <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#fff', fontFamily: 'var(--font-mono)' }}>{card.expiryDate}</span>
-            </div>
-            <div>
-              <span style={{ fontSize: '6.5px', color: 'rgba(255,255,255,0.4)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '2px' }}>CVV</span>
-              <span 
-                onClick={() => setRevealSensitive(!revealSensitive)}
-                style={{ fontSize: '11px', fontWeight: 'bold', color: '#fff', fontFamily: 'var(--font-mono)', cursor: 'pointer', borderBottom: '1px dotted rgba(255,255,255,0.4)' }}
-              >
-                {revealSensitive ? (cardSecrets?.cvc || card.cvv) : '•••'}
-              </span>
-            </div>
-          </div>
-          <div style={{ fontStyle: 'italic', fontWeight: 900, fontSize: '20px', color: '#fff', opacity: 0.9, letterSpacing: '-0.05em', lineHeight: 1 }}>
-            SHIFT
-          </div>
-        </div>
+          <span style={{ fontSize: '16px' }}></span>
+          <span>Adicionar à Apple Wallet</span>
+        </button>
       </div>
 
-      {/* 2. Quick Action Cards (Bloquear / Detalhes) */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+      {/* ── 4. Quick Controls: Bloquear & Alterar PIN ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
         
         {/* Action: Bloquear */}
         <div 
           onClick={handleToggleFreeze}
           style={{ 
             display: 'flex', 
-            flexDirection: 'column',
             alignItems: 'center', 
             justifyContent: 'center', 
-            gap: '6px', 
-            padding: '12px 6px',
-            borderRadius: '18px', 
-            background: 'rgba(255,255,255,0.015)', 
-            border: '1px solid rgba(255,255,255,0.04)', 
+            gap: '8px', 
+            padding: '12px 14px',
+            borderRadius: '16px', 
+            background: 'rgba(255,255,255,0.02)', 
+            border: '1px solid rgba(255,255,255,0.05)', 
             color: '#ffffff', 
             cursor: togglingStatus ? 'not-allowed' : 'pointer',
-            transition: 'all 0.2s',
-            textAlign: 'center'
+            transition: 'all 0.2s'
           }}
-          onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}
-          onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.015)'}
         >
-          <div style={{
-            width: '32px', height: '32px', borderRadius: '50%',
-            background: card.status === 'ACTIVE' ? 'rgba(239,68,68,0.1)' : 'rgba(0,229,163,0.1)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: card.status === 'ACTIVE' ? '#ff3b30' : 'var(--color-mint)',
-            marginBottom: '4px'
-          }}>
-            <Lock size={16} />
-          </div>
-          <span style={{ fontSize: '12px', fontWeight: 700 }}>
+          <Lock size={15} color={card.status === 'ACTIVE' ? '#ff3b30' : '#ff884d'} />
+          <span style={{ fontSize: '12.5px', fontWeight: 700 }}>
             {card.status === 'ACTIVE' ? 'Bloquear' : 'Desbloquear'}
           </span>
         </div>
@@ -1047,168 +1300,223 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           }}
           style={{ 
             display: 'flex', 
-            flexDirection: 'column',
             alignItems: 'center', 
             justifyContent: 'center', 
-            gap: '6px', 
-            padding: '12px 6px',
-            borderRadius: '18px', 
-            background: isChangingPin ? 'rgba(0,229,163,0.08)' : 'rgba(255,255,255,0.015)', 
-            border: isChangingPin ? '1px solid rgba(0,229,163,0.25)' : '1px solid rgba(255,255,255,0.04)', 
+            gap: '8px', 
+            padding: '12px 14px',
+            borderRadius: '16px', 
+            background: isChangingPin ? 'rgba(255,85,0,0.1)' : 'rgba(255,255,255,0.02)', 
+            border: isChangingPin ? '1px solid rgba(255,85,0,0.3)' : '1px solid rgba(255,255,255,0.05)', 
             color: '#ffffff', 
             cursor: 'pointer',
-            transition: 'all 0.2s',
-            textAlign: 'center'
+            transition: 'all 0.2s'
           }}
-          onMouseEnter={(e) => { if (!isChangingPin) e.currentTarget.style.background = 'rgba(255,255,255,0.03)' }}
-          onMouseLeave={(e) => { if (!isChangingPin) e.currentTarget.style.background = 'rgba(255,255,255,0.015)' }}
         >
-          <div style={{
-            width: '32px', height: '32px', borderRadius: '50%',
-            background: 'rgba(255,255,255,0.05)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: '#fff',
-            marginBottom: '4px'
-          }}>
-            <ShieldCheck size={16} />
-          </div>
-          <span style={{ fontSize: '12px', fontWeight: 700 }}>Alterar PIN</span>
-        </div>
-
-        {/* Action: Detalhes / Secrets */}
-        <div 
-          onClick={handleFetchSecrets}
-          style={{ 
-            display: 'flex', 
-            flexDirection: 'column',
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            gap: '6px', 
-            padding: '12px 6px',
-            borderRadius: '18px', 
-            background: secretsModalOpen ? 'rgba(0,229,163,0.08)' : 'rgba(255,255,255,0.015)', 
-            border: secretsModalOpen ? '1px solid rgba(0,229,163,0.25)' : '1px solid rgba(255,255,255,0.04)', 
-            color: '#ffffff', 
-            cursor: fetchingSecrets ? 'not-allowed' : 'pointer',
-            transition: 'all 0.2s',
-            textAlign: 'center',
-            opacity: fetchingSecrets ? 0.7 : 1
-          }}
-          onMouseEnter={(e) => { if (!secretsModalOpen) e.currentTarget.style.background = 'rgba(255,255,255,0.03)' }}
-          onMouseLeave={(e) => { if (!secretsModalOpen) e.currentTarget.style.background = 'rgba(255,255,255,0.015)' }}
-        >
-          <div style={{
-            width: '32px', height: '32px', borderRadius: '50%',
-            background: 'rgba(255,255,255,0.05)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: '#fff',
-            marginBottom: '4px'
-          }}>
-            {fetchingSecrets ? <RefreshCw size={16} className="spin-animation" /> : <Unlock size={16} />}
-          </div>
-          <span style={{ fontSize: '12px', fontWeight: 700 }}>
-            {fetchingSecrets ? 'Buscando...' : 'Detalhes'}
-          </span>
+          <ShieldCheck size={15} color="#ffffff" />
+          <span style={{ fontSize: '12.5px', fontWeight: 700 }}>Alterar PIN</span>
         </div>
 
       </div>
 
-      {/* Secrets Display Box */}
-      {secretsModalOpen && cardSecrets && (
+      {/* ── 5. Fixed Modal: Detalhes do Cartão com Cópia Individual ── */}
+      {secretsModalOpen && (
         <div 
           className="fade-in"
           style={{
-            background: 'rgba(15, 15, 20, 0.98)',
-            border: '1px solid rgba(0, 229, 163, 0.35)',
-            borderRadius: '20px',
-            padding: '20px',
-            color: '#fff',
-            boxShadow: '0 12px 40px rgba(0,0,0,0.6)',
-            textAlign: 'left'
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(0, 0, 0, 0.85)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px'
           }}
+          onClick={() => setSecretsModalOpen(false)}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <ShieldCheck size={20} color="#00e5a3" />
-              <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800 }}>Dados Reais do Cartão Visa</h4>
-            </div>
-            <button 
-              onClick={() => setSecretsModalOpen(false)}
-              style={{ background: 'none', border: 'none', color: '#888', cursor: 'pointer', fontSize: '18px' }}
-            >
-              ✕
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {/* PAN */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-              <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Número do Cartão (16 Dígitos)</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '16px', fontWeight: 'bold', letterSpacing: '0.1em', fontFamily: 'var(--font-mono)', color: '#00e5a3' }}>
-                  {cardSecrets.pan ? cardSecrets.pan.replace(/(\d{4})/g, '$1 ').trim() : 'N/A'}
-                </span>
-                <button
-                  onClick={() => copyToClipboard(cardSecrets.pan, 'NUMBER')}
-                  style={{
-                    background: copiedText === 'NUMBER' ? 'rgba(0,229,163,0.2)' : 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(0,229,163,0.3)',
-                    color: '#fff',
-                    borderRadius: '8px',
-                    padding: '6px 12px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px'
-                  }}
-                >
-                  {copiedText === 'NUMBER' ? <Check size={12} color="#00e5a3" /> : <Copy size={12} />}
-                  {copiedText === 'NUMBER' ? 'Copiado!' : 'Copiar'}
-                </button>
-              </div>
-            </div>
-
-            {/* EXP & CVV */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px', textTransform: 'uppercase' }}>Validade</div>
-                <div style={{ fontSize: '16px', fontWeight: 'bold', fontFamily: 'var(--font-mono)' }}>{card.expiryDate}</div>
-              </div>
-              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                <div style={{ fontSize: '11px', color: '#888', marginBottom: '4px', textTransform: 'uppercase' }}>Código CVV</div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '16px', fontWeight: 'bold', fontFamily: 'var(--font-mono)', color: '#00e5a3' }}>
-                    {cardSecrets.cvc || 'N/A'}
-                  </span>
-                  <button
-                    onClick={() => {
-                      if (cardSecrets.cvc) {
-                        navigator.clipboard.writeText(cardSecrets.cvc);
-                        setCopiedText('ADDRESS');
-                        setTimeout(() => setCopiedText(null), 2000);
-                      }
-                    }}
-                    style={{
-                      background: copiedText === 'ADDRESS' ? 'rgba(0,229,163,0.2)' : 'rgba(255,255,255,0.08)',
-                      border: '1px solid rgba(0,229,163,0.3)',
-                      color: '#fff',
-                      borderRadius: '8px',
-                      padding: '4px 8px',
-                      fontSize: '11px',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {copiedText === 'ADDRESS' ? '✓' : 'Copiar'}
-                  </button>
+          <div 
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '380px',
+              background: '#0d0d12',
+              border: '1px solid rgba(255, 94, 0, 0.3)',
+              borderRadius: '24px',
+              padding: '24px 20px',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.9), 0 0 30px rgba(255,94,0,0.15)',
+              textAlign: 'left',
+              color: '#ffffff',
+              boxSizing: 'border-box'
+            }}
+          >
+            {/* Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'rgba(255, 94, 0, 0.12)', border: '1px solid rgba(255, 94, 0, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <ShieldCheck size={18} color="#ff6600" />
+                </div>
+                <div>
+                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800, fontFamily: 'var(--font-display)', color: '#ffffff' }}>Dados do Cartão</h4>
+                  <span style={{ fontSize: '11px', color: '#888' }}>Copie individualmente cada campo</span>
                 </div>
               </div>
+              <button 
+                type="button"
+                onClick={() => setSecretsModalOpen(false)}
+                style={{ 
+                  background: 'rgba(255,255,255,0.06)', 
+                  border: 'none', 
+                  color: '#fff', 
+                  cursor: 'pointer', 
+                  width: '32px', 
+                  height: '32px', 
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '16px' 
+                }}
+              >
+                ✕
+              </button>
             </div>
 
-            <div style={{ fontSize: '11px', color: '#8a8f98', lineHeight: 1.5, background: 'rgba(0, 229, 163, 0.05)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(0,229,163,0.15)' }}>
-              🔒 <strong>Cartão Visa Virtual Ativo:</strong> Você já pode copiar esses dados e cadastrar na sua <strong>Apple Wallet</strong>, Google Pay ou usar em qualquer estabelecimento online.
-            </div>
+            {fetchingSecrets && !cardSecrets ? (
+              <div style={{ padding: '40px 0', textAlign: 'center' }}>
+                <div className="fintech-spinner" style={{ width: 28, height: 28, margin: '0 auto 14px' }} />
+                <div style={{ fontSize: '13px', color: '#888' }}>Descriptografando dados de segurança...</div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {/* 1. Número do Cartão */}
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                  <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
+                    Número do Cartão (16 Dígitos)
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '15px', fontWeight: 800, letterSpacing: '0.08em', fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
+                      {cardSecrets?.pan ? cardSecrets.pan.replace(/(\d{4})/g, '$1 ').trim() : card.cardNumber}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(cardSecrets?.pan || card.cardNumber, 'NUMBER')}
+                      style={{
+                        background: copiedText === 'NUMBER' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
+                        border: '1px solid rgba(255,94,0,0.3)',
+                        color: copiedText === 'NUMBER' ? '#ff9d5c' : '#ffffff',
+                        borderRadius: '8px',
+                        padding: '6px 10px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      {copiedText === 'NUMBER' ? <Check size={12} color="#ff884d" /> : <Copy size={12} />}
+                      {copiedText === 'NUMBER' ? 'Copiado!' : 'Copiar'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Nome do Titular */}
+                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                  <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
+                    Nome do Titular
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.04em' }}>
+                      {userWallet.email?.split('@')[0]?.toUpperCase() || 'TITULAR DO CARTÃO'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(userWallet.email?.split('@')[0]?.toUpperCase() || 'TITULAR', 'NAME')}
+                      style={{
+                        background: copiedText === 'NAME' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
+                        border: '1px solid rgba(255,94,0,0.3)',
+                        color: copiedText === 'NAME' ? '#ff9d5c' : '#ffffff',
+                        borderRadius: '8px',
+                        padding: '6px 10px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      {copiedText === 'NAME' ? <Check size={12} color="#ff884d" /> : <Copy size={12} />}
+                      {copiedText === 'NAME' ? 'Copiado!' : 'Copiar'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* 3. Grid: Validade & CVV */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  {/* Validade */}
+                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                    <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
+                      Validade
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
+                        {card.expiryDate}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(card.expiryDate, 'EXP')}
+                        style={{
+                          background: copiedText === 'EXP' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
+                          border: '1px solid rgba(255,94,0,0.3)',
+                          color: copiedText === 'EXP' ? '#ff9d5c' : '#ffffff',
+                          borderRadius: '8px',
+                          padding: '4px 8px',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {copiedText === 'EXP' ? '✓' : 'Copiar'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* CVV */}
+                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                    <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
+                      Código CVV
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
+                        {cardSecrets?.cvc || card.cvv || '•••'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(cardSecrets?.cvc || card.cvv || '', 'CVV')}
+                        style={{
+                          background: copiedText === 'CVV' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
+                          border: '1px solid rgba(255,94,0,0.3)',
+                          color: copiedText === 'CVV' ? '#ff9d5c' : '#ffffff',
+                          borderRadius: '8px',
+                          padding: '4px 8px',
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {copiedText === 'CVV' ? '✓' : 'Copiar'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: '11px', color: '#8a8f98', lineHeight: 1.5, background: 'rgba(255, 94, 0, 0.05)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(255, 94, 0, 0.15)', marginTop: '4px' }}>
+                  🔒 <strong>Segurança:</strong> Nunca compartilhe os dados com terceiros. Use para compras digitais ou vincule à sua <strong>Apple Wallet</strong>.
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1262,8 +1570,8 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
           <button 
             type="submit" 
-            className="btn btn-primary"
-            style={{ width: '100%', height: '44px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '12px' }}
+            className="fintech-btn-primary"
+            style={{ width: '100%', height: '44px', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '12px', cursor: 'pointer' }}
             disabled={pinSubmitting || newPin.length !== 4}
           >
             {pinSubmitting ? 'Atualizando...' : 'Confirmar Novo PIN'}
@@ -1286,12 +1594,6 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         {/* Title row */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: '11px', color: 'var(--color-text-gray)', fontWeight: 800, letterSpacing: '0.05em' }}>LIMITE DISPONÍVEL</span>
-          <span 
-            onClick={() => alert(`Seu limite de crédito atual é de $${card.spendingLimit.toFixed(2)} USD mensais. Para aumentar o limite, recarregue saldo na carteira.`)}
-            style={{ fontSize: '11px', fontWeight: 800, color: 'var(--color-mint)', cursor: 'pointer', letterSpacing: '0.05em' }}
-          >
-            AJUSTAR
-          </span>
         </div>
 
         {/* Large bold limit value */}
@@ -1305,8 +1607,8 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             style={{ 
               width: `${Math.min((card.spentAmount / card.spendingLimit) * 100, 100)}%`, 
               height: '100%', 
-              background: 'var(--color-mint)', 
-              boxShadow: '0 0 8px rgba(0, 229, 163, 0.25)',
+              background: 'linear-gradient(90deg, #ff5e00, #ff884d)', 
+              boxShadow: '0 0 10px rgba(255, 94, 0, 0.4)',
               borderRadius: '100px',
               transition: 'width 0.4s ease'
             }} 
@@ -1320,52 +1622,6 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         </div>
 
       </div>
-
-      {/* Recarga box */}
-      {card.depositAddress && (
-        <div style={{ background: 'rgba(255, 255, 255, 0.01)', border: '1px solid rgba(255, 255, 255, 0.04)', borderRadius: '18px', padding: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <QrCode size={14} style={{ color: '#ff6600' }} />
-              <span style={{ fontSize: '12px', fontWeight: 'bold', color: 'white' }}>Recarga Imediata</span>
-            </div>
-            
-            {/* Highly polished premium network tags */}
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <span style={{ fontSize: '8.5px', fontWeight: 900, background: 'rgba(40, 160, 240, 0.08)', color: '#38b0ff', border: '1px solid rgba(40, 160, 240, 0.15)', padding: '2px 7px', borderRadius: '8px', textTransform: 'uppercase', fontFamily: 'var(--font-mono)', letterSpacing: '0.02em' }}>Arbitrum</span>
-              <span style={{ fontSize: '8.5px', fontWeight: 900, background: 'rgba(160, 120, 255, 0.08)', color: '#b890ff', border: '1px solid rgba(160, 120, 255, 0.15)', padding: '2px 7px', borderRadius: '8px', textTransform: 'uppercase', fontFamily: 'var(--font-mono)', letterSpacing: '0.02em' }}>Ethereum</span>
-            </div>
-          </div>
-          <span style={{ fontSize: '11px', color: '#8c8e8d', display: 'block', lineHeight: '1.45', marginBottom: '12px' }}>
-            Transfira <strong>USDT</strong> via rede <strong>Arbitrum One</strong> (recomendada por ter taxas baixas) ou <strong>Ethereum</strong> para este endereço para elevar o limite:
-          </span>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-            <span 
-              style={{ 
-                fontFamily: 'var(--font-mono)', 
-                fontSize: '10px', 
-                color: '#fff', 
-                background: 'rgba(0,0,0,0.2)', 
-                padding: '8px 10px', 
-                borderRadius: '10px', 
-                border: '1px solid rgba(255,255,255,0.03)',
-                wordBreak: 'break-all',
-                flex: 1
-              }}
-            >
-              {card.depositAddress}
-            </span>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ padding: '8px 10px', fontSize: '11px', flexShrink: 0, height: '32px', minHeight: '32px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}
-              onClick={() => copyToClipboard(card.depositAddress, 'ADDRESS')}
-            >
-              {copiedText === 'ADDRESS' ? <Check size={12} style={{ color: 'var(--color-mint)' }} /> : <Copy size={12} />}
-            </button>
-          </div>
-        </div>
-      )}
 
     </div>
   );
