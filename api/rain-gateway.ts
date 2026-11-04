@@ -763,6 +763,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!email || !firstName || !lastName) {
         return res.status(400).json({ error: 'Dados incompletos: nome, sobrenome e e-mail são obrigatórios.' });
       }
+      if (email.toLowerCase().endsWith('@korepay.com') || email.toLowerCase().startsWith('didprivy')) {
+        return res.status(400).json({ error: 'Por favor, informe seu e-mail pessoal real. Não é permitido utilizar e-mails temporários do sistema.' });
+      }
       const isSandbox = RAIN_API_URL.includes('-dev') || RAIN_API_URL.includes('sandbox');
       const rawIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.socket.remoteAddress || '203.0.113.10';
       const ipAddress = (!rawIp || rawIp.includes('127.0.0.1') || rawIp === '::1') ? '203.0.113.10' : rawIp;

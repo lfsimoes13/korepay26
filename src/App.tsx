@@ -152,6 +152,7 @@ const getPrivyEmail = (u: any): string => {
     // Fetch KYC status and bootstrap ledger
     let dbUsername = '';
     let dbFullName = '';
+    let dbEmail = '';
     let hasPasskey = false;
     let dbKycStatus = 'PENDING';
     try {
@@ -171,6 +172,7 @@ const getPrivyEmail = (u: any): string => {
       const kycData = await kycRes.json();
       dbUsername = kycData.username || '';
       dbFullName = kycData.fullName || '';
+      dbEmail = kycData.email || kycData.real_email || '';
       hasPasskey = !!kycData.hasPasskey;
       dbKycStatus = kycData.kycStatus || 'PENDING';
       
@@ -217,10 +219,13 @@ const getPrivyEmail = (u: any): string => {
       : (isCleanHandle(tgUsername) ? tgUsername : (email && email.includes('@') && !email.startsWith('didprivy') && !email.endsWith('@korepay.com') ? email.split('@')[0] : undefined));
 
     const validFullName = (typeof dbFullName === 'string' && dbFullName.trim()) ? dbFullName.trim() : (tgFullName || undefined);
+    const realEmail = (resolvedEmail && !resolvedEmail.endsWith('@korepay.com') && !resolvedEmail.startsWith('didprivy'))
+      ? resolvedEmail
+      : ((dbEmail && !dbEmail.endsWith('@korepay.com') && !dbEmail.startsWith('didprivy')) ? dbEmail : '');
 
     const appUser: AppUser = {
       userId: user.id,
-      email,
+      email: realEmail || email,
       solanaAddress,
       username: validUsername,
       fullName: validFullName,
@@ -344,7 +349,7 @@ const getPrivyEmail = (u: any): string => {
     return (
       <KYCScreen
         userId={user!.id}
-        userEmail={getPrivyEmail(user) || currentUser?.email || ''}
+        userEmail={(!currentUser?.email?.endsWith('@korepay.com') && !currentUser?.email?.startsWith('didprivy')) ? (currentUser?.email || '') : (getPrivyEmail(user) || '')}
         initialUsername={currentUser?.username}
         initialFullName={currentUser?.fullName}
         onApproved={async () => {

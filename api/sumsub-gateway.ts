@@ -628,20 +628,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       // 3. Update the username, fullName, and telegramId inside kyc_data
       const cleanFullName = typeof fullName === 'string' ? fullName.trim() : '';
+      const reqEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+      const isReal = reqEmail && reqEmail.includes('@') && !reqEmail.endsWith('@korepay.com') && !reqEmail.startsWith('didprivy');
+
       const updatedKycData = {
         ...currentKycData,
         username: cleanUsername,
         ...(cleanFullName ? { fullName: cleanFullName } : {}),
+        ...(isReal ? { email: reqEmail, real_email: reqEmail } : {}),
         ...(telegramId ? { telegram_id: telegramId } : {}),
         ...(telegramUsername ? { telegram_username: telegramUsername } : {})
       };
+
+      const patchPayload: any = { kyc_data: updatedKycData };
+      if (isReal) {
+        patchPayload.email = reqEmail;
+      }
 
       const patchRes = await fetch(
         `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`,
         {
           method: 'PATCH',
           headers,
-          body: JSON.stringify({ kyc_data: updatedKycData })
+          body: JSON.stringify(patchPayload)
         }
       );
 
@@ -649,7 +658,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         throw new Error(await patchRes.text());
       }
 
-      return res.status(200).json({ success: true, username: cleanUsername, fullName: updatedKycData.fullName || cleanFullName });
+      return res.status(200).json({ 
+        success: true, 
+        username: cleanUsername, 
+        fullName: updatedKycData.fullName || cleanFullName,
+        email: isReal ? reqEmail : (currentKycData.real_email || currentKycData.email || '')
+      });
     } catch (err: any) {
       console.error('[Sumsub] save-username error:', err.message);
       return res.status(500).json({ error: 'Falha ao salvar username.', detail: err.message });

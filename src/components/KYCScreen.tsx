@@ -1,7 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle, Clock, Loader2, Shield, XCircle, RefreshCw, User, AtSign, ExternalLink, FileText, Sparkles } from 'lucide-react';
+import { CheckCircle, Clock, Loader2, Shield, XCircle, RefreshCw, User, AtSign, ExternalLink, FileText, Sparkles, Mail } from 'lucide-react';
 import { KorePayLoader } from './KorePayLoader';
 import { KycSkeleton } from './Skeletons';
+
+const isRealEmail = (e?: string) => {
+  if (!e) return false;
+  const clean = e.trim().toLowerCase();
+  return clean.includes('@') && !clean.endsWith('@korepay.com') && !clean.startsWith('didprivy') && clean.includes('.');
+};
 
 type KycStatus = 'LOADING' | 'READY_TO_VERIFY' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'ERROR';
 type AppStep = 'PROFILE' | 'KYC' | 'AGREEMENT';
@@ -92,13 +98,13 @@ export const KYCScreen: React.FC<Props> = ({
   initialFullName,
 }) => {
   // ── Step State ─────────────────────────────────────────────────────────────
-  const [step, setStep] = useState<AppStep>(
-    (initialUsername && initialFullName) ? 'KYC' : 'PROFILE'
-  );
+  const hasCompleteProfile = !!(initialUsername && initialFullName && isRealEmail(userEmail));
+  const [step, setStep] = useState<AppStep>(hasCompleteProfile ? 'KYC' : 'PROFILE');
 
   // ── Profile Step State ─────────────────────────────────────────────────────
   const [fullName, setFullName] = useState(initialFullName || '');
   const [username, setUsername] = useState(initialUsername || '');
+  const [email, setEmail] = useState(() => isRealEmail(userEmail) ? userEmail.trim().toLowerCase() : '');
   const [nationalId, setNationalId] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [profileLoading, setProfileLoading] = useState(false);
@@ -165,6 +171,7 @@ export const KYCScreen: React.FC<Props> = ({
   // ── Save Profile & Proceed to Rain KYC ─────────────────────────────────────
   const handleSaveProfile = async () => {
     const cleanUsername = username.trim().toLowerCase().replace(/^@/, '');
+    const cleanEmail = email.trim().toLowerCase();
     const nameParts = fullName.trim().split(' ').filter(Boolean);
     if (nameParts.length < 2) {
       setProfileError('Por favor, informe seu nome completo (nome e sobrenome).');
@@ -174,13 +181,23 @@ export const KYCScreen: React.FC<Props> = ({
       setProfileError('Username: 3 a 15 caracteres (letras, números ou _).');
       return;
     }
+    if (!isRealEmail(cleanEmail)) {
+      setProfileError('Por favor, informe seu e-mail pessoal real. As validações e dados do cartão serão enviados para ele.');
+      return;
+    }
     setProfileLoading(true);
     setProfileError('');
     try {
       await fetch('/api/sumsub-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'save-username', userId, username: cleanUsername, fullName: fullName.trim() }),
+        body: JSON.stringify({ 
+          action: 'save-username', 
+          userId, 
+          username: cleanUsername, 
+          fullName: fullName.trim(),
+          email: cleanEmail
+        }),
       });
       setStep('KYC');
     } catch (err: any) {
@@ -221,12 +238,20 @@ export const KYCScreen: React.FC<Props> = ({
     setErrorMsg('');
     try {
       const nameParts = fullName.trim().split(' ').filter(Boolean);
-      const firstName = nameParts[0] || (userEmail.split('@')[0] || 'Cliente');
+      const firstName = nameParts[0] || 'Cliente';
       const lastName = nameParts.slice(1).join(' ') || 'KorePay';
 
-      const effectiveEmail = (userEmail && userEmail.includes('@')) 
-        ? userEmail.trim() 
-        : `${userId.replace(/[^a-zA-Z0-9]/g, '')}@korepay.com`;
+      const cleanEmail = email.trim().toLowerCase();
+      const effectiveEmail = isRealEmail(cleanEmail) 
+        ? cleanEmail 
+        : (isRealEmail(userEmail) ? userEmail.trim().toLowerCase() : '');
+
+      if (!effectiveEmail || !isRealEmail(effectiveEmail)) {
+        setStep('PROFILE');
+        setProfileError('Para emitir o cartão Visa, seu e-mail pessoal real é obrigatório.');
+        hasInitializedRainRef.current = false;
+        return;
+      }
 
       const res = await fetch('/api/rain-gateway?action=onboard-user', {
         method: 'POST',
@@ -351,7 +376,8 @@ export const KYCScreen: React.FC<Props> = ({
     const nameValid = nameParts.length >= 2;
     const usernameClean = username.trim().toLowerCase().replace(/^@/, '');
     const usernameFormatValid = /^[a-zA-Z0-9_]{3,15}$/.test(usernameClean);
-    const canSubmit = nameValid && usernameFormatValid && usernameAvailable !== false && !profileLoading;
+    const emailValid = isRealEmail(email);
+    const canSubmit = nameValid && usernameFormatValid && emailValid && usernameAvailable !== false && !profileLoading;
 
     return (
       <div style={{ minHeight: '100vh', background: 'radial-gradient(circle at 50% 10%, #15100c 0%, #070709 60%, #030304 100%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px 16px', fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif", boxSizing: 'border-box' }}>
@@ -373,7 +399,7 @@ export const KYCScreen: React.FC<Props> = ({
             </div>
             <h1 style={{ fontSize: '20px', fontWeight: 800, color: '#fff', margin: '0 0 6px', letterSpacing: '-0.3px' }}>Crie seu perfil KorePay</h1>
             <p style={{ fontSize: '13px', color: '#888', margin: 0, lineHeight: 1.5 }}>
-              Defina seu nome e username para emissão do cartão corporativo Visa.
+              Defina seu nome, e-mail e username para emissão do cartão corporativo Visa.
             </p>
           </div>
 
@@ -391,6 +417,39 @@ export const KYCScreen: React.FC<Props> = ({
             />
             {fullName && !nameValid && (
               <p style={{ fontSize: '11px', color: '#ef4444', margin: '5px 0 0' }}>Insira nome e sobrenome completos.</p>
+            )}
+          </div>
+
+          {/* Real Personal Email */}
+          <div style={{ marginBottom: '16px' }}>
+            <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: 'rgba(255,255,255,0.6)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+              E-mail Pessoal (Para validações e notificações do cartão)
+            </label>
+            <div style={{ position: 'relative' }}>
+              <Mail size={16} style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: '#777' }} />
+              <input
+                type="email"
+                placeholder="seu.email@exemplo.com"
+                value={email}
+                onChange={e => setEmail(e.target.value.trim().toLowerCase())}
+                style={{
+                  width: '100%',
+                  padding: '13px 16px 13px 40px',
+                  background: 'rgba(255,255,255,0.04)',
+                  border: `1px solid ${email && !isRealEmail(email) ? 'rgba(239,68,68,0.4)' : isRealEmail(email) ? 'rgba(34,197,94,0.4)' : 'rgba(255,255,255,0.1)'}`,
+                  borderRadius: '12px',
+                  color: '#fff',
+                  fontSize: '14px',
+                  fontFamily: 'inherit',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+            {email && !isRealEmail(email) && (
+              <p style={{ fontSize: '11px', color: '#ef4444', margin: '5px 0 0' }}>
+                Informe um e-mail válido (ex: Gmail, Outlook). As validações do cartão serão enviadas para ele.
+              </p>
             )}
           </div>
 
