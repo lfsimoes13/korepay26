@@ -128,36 +128,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       isSupabaseConfigured: isSupabaseConfiguredVal,
       supabaseConnectionResult,
       resolvedSupabaseUrl: SUPABASE_URL,
-      resolvedSupabaseKeyMasked: SUPABASE_KEY ? `${SUPABASE_KEY.slice(0, 15)}...${SUPABASE_KEY.slice(-6)}` : null,
-      RAIN_API_URL,
-      RAIN_PRODUCT_ID: process.env.RAIN_PRODUCT_ID || null,
-      RAIN_VIRTUAL_CARD_ART: process.env.RAIN_VIRTUAL_CARD_ART || null
+      resolvedSupabaseKeyMasked: SUPABASE_KEY ? `${SUPABASE_KEY.slice(0, 15)}...${SUPABASE_KEY.slice(-6)}` : null
     });
-  }
-
-  if (action === 'debug-rain-call') {
-    const p = req.body?.path || (req.query.path as string);
-    const m = req.body?.method || 'GET';
-    const b = req.body?.payload;
-    const reqHeaders: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'Api-Key': apiKey.trim(),
-      'X-API-KEY': apiKey.trim(),
-      'Authorization': `Bearer ${apiKey.trim()}`
-    };
-    try {
-      const resp = await fetch(`${RAIN_API_URL}${p}`, {
-        method: m,
-        headers: reqHeaders,
-        body: m !== 'GET' && b ? JSON.stringify(b) : undefined
-      });
-      const txt = await resp.text();
-      let parsed = txt;
-      try { parsed = JSON.parse(txt); } catch (_) {}
-      return res.status(200).json({ status: resp.status, ok: resp.ok, response: parsed });
-    } catch (e: any) {
-      return res.status(500).json({ error: e.message });
-    }
   }
 
   // -----------------------------------------------------------------------
@@ -878,16 +850,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
       targetPath = `/issuing/users/${uid}/cards`;
       
-      const cardData = req.body?.cardData || { type: 'virtual' };
-      const productId = process.env.RAIN_PRODUCT_ID || '406';
-      const virtualCardArt = process.env.RAIN_VIRTUAL_CARD_ART || '0c515d7eb0a140fa8f938f8242b0780a';
-      
-      cardData.type = cardData.type || 'virtual';
-      cardData.configuration = {
-        productId,
-        virtualCardArt,
-        ...(cardData.configuration || {})
+      const rawCard = req.body?.cardData || {};
+      const cardData: any = {
+        type: rawCard.type || 'virtual',
+        limit: rawCard.limit || {
+          amount: 250000,
+          frequency: 'per30DayPeriod'
+        }
       };
+      
+      // Rain production uses default program art and scheme. Passing unmapped/dummy productId/virtualCardArt causes 500.
+      if (rawCard.configuration && typeof rawCard.configuration === 'object') {
+        const conf = { ...rawCard.configuration };
+        delete conf.productId;
+        delete conf.virtualCardArt;
+        if (Object.keys(conf).length > 0) {
+          cardData.configuration = conf;
+        }
+      }
       payload = cardData;
     } else if (action === 'toggle-status') {
       const cardId = req.body?.cardId;
@@ -1166,6 +1146,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'create-card' && responseData.id && cardUserId) {
       const targetUserId = await resolveInternalUserId(cardUserId);
       await mapCardToUser(responseData.id, targetUserId);
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/cards`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`,
+            'Prefer': 'resolution=merge-duplicates'
+          },
+          body: JSON.stringify({
+            id: responseData.id,
+            user_id: targetUserId,
+            last4: responseData.last4 || null,
+            status: 'ACTIVE'
+          })
+        });
+      } catch (e: any) {
+        console.warn('[Rain Gateway] Error persisting card to Supabase:', e.message);
+      }
     }
 
     if (action === 'get-transactions' && Array.isArray(responseData)) {

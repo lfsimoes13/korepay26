@@ -442,8 +442,6 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           frequency: 'per30DayPeriod'
         },
         configuration: {
-          productId: '406',
-          virtualCardArt: '0c515d7eb0a140fa8f938f8242b0780a',
           displayName: `${(userWallet.email || 'membro').split('@')[0].toUpperCase()} KOREPAY`.slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
         }
       };
