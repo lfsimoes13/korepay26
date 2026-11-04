@@ -272,6 +272,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const resolvedUserId = await resolveLedgerUserId(userId);
       const je = await depositUserFunds(resolvedUserId, amountReceived, txHash);
       const balance = await getUserBalance(resolvedUserId);
+
+      // Notificação transacional no Telegram
+      import('./telegram-notifier.js').then(m => m.notifyDepositReceived(userId, amountReceived, txHash)).catch(() => {});
+
       return res.status(200).json({ success: true, swept: true, simulated: false, amount: amountReceived, balance, journalEntry: je, txHash });
 
     } catch (err: any) {

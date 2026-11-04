@@ -146,6 +146,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const journalEntry = await depositUserFunds(ledgerUserId, amountReceived, txHash);
           const updatedBalance = await getUserBalance(ledgerUserId);
 
+          // Disparo de notificação transacional via Telegram
+          import('./telegram-notifier.js').then(m => m.notifyDepositReceived(userId, amountReceived, txHash)).catch(() => {});
+
           sweptUsers.push({
             userId: ledgerUserId,
             sourceUserId: userId,

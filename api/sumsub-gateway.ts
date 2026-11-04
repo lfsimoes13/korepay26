@@ -238,6 +238,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               });
               console.log(`[Sumsub Webhook] Cadastro concluído e rain_user_id associado: ${rainUser.id}`);
 
+              // Disparo de notificação Telegram: KYC Aprovado
+              import('./telegram-notifier.js').then(m => m.notifyKycApproved(externalUserId)).catch(() => {});
+
               // 3. Criar cartão virtual automaticamente para o usuário aprovado
               try {
                 console.log(`[Sumsub Webhook] Criando cartão virtual para o usuário Rain ${rainUser.id}...`);
