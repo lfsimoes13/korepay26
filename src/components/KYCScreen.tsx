@@ -12,7 +12,9 @@ interface Props {
   onApproved: () => void;
   onLogout: () => void;
   onSkip?: () => void;
+  onClose?: () => void;
   initialUsername?: string;
+  initialFullName?: string;
 }
 
 const ESIGN_TEXT = `KOREPAY — E-SIGN & AVISO DE COMUNICAÇÕES ELETRÔNICAS
@@ -84,14 +86,18 @@ export const KYCScreen: React.FC<Props> = ({
   userEmail,
   onApproved,
   onLogout,
-  onSkip: _onSkip,
+  onSkip,
+  onClose,
   initialUsername,
+  initialFullName,
 }) => {
   // ── Step State ─────────────────────────────────────────────────────────────
-  const [step, setStep] = useState<AppStep>(initialUsername ? 'KYC' : 'PROFILE');
+  const [step, setStep] = useState<AppStep>(
+    (initialUsername && initialFullName) ? 'KYC' : 'PROFILE'
+  );
 
   // ── Profile Step State ─────────────────────────────────────────────────────
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(initialFullName || '');
   const [username, setUsername] = useState(initialUsername || '');
   const [nationalId, setNationalId] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -107,6 +113,10 @@ export const KYCScreen: React.FC<Props> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [approvingSandbox, setApprovingSandbox] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hasInitializedRainRef = useRef(false);
+  const rainUserIdRef = useRef('');
+  const onApprovedRef = useRef(onApproved);
+  onApprovedRef.current = onApproved;
 
   // ── Agreements State ───────────────────────────────────────────────────────
   const [checked1, setChecked1] = useState(false);
@@ -122,11 +132,11 @@ export const KYCScreen: React.FC<Props> = ({
     const acceptedKey = `korepay_agreements_accepted_${userId}`;
     const legacyKey = `shiftpay_agreements_accepted_${userId}`;
     if (localStorage.getItem(acceptedKey) === 'true' || localStorage.getItem(legacyKey) === 'true') {
-      onApproved();
+      onApprovedRef.current();
     } else {
       setStep('AGREEMENT');
     }
-  }, [userId, onApproved]);
+  }, [userId]);
 
   // ── Username availability debounce check ───────────────────────────────────
   useEffect(() => {
@@ -205,6 +215,8 @@ export const KYCScreen: React.FC<Props> = ({
 
   // ── Initiate Rain User Onboarding ──────────────────────────────────────────
   const initRainKyc = useCallback(async () => {
+    if (hasInitializedRainRef.current && status !== 'ERROR') return;
+    hasInitializedRainRef.current = true;
     setStatus('LOADING');
     setErrorMsg('');
     try {
@@ -248,7 +260,8 @@ export const KYCScreen: React.FC<Props> = ({
         throw new Error(data.error || data.message || 'Falha ao iniciar verificação na Rain.');
       }
 
-      const returnedId = data.id || data.rainUserId || rainUserId;
+      const returnedId = data.id || data.rainUserId || rainUserIdRef.current;
+      rainUserIdRef.current = returnedId;
       setRainUserId(returnedId);
 
       const appStatus = data.applicationStatus || data.status;
@@ -282,12 +295,13 @@ export const KYCScreen: React.FC<Props> = ({
       console.error('[Rain KYC Error]', err);
       setErrorMsg(err.message || 'Erro ao inicializar verificação oficial.');
       setStatus('ERROR');
+      hasInitializedRainRef.current = false;
     }
-  }, [fullName, userEmail, nationalId, phoneNumber, username, userId, rainUserId, handleKycApproved, checkRainStatus]);
+  }, [fullName, userEmail, nationalId, phoneNumber, username, userId, handleKycApproved, checkRainStatus, status]);
 
   // Bootstrap KYC step
   useEffect(() => {
-    if (step === 'KYC') {
+    if (step === 'KYC' && !hasInitializedRainRef.current) {
       initRainKyc();
     }
     return () => {
@@ -438,6 +452,27 @@ export const KYCScreen: React.FC<Props> = ({
             {profileLoading ? <Loader2 size={18} className="animate-spin" /> : 'Continuar para Verificação Visa →'}
           </button>
 
+          {(onClose || onSkip) && (
+            <button
+              type="button"
+              onClick={onClose || onSkip}
+              style={{
+                width: '100%',
+                marginTop: '12px',
+                padding: '12px',
+                background: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: '12px',
+                color: 'rgba(255, 255, 255, 0.7)',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              ← Voltar à Carteira (Fazer depois)
+            </button>
+          )}
+
           <div style={{ display: 'flex', justifyContent: 'center', gap: '6px', marginTop: '24px' }}>
             <div style={{ width: '24px', height: '4px', borderRadius: '2px', background: '#ff5e00' }} />
             <div style={{ width: '8px', height: '4px', borderRadius: '2px', background: 'rgba(255,255,255,0.15)' }} />
@@ -571,6 +606,27 @@ export const KYCScreen: React.FC<Props> = ({
               style={{ width: '100%', height: '48px', fontSize: '14px', fontWeight: 700, borderRadius: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '16px' }}
             >
               <RefreshCw size={16} /> Tentar Novamente
+            </button>
+          )}
+
+          {(onClose || onSkip) && (
+            <button
+              type="button"
+              onClick={onClose || onSkip}
+              style={{
+                width: '100%',
+                marginTop: '16px',
+                padding: '12px',
+                background: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: '12px',
+                color: 'rgba(255, 255, 255, 0.7)',
+                fontSize: '13px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              ← Voltar à Carteira (Fazer depois)
             </button>
           )}
 

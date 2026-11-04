@@ -755,8 +755,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'onboard-user') {
       targetPath = '/issuing/applications/user';
-      const rawUser = req.body?.userData || {};
-      if (!rawUser.email || !rawUser.firstName || !rawUser.lastName) {
+      const b = req.body || {};
+      const rawUser = b.userData || b;
+      const firstName = rawUser.firstName || b.firstName;
+      const lastName = rawUser.lastName || b.lastName;
+      const email = rawUser.email || b.email;
+      if (!email || !firstName || !lastName) {
         return res.status(400).json({ error: 'Dados incompletos: nome, sobrenome e e-mail são obrigatórios.' });
       }
       const isSandbox = RAIN_API_URL.includes('-dev') || RAIN_API_URL.includes('sandbox');
@@ -764,9 +768,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const ipAddress = (!rawIp || rawIp.includes('127.0.0.1') || rawIp === '::1') ? '203.0.113.10' : rawIp;
 
       payload = {
-        firstName: rawUser.firstName,
-        lastName: isSandbox ? 'Approved' : rawUser.lastName,
-        email: rawUser.email,
+        firstName,
+        lastName: isSandbox ? 'Approved' : lastName,
+        email,
         birthDate: rawUser.birthDate || '1995-01-01',
         phoneCountryCode: rawUser.phoneCountryCode || '55',
         phoneNumber: (rawUser.phoneNumber || '11999999999').replace(/\D/g, '') || '11999999999',

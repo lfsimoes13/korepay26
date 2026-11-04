@@ -55,7 +55,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const [cardTheme, setCardTheme] = useState<'flame' | 'silver'>('flame');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  if (kycStatus === 'SKIPPED') {
+  if (kycStatus !== 'APPROVED') {
     return (
       <div style={{ padding: '24px', background: 'rgba(251, 191, 36, 0.02)', border: '1px dashed rgba(251, 191, 36, 0.2)', borderRadius: '20px', textAlign: 'center', margin: '16px 8px' }}>
         <div style={{ width: '48px', height: '48px', borderRadius: '14px', background: 'rgba(251,191,36,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', color: '#facc15' }}>
@@ -66,7 +66,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           ⚠️ <strong>Atenção:</strong> Para emitir e utilizar o Cartão Visa Virtual, a comprovação oficial de identidade é obrigatória.
         </p>
         <p style={{ fontSize: '11px', color: '#666', lineHeight: 1.4, margin: '0 0 20px' }}>
-          Você está navegando em modo de testes (Bypass). Conclua a verificação real para liberar o cartão.
+          Conclua a verificação oficial de identidade (KYC) para liberar a emissão do seu cartão Visa Corporativo.
         </p>
         <button 
           onClick={onStartKYC}

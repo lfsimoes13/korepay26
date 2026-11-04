@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import { usePrivy, useWallets } from '@privy-io/react-auth';
 import { PrivyProviderWrapper } from './components/PrivyProviderWrapper';
@@ -77,6 +77,8 @@ function KorePayApp({ onOpenSettings }: { onOpenSettings: () => void }) {
   const [ledger, setLedger] = useState<LedgerData>({ balance: { available: 0, pending: 0, total: 0 }, transactions: [] });
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [kycStatus, setKycStatus] = useState<string | null>(null);
+  const [isKycModalOpen, setIsKycModalOpen] = useState(false);
+  const lastLoadedUserIdRef = useRef<string | null>(null);
   const [_webauthnAuthenticated, setWebauthnAuthenticated] = useState<boolean>(false);
   const [currentPath] = useState(window.location.pathname);
   const [splashDone, setSplashDone] = useState(false);
@@ -229,14 +231,17 @@ const getPrivyEmail = (u: any): string => {
 
     // Bootstrap ledger
     await fetchLedger(user.id);
-  }, [authenticated, ready, user?.id, wallets, fetchLedger]);
+  }, [authenticated, ready, user?.id, fetchLedger]);
 
   useEffect(() => {
     if (!authenticated || !ready || !user) {
       setCurrentUser(null);
       setKycStatus(null);
+      lastLoadedUserIdRef.current = null;
       return;
     }
+    if (lastLoadedUserIdRef.current === user.id) return;
+    lastLoadedUserIdRef.current = user.id;
     loadSession();
   }, [authenticated, ready, user?.id, loadSession]);
 
@@ -334,46 +339,28 @@ const getPrivyEmail = (u: any): string => {
     return <DashboardSkeleton />;
   }
 
-  if (kycStatus !== 'APPROVED' && kycStatus !== 'SKIPPED') {
+  // ── KYC Screen (Exibido APENAS sob demanda na hora do cartão) ───────────
+  if (isKycModalOpen) {
     return (
       <KYCScreen
         userId={user!.id}
         userEmail={getPrivyEmail(user) || currentUser?.email || ''}
         initialUsername={currentUser?.username}
+        initialFullName={currentUser?.fullName}
         onApproved={async () => {
           await loadSession();
           setKycStatus('APPROVED');
+          setIsKycModalOpen(false);
         }}
         onLogout={handleLogout}
-        onSkip={() => {
-          localStorage.setItem(`korepay_kyc_skipped_${user!.id}`, 'true');
-          setKycStatus('SKIPPED');
-        }}
+        onClose={() => setIsKycModalOpen(false)}
+        onSkip={() => setIsKycModalOpen(false)}
       />
     );
   }
 
-  // ── Dashboard ──────────────────────────────────────────────────────────────
-  if (!currentUser) {
-    return <KorePayLoader text="Carregando Dados..." />;
-  }
-
-  // TEMP: biometrics gate disabled during production testing
-  // if (!webauthnAuthenticated && currentUser.hasPasskey) {
-  //   return (
-  //     <BiometricsAuthScreen
-  //       userId={currentUser.userId}
-  //       onSuccess={() => setWebauthnAuthenticated(true)}
-  //       onLogout={handleLogout}
-  //       addLog={addLog}
-  //     />
-  //   );
-  // }
-
   const handleStartKYC = () => {
-    localStorage.removeItem(`korepay_kyc_skipped_${user!.id}`);
-    localStorage.removeItem(`shiftpay_kyc_skipped_${user!.id}`);
-    setKycStatus('PENDING');
+    setIsKycModalOpen(true);
   };
 
   return (
