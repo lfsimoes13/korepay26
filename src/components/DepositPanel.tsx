@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { SolanaIcon, TronIcon } from './NetworkIcons';
 
 interface DepositPanelProps {
   userId: string;
@@ -118,7 +119,7 @@ export default function DepositPanel({ userId, userAddress, tronAddress, onDepos
             gap: '6px'
           }}
         >
-          <span>☀️</span>
+          <SolanaIcon size={16} />
           <span>Solana (SPL)</span>
         </button>
 
@@ -143,7 +144,7 @@ export default function DepositPanel({ userId, userAddress, tronAddress, onDepos
             gap: '6px'
           }}
         >
-          <span>⚡</span>
+          <TronIcon size={16} />
           <span>TRON (TRC-20)</span>
         </button>
       </div>

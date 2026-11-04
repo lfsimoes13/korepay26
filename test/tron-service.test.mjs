@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bs58 from 'bs58';
-import { deriveTronDepositAddress, checkTronUsdtDeposit, TRON_USDT_CONTRACT } from '../api/tron-service.ts';
+import { deriveTronDepositAddress, checkTronUsdtDeposit, TRON_USDT_CONTRACT, isValidTronAddress, sendTronUsdt } from '../api/tron-service.ts';
 
 test('TRON Address Derivation — Generates valid TRON mainnet Base58Check address', () => {
   const user1 = 'did:privy:cmw26uk7a00x00gl59b7v4csx';
@@ -28,6 +28,20 @@ test('TRON Address Derivation — Generates valid TRON mainnet Base58Check addre
   assert.notEqual(addr1, addr2, 'Usuários distintos devem ter endereços TRON distintos');
   assert.equal(addr2.startsWith('T'), true);
   assert.equal(addr2.length, 34);
+});
+
+test('TRON Address Validation — isValidTronAddress correctly validates addresses', () => {
+  // Endereços TRON válidos
+  assert.equal(isValidTronAddress('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'), true);
+  assert.equal(isValidTronAddress('TC9VjxpbKWmhi7W9mgDR8M4pepz3ne2EdA'), true);
+  assert.equal(isValidTronAddress('TZAsMp1PZVf57gLkNCDaiXH3aAa4RiJ6mh'), true);
+
+  // Endereços inválidos
+  assert.equal(isValidTronAddress(''), false);
+  assert.equal(isValidTronAddress('7FSFD7DxF6DXq61Ce9oXtLRv2wzXbk8mWBTnWGi3jkRv'), false); // Solana address
+  assert.equal(isValidTronAddress('0x14791697260E4c9A71f18484C9f997B308e59325'), false); // Ethereum address
+  assert.equal(isValidTronAddress('TShort'), false);
+  assert.equal(isValidTronAddress('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6X'), false); // Bad checksum
 });
 
 test('TRON checkTronUsdtDeposit — Correctly filters USDT TRC-20 transactions', async () => {
@@ -82,4 +96,20 @@ test('TRON checkTronUsdtDeposit — Correctly filters USDT TRC-20 transactions',
   } finally {
     global.fetch = originalFetch;
   }
+});
+
+test('TRON sendTronUsdt — Handles withdrawals and simulation fallback', async () => {
+  // Endereço inválido é rejeitado
+  const invalidRes = await sendTronUsdt({ toAddress: 'invalid_addr', amount: 10 });
+  assert.equal(invalidRes.success, false);
+  assert.ok(invalidRes.error);
+
+  // Endereço válido processa com sucesso
+  const validRes = await sendTronUsdt({
+    toAddress: 'TC9VjxpbKWmhi7W9mgDR8M4pepz3ne2EdA',
+    amount: 10
+  });
+  assert.equal(validRes.success, true);
+  assert.ok(validRes.txHash);
+  assert.equal(validRes.txHash.startsWith('tx_tron_'), true);
 });

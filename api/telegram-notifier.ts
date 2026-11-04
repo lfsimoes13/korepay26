@@ -12,7 +12,8 @@ export interface EventPayload {
     | "TRANSACTION_DECLINED"
     | "KYC_APPROVED"
     | "KYC_PENDING"
-    | "DEPOSIT_RECEIVED";
+    | "DEPOSIT_RECEIVED"
+    | "WITHDRAWAL_SENT";
   data: {
     fullName?: string;
     amount?: number | string;
@@ -96,6 +97,12 @@ export function renderTemplateHtml(payload: EventPayload): string {
       const network = data.network || 'Solana (SPL)';
       const explorer = data.explorerUrl ? `\n<b>Comprovante:</b> <a href="${data.explorerUrl}">Ver na Blockchain</a>` : '';
       return `💰 <b>Depósito Confirmado!</b>\n\nUm novo depósito acabou de cair na sua carteira Korepay.\n\n<b>Valor Creditado:</b> <code>+${amount} ${currency}</code>\n<b>Rede/Origem:</b> ${network}${explorer}\n\nSeu saldo atual já foi atualizado no app.`;
+    }
+
+    case 'WITHDRAWAL_SENT': {
+      const network = data.network || 'Solana (SPL)';
+      const explorer = data.explorerUrl ? `\n<b>Comprovante:</b> <a href="${data.explorerUrl}">Ver na Blockchain</a>` : '';
+      return `📤 <b>Transferência Realizada!</b>\n\nSua transferência de USDT foi enviada com sucesso.\n\n<b>Valor:</b> <code>-${amount} ${currency}</code>\n<b>Rede de Envio:</b> ${network}${explorer}\n\nSeu saldo foi atualizado no app.`;
     }
 
     default:
@@ -225,6 +232,26 @@ export async function notifyDepositReceived(userIdOrEmail: string, amount: numbe
   return sendTransactionalNotification({
     userId: userIdOrEmail,
     event: 'DEPOSIT_RECEIVED',
+    data: {
+      amount: amount.toFixed(2),
+      currency: 'USDT',
+      network,
+      txHash,
+      explorerUrl
+    }
+  });
+}
+
+export async function notifyWithdrawal(userIdOrEmail: string, amount: number, txHash?: string, network = 'Solana (SPL)') {
+  const explorerUrl = txHash 
+    ? (network.toUpperCase().includes('TRON') || network.toUpperCase().includes('TRC')
+        ? `https://tronscan.org/#/transaction/${txHash}`
+        : `https://solscan.io/tx/${txHash}`)
+    : undefined;
+
+  return sendTransactionalNotification({
+    userId: userIdOrEmail,
+    event: 'WITHDRAWAL_SENT',
     data: {
       amount: amount.toFixed(2),
       currency: 'USDT',

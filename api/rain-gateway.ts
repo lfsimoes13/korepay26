@@ -17,7 +17,7 @@ import {
   reconcileTransactionRpc,
   hasTransactionProcessed
 } from './ledger-service.js';
-import { deriveTronDepositAddress, checkTronUsdtDeposit } from './tron-service.js';
+import { deriveTronDepositAddress, checkTronUsdtDeposit, sendTronUsdt, isValidTronAddress } from './tron-service.js';
 
 import { Connection, PublicKey, Keypair, Transaction } from '@solana/web3.js';
 import { createTransferInstruction, getAssociatedTokenAddress, getAccount, createAssociatedTokenAccountInstruction } from '@solana/spl-token';
@@ -568,8 +568,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (action === 'withdraw') {
     const userId = req.body?.userId;
-    const recipientAddress = req.body?.recipientAddress;
+    const recipientAddress = req.body?.recipientAddress?.trim();
     const amount = parseFloat(req.body?.amount || 0);
+    const requestedNetwork = (req.body?.network as string)?.toLowerCase();
+    const network = requestedNetwork === 'tron' || (recipientAddress && recipientAddress.startsWith('T') && recipientAddress.length === 34)
+      ? 'tron'
+      : 'solana';
 
     if (!userId || !recipientAddress || amount <= 0) {
       return res.status(400).json({ error: 'userId, recipientAddress e amount são obrigatórios.' });
@@ -591,91 +595,125 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let txHash = '';
       let simulated = false;
 
-      const keypair = getAdminKeypair();
-
-      if (!keypair) {
-        // Sem chave de admin configurada → modo simulado (dev/sandbox)
-        simulated = true;
-        txHash = `mock_sol_withdraw_${Math.random().toString(36).substring(2, 10)}`;
-        console.warn('[Withdraw] ADMIN_PRIVATE_KEY_SOLANA não configurada. Saque simulado.');
-      } else {
-        // ── On-chain: verificar saldo real da Tesouraria antes de tudo ──
-        const connection = getSolanaConnection();
-        const mintPublicKey = new PublicKey(SOLANA_USDT_MINT);
-        const fromAta = await getAssociatedTokenAddress(mintPublicKey, keypair.publicKey);
-
-        let treasuryOnChainBalance = 0;
-        let fromAtaExists = true;
-        try {
-          const fromAtaInfo = await getAccount(connection, fromAta);
-          treasuryOnChainBalance = Number(fromAtaInfo.amount) / 1_000_000;
-          console.log(`[Withdraw] Saldo on-chain da Tesouraria: ${treasuryOnChainBalance} USDT`);
-        } catch {
-          fromAtaExists = false;
-          treasuryOnChainBalance = 0;
-          console.warn('[Withdraw] ATA da Tesouraria não inicializada on-chain.');
-        }
-
-        if (!fromAtaExists || treasuryOnChainBalance < amount) {
-          return res.status(402).json({
-            error: 'Saldo insuficiente na Tesouraria on-chain.',
-            message: `A Tesouraria possui ${treasuryOnChainBalance.toFixed(6)} USDT on-chain, mas o saque requer ${amount.toFixed(6)} USDT. Aguarde o próximo sweep de depósitos para recarregar a Tesouraria e tente novamente.`,
-            treasuryOnChainBalance,
-            required: amount,
-            userLedgerBalance: userBalance.available,
-            hint: 'Os fundos estão no ledger contábil mas ainda não foram varridos (sweep) para a Tesouraria on-chain.'
+      if (network === 'tron') {
+        if (!isValidTronAddress(recipientAddress)) {
+          return res.status(400).json({
+            error: 'Endereço TRON inválido.',
+            message: 'O endereço deve ser uma carteira TRON válida (inicia com T e possui 34 caracteres).'
           });
         }
 
-        try {
-          const toPublicKey = new PublicKey(recipientAddress);
-          const toAta = await getAssociatedTokenAddress(mintPublicKey, toPublicKey, true);
-          const tx = new Transaction();
+        const tronResult = await sendTronUsdt({
+          toAddress: recipientAddress,
+          amount
+        });
 
-          // Verifica se a ATA de destino existe on-chain
-          let toAtaExists = true;
-          try {
-            await getAccount(connection, toAta);
-          } catch {
-            toAtaExists = false;
-          }
-
-          // Se não existir, a Tesouraria cria e paga a inicialização
-          if (!toAtaExists) {
-            tx.add(createAssociatedTokenAccountInstruction(
-              keypair.publicKey, toAta, toPublicKey, mintPublicKey
-            ));
-          }
-
-          tx.add(createTransferInstruction(
-            fromAta, toAta, keypair.publicKey,
-            BigInt(Math.round(amount * 1_000_000))
-          ));
-
-          const { blockhash } = await connection.getLatestBlockhash();
-          tx.recentBlockhash = blockhash;
-          tx.feePayer = keypair.publicKey;
-
-          txHash = await connection.sendTransaction(tx, [keypair]);
-          await connection.confirmTransaction(txHash, 'confirmed');
-          console.log(`[Withdraw] Tx confirmada on-chain: ${txHash}`);
-        } catch (blockchainErr: any) {
-          console.error('[Withdraw Blockchain Error]:', blockchainErr.message);
+        if (!tronResult.success) {
           return res.status(500).json({
-            error: 'Falha ao enviar transação on-chain.',
-            details: blockchainErr.message,
-            hint: 'Verifique se a Tesouraria tem SOL suficiente para pagar taxas de rede.'
+            error: 'Falha ao processar saque TRON.',
+            details: tronResult.error
           });
+        }
+
+        txHash = tronResult.txHash;
+        simulated = !!tronResult.simulated;
+      } else {
+        // Solana on-chain transfer
+        const keypair = getAdminKeypair();
+
+        if (!keypair) {
+          simulated = true;
+          txHash = `mock_sol_withdraw_${Math.random().toString(36).substring(2, 10)}`;
+          console.warn('[Withdraw] ADMIN_PRIVATE_KEY_SOLANA não configurada. Saque simulado.');
+        } else {
+          const connection = getSolanaConnection();
+          const mintPublicKey = new PublicKey(SOLANA_USDT_MINT);
+          const fromAta = await getAssociatedTokenAddress(mintPublicKey, keypair.publicKey);
+
+          let treasuryOnChainBalance = 0;
+          let fromAtaExists = true;
+          try {
+            const fromAtaInfo = await getAccount(connection, fromAta);
+            treasuryOnChainBalance = Number(fromAtaInfo.amount) / 1_000_000;
+            console.log(`[Withdraw] Saldo on-chain da Tesouraria Solana: ${treasuryOnChainBalance} USDT`);
+          } catch {
+            fromAtaExists = false;
+            treasuryOnChainBalance = 0;
+            console.warn('[Withdraw] ATA da Tesouraria Solana não inicializada on-chain.');
+          }
+
+          if (!fromAtaExists || treasuryOnChainBalance < amount) {
+            return res.status(402).json({
+              error: 'Saldo insuficiente na Tesouraria on-chain.',
+              message: `A Tesouraria possui ${treasuryOnChainBalance.toFixed(6)} USDT on-chain na Solana, mas o saque requer ${amount.toFixed(6)} USDT. Aguarde o próximo sweep de depósitos para recarregar a Tesouraria e tente novamente.`,
+              treasuryOnChainBalance,
+              required: amount,
+              userLedgerBalance: userBalance.available
+            });
+          }
+
+          try {
+            const toPublicKey = new PublicKey(recipientAddress);
+            const toAta = await getAssociatedTokenAddress(mintPublicKey, toPublicKey, true);
+            const tx = new Transaction();
+
+            let toAtaExists = true;
+            try {
+              await getAccount(connection, toAta);
+            } catch {
+              toAtaExists = false;
+            }
+
+            if (!toAtaExists) {
+              tx.add(createAssociatedTokenAccountInstruction(
+                keypair.publicKey, toAta, toPublicKey, mintPublicKey
+              ));
+            }
+
+            tx.add(createTransferInstruction(
+              fromAta, toAta, keypair.publicKey,
+              BigInt(Math.round(amount * 1_000_000))
+            ));
+
+            const { blockhash } = await connection.getLatestBlockhash();
+            tx.recentBlockhash = blockhash;
+            tx.feePayer = keypair.publicKey;
+
+            txHash = await connection.sendTransaction(tx, [keypair]);
+            await connection.confirmTransaction(txHash, 'confirmed');
+            console.log(`[Withdraw] Tx Solana confirmada on-chain: ${txHash}`);
+          } catch (blockchainErr: any) {
+            console.error('[Withdraw Blockchain Error]:', blockchainErr.message);
+            return res.status(500).json({
+              error: 'Falha ao enviar transação on-chain na Solana.',
+              details: blockchainErr.message,
+              hint: 'Verifique se a Tesouraria tem SOL suficiente para pagar taxas de rede.'
+            });
+          }
         }
       }
 
       const je = await withdrawUserFunds(resolvedUserId, amount, fee, txHash);
       const balance = await getUserBalance(resolvedUserId);
-      return res.status(200).json({ success: true, balance, txHash, fee, simulated, journalEntry: je });
+
+      // Dispara notificação transacional no Telegram
+      import('./telegram-notifier.js')
+        .then(m => m.notifyWithdrawal(userId, amount, txHash, network === 'tron' ? 'TRON (TRC-20)' : 'Solana (SPL)'))
+        .catch(() => {});
+
+      return res.status(200).json({
+        success: true,
+        balance,
+        txHash,
+        fee,
+        simulated,
+        network,
+        journalEntry: je
+      });
 
     } catch (err: any) {
       console.error('[withdraw error]:', err);
-      return res.status(500).json({ error: 'Falha ao processar saque USDT Solana.', details: err.message });
+      return res.status(500).json({ error: 'Falha ao processar saque USDT.', details: err.message });
     }
   }
 

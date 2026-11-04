@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SolanaIcon, TronIcon } from './NetworkIcons';
 
 interface WithdrawPanelProps {
   userId: string;
@@ -7,16 +8,25 @@ interface WithdrawPanelProps {
   logAction?: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
 }
 
+type WithdrawNetwork = 'solana' | 'tron';
+
 export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
   userId,
   availableBalance,
   onWithdrawSuccess,
   logAction
 }) => {
+  const [selectedNetwork, setSelectedNetwork] = useState<WithdrawNetwork>('solana');
   const [amountStr, setAmountStr] = useState('');
   const [recipient, setRecipient] = useState('');
   const [loading, setLoading] = useState(false);
-  const [successData, setSuccessData] = useState<{ amount: number; fee: number; txHash: string; simulated: boolean } | null>(null);
+  const [successData, setSuccessData] = useState<{
+    amount: number;
+    fee: number;
+    txHash: string;
+    simulated: boolean;
+    network: WithdrawNetwork;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedTx, setCopiedTx] = useState(false);
 
@@ -40,8 +50,15 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
     try {
       const text = await navigator.clipboard.readText();
       if (text && text.trim()) {
-        setRecipient(text.trim());
+        const clean = text.trim();
+        setRecipient(clean);
         setErrorMsg(null);
+        // Auto-detect network if user pastes a TRON address while in Solana or vice-versa
+        if (clean.startsWith('T') && clean.length === 34) {
+          setSelectedNetwork('tron');
+        } else if (clean.length >= 32 && clean.length <= 44 && !clean.startsWith('T')) {
+          setSelectedNetwork('solana');
+        }
       }
     } catch {
       // Fallback if clipboard permission is denied
@@ -55,13 +72,22 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
 
     const cleanRecipient = recipient.trim();
     if (!cleanRecipient) {
-      setErrorMsg('Insira o endereço da carteira Solana receptora.');
+      setErrorMsg(`Insira o endereço da carteira ${selectedNetwork === 'solana' ? 'Solana' : 'TRON'} receptora.`);
       return;
     }
-    if (cleanRecipient.length < 32 || cleanRecipient.length > 44) {
-      setErrorMsg('Endereço Solana inválido. Deve conter entre 32 e 44 caracteres Base58.');
-      return;
+
+    if (selectedNetwork === 'solana') {
+      if (cleanRecipient.length < 32 || cleanRecipient.length > 44) {
+        setErrorMsg('Endereço Solana inválido. Deve conter entre 32 e 44 caracteres Base58.');
+        return;
+      }
+    } else {
+      if (!cleanRecipient.startsWith('T') || cleanRecipient.length !== 34) {
+        setErrorMsg('Endereço TRON inválido. Deve começar com T e conter exatamente 34 caracteres.');
+        return;
+      }
     }
+
     if (amount <= 0) {
       setErrorMsg('Insira um valor maior que zero.');
       return;
@@ -71,14 +97,21 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
       return;
     }
 
+    const netTitle = selectedNetwork === 'solana' ? 'Solana (SPL)' : 'TRON (TRC-20)';
     setLoading(true);
-    logAction?.('info', `Iniciando transferência de ${amount.toFixed(2)} USDT → ${cleanRecipient.slice(0, 6)}...${cleanRecipient.slice(-4)} (Solana)`);
+    logAction?.('info', `Iniciando transferência de ${amount.toFixed(2)} USDT → ${cleanRecipient.slice(0, 6)}...${cleanRecipient.slice(-4)} (${netTitle})`);
 
     try {
       const resp = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'withdraw', userId, recipientAddress: cleanRecipient, amount })
+        body: JSON.stringify({
+          action: 'withdraw',
+          userId,
+          recipientAddress: cleanRecipient,
+          amount,
+          network: selectedNetwork
+        })
       });
       const data = await resp.json();
 
@@ -92,7 +125,13 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
 
       if (!resp.ok) throw new Error(data.message || data.error || 'Falha ao processar pagamento.');
 
-      setSuccessData({ amount, fee, txHash: data.txHash, simulated: !!data.simulated });
+      setSuccessData({
+        amount,
+        fee,
+        txHash: data.txHash,
+        simulated: !!data.simulated,
+        network: selectedNetwork
+      });
       logAction?.('success', `Transferência de ${amount.toFixed(2)} USDT confirmada! Tx: ${data.txHash}`);
       onWithdrawSuccess();
       setAmountStr('');
@@ -107,6 +146,13 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
 
   // ─── Render SUCCESS state ───
   if (successData) {
+    const isTron = successData.network === 'tron';
+    const explorerUrl = isTron
+      ? `https://tronscan.org/#/transaction/${successData.txHash}`
+      : `https://solscan.io/tx/${successData.txHash}`;
+    const explorerName = isTron ? 'Ver no TronScan ↗' : 'Ver no Solscan ↗';
+    const netLabel = isTron ? 'TRON (TRC-20)' : 'Solana (SPL)';
+
     return (
       <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 18, padding: '4px 2px', maxWidth: '375px', margin: '0 auto' }}>
         <div style={{ textAlign: 'center', padding: '24px 16px 12px' }}>
@@ -121,7 +167,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
             Transferência Concluída!
           </h4>
           <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', lineHeight: 1.5, margin: 0 }}>
-            Os <strong style={{ color: '#fff' }}>{successData.amount.toFixed(2)} USDT</strong> foram enviados on-chain na rede Solana.
+            Os <strong style={{ color: '#fff' }}>{successData.amount.toFixed(2)} USDT</strong> foram enviados on-chain na rede <strong style={{ color: '#fff' }}>{netLabel}</strong>.
           </p>
         </div>
 
@@ -132,7 +178,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         }}>
           {[
             { label: 'Valor Enviado', value: `${successData.amount.toFixed(2)} USDT`, color: '#ffffff' },
-            { label: 'Taxa da Rede Solana (1%)', value: `${successData.fee.toFixed(2)} USDT`, color: 'var(--color-text-gray)' },
+            { label: `Taxa da Rede ${isTron ? 'TRON' : 'Solana'} (1%)`, value: `${successData.fee.toFixed(2)} USDT`, color: 'var(--color-text-gray)' },
             { label: 'Total Debitado', value: `${(successData.amount + successData.fee).toFixed(2)} USDT`, color: '#ff884d' },
           ].map(({ label, value, color }) => (
             <div key={label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 12 }}>
@@ -166,7 +212,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         <div style={{ display: 'flex', gap: 10 }}>
           {!successData.simulated && (
             <a
-              href={`https://solscan.io/tx/${successData.txHash}`}
+              href={explorerUrl}
               target="_blank"
               rel="noreferrer"
               style={{
@@ -177,7 +223,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
                 fontFamily: 'var(--font-display)'
               }}
             >
-              Ver no Solscan ↗
+              {explorerName}
             </a>
           )}
           <button
@@ -199,14 +245,74 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
   return (
     <form onSubmit={handleWithdraw} className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box' }}>
       
-      {/* 1. Header Info */}
+      {/* 1. Network Selector Tabs */}
+      <div style={{
+        display: 'flex',
+        gap: '6px',
+        background: 'rgba(255, 255, 255, 0.03)',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
+        borderRadius: '16px',
+        padding: '4px'
+      }}>
+        <button
+          type="button"
+          onClick={() => { setSelectedNetwork('solana'); setErrorMsg(null); }}
+          style={{
+            flex: 1,
+            padding: '10px 8px',
+            borderRadius: '12px',
+            border: selectedNetwork === 'solana' ? '1px solid rgba(255, 94, 0, 0.4)' : '1px solid transparent',
+            background: selectedNetwork === 'solana' ? 'rgba(255, 94, 0, 0.16)' : 'transparent',
+            color: selectedNetwork === 'solana' ? '#ff884d' : 'var(--color-text-muted)',
+            fontWeight: 800,
+            fontSize: '12px',
+            fontFamily: 'var(--font-display)',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          <SolanaIcon size={16} />
+          <span>Solana (SPL)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setSelectedNetwork('tron'); setErrorMsg(null); }}
+          style={{
+            flex: 1,
+            padding: '10px 8px',
+            borderRadius: '12px',
+            border: selectedNetwork === 'tron' ? '1px solid rgba(255, 94, 0, 0.4)' : '1px solid transparent',
+            background: selectedNetwork === 'tron' ? 'rgba(255, 94, 0, 0.16)' : 'transparent',
+            color: selectedNetwork === 'tron' ? '#ff884d' : 'var(--color-text-muted)',
+            fontWeight: 800,
+            fontSize: '12px',
+            fontFamily: 'var(--font-display)',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          <TronIcon size={16} />
+          <span>TRON (TRC-20)</span>
+        </button>
+      </div>
+
+      {/* 2. Header Info */}
       <div style={{ textAlign: 'left' }}>
         <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', margin: 0, lineHeight: 1.4 }}>
-          Transfira USDT instantaneamente para qualquer carteira na rede Solana.
+          Transfira USDT instantaneamente para qualquer carteira na rede <strong>{selectedNetwork === 'solana' ? 'Solana (SPL)' : 'TRON (TRC-20)'}</strong>.
         </p>
       </div>
 
-      {/* 2. Amount Input Box */}
+      {/* 3. Amount Input Box */}
       <div style={{
         background: 'rgba(255, 255, 255, 0.02)',
         border: '1px solid rgba(255, 255, 255, 0.06)',
@@ -288,7 +394,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         </div>
       </div>
 
-      {/* 3. Recipient Solana Wallet Input */}
+      {/* 4. Recipient Wallet Input */}
       <div style={{
         background: 'rgba(255, 255, 255, 0.02)',
         border: '1px solid rgba(255, 255, 255, 0.06)',
@@ -301,7 +407,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <label style={{ fontSize: 11, fontWeight: 800, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-            Carteira Solana Receptora
+            Carteira {selectedNetwork === 'solana' ? 'Solana' : 'TRON'} Receptora
           </label>
           <button
             type="button"
@@ -324,7 +430,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
 
         <input
           type="text"
-          placeholder="Cole ou insira o endereço Solana (Base58)"
+          placeholder={selectedNetwork === 'solana' ? 'Cole ou insira o endereço Solana (Base58)' : 'Cole ou insira o endereço TRON (inicia com T...)'}
           value={recipient}
           onChange={(e) => {
             setErrorMsg(null);
@@ -345,14 +451,14 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-          <span style={{ fontSize: 12 }}>◎</span>
+          {selectedNetwork === 'solana' ? <SolanaIcon size={13} /> : <TronIcon size={13} />}
           <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
-            Rede: <strong>Solana (SPL Token)</strong> · Envio direto on-chain
+            Rede: <strong>{selectedNetwork === 'solana' ? 'Solana (SPL Token)' : 'TRON (TRC-20 Token)'}</strong> · Envio direto on-chain
           </span>
         </div>
       </div>
 
-      {/* 4. Real-Time Cost Breakdown */}
+      {/* 5. Real-Time Cost Breakdown */}
       {amount > 0 && (
         <div className="fade-in" style={{
           background: 'rgba(255, 94, 0, 0.04)',
@@ -380,7 +486,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         </div>
       )}
 
-      {/* 5. Error Alert */}
+      {/* 6. Error Alert */}
       {errorMsg && (
         <div className="fade-in" style={{
           padding: '12px 14px',
@@ -396,7 +502,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         </div>
       )}
 
-      {/* 6. Action Button */}
+      {/* 7. Action Button */}
       <button
         type="submit"
         disabled={loading || amount <= 0 || !recipient.trim()}
@@ -416,10 +522,10 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         {loading ? (
           <>
             <div className="fintech-spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />
-            <span>Processando saque on-chain...</span>
+            <span>Processando saque on-chain ({selectedNetwork === 'solana' ? 'Solana' : 'TRON'})...</span>
           </>
         ) : (
-          <span>Confirmar Transferência USDT</span>
+          <span>Confirmar Transferência USDT ({selectedNetwork === 'solana' ? 'Solana' : 'TRON'})</span>
         )}
       </button>
 
