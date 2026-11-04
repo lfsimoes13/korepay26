@@ -6,8 +6,6 @@ import {
   chargeUserFee,
   getLedgerAudit,
   mapCardToUser,
-  depositCollateral,
-  withdrawCollateral,
   getAllUsers,
   getUserTransactions,
   isSupabaseConfigured,
@@ -17,7 +15,7 @@ import {
   reconcileTransactionRpc,
   hasTransactionProcessed
 } from './ledger-service.js';
-import { deriveTronDepositAddress, checkTronUsdtDeposit, sendTronUsdt, isValidTronAddress } from './tron-service.js';
+import { deriveTronDepositAddress, checkTronUsdtDeposit, sendTronUsdt, isValidTronAddress, getTronBalance, getAdminTronKey } from './tron-service.js';
 
 import { Connection, PublicKey, Keypair, Transaction } from '@solana/web3.js';
 import { createTransferInstruction, getAssociatedTokenAddress, getAccount, createAssociatedTokenAccountInstruction } from '@solana/spl-token';
@@ -828,42 +826,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  if (action === 'get-collateral') {
+  if (action === 'get-admin-tron-treasury') {
     try {
-      const db = await getLedgerAudit();
-      let collateralBalance = 0;
-      for (const je of db.journalEntries) {
-        for (const leg of je.entries) {
-          if (leg.accountId === 'processor' && leg.book === 'processor_cash') {
-            collateralBalance += leg.amount;
-          }
-        }
-      }
-      return res.status(200).json({ balance: Number(collateralBalance.toFixed(2)), currency: 'USD', status: 'ACTIVE' });
+      const treasury = getAdminTronKey();
+      return res.status(200).json({
+        address: treasury.address,
+        privateKeyHex: treasury.privateKeyHex
+      });
     } catch (err: any) {
-      return res.status(500).json({ error: 'Erro ao calcular colateral.', message: err.message });
+      return res.status(500).json({ error: 'Falha ao obter tesouraria TRON.', message: err.message });
     }
   }
 
-  if (action === 'deposit-collateral') {
-    const amount = parseFloat(req.body?.amount || 0);
-    if (amount <= 0) return res.status(400).json({ error: 'amount deve ser maior que zero.' });
+  if (action === 'get-tron-balance') {
+    const address = (req.query.address as string) || (req.body?.address as string);
+    if (!address) return res.status(400).json({ error: 'address é obrigatório.' });
     try {
-      const je = await depositCollateral(amount);
-      return res.status(200).json({ success: true, journalEntry: je });
+      const bal = await getTronBalance(address);
+      return res.status(200).json(bal);
     } catch (err: any) {
-      return res.status(500).json({ error: 'Falha ao depositar colateral.', message: err.message });
-    }
-  }
-
-  if (action === 'withdraw-collateral') {
-    const amount = parseFloat(req.body?.amount || 0);
-    if (amount <= 0) return res.status(400).json({ error: 'amount deve ser maior que zero.' });
-    try {
-      const je = await withdrawCollateral(amount);
-      return res.status(200).json({ success: true, journalEntry: je });
-    } catch (err: any) {
-      return res.status(500).json({ error: 'Falha ao resgatar colateral.', message: err.message });
+      return res.status(500).json({ error: 'Erro ao buscar saldo TRON.', details: err.message });
     }
   }
 

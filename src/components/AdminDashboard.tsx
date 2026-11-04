@@ -373,7 +373,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Action states for user modal
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [actionType, setActionType] = useState<'card' | null>(null);
-  const [collateralAmount, setCollateralAmount] = useState('1000');
   const [actionLoading, setActionLoading] = useState(false);
   const [deduplicating, setDeduplicating] = useState(false);
 
@@ -384,13 +383,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [adjustReason, setAdjustReason] = useState<string>('');
   const [adjusting, setAdjusting] = useState<boolean>(false);
 
-  // Admin Treasury Wallet derivation
+  // Admin Treasury Wallet derivation (Solana)
   const [adminSolAddress, setAdminSolAddress] = useState('');
   const [adminSecretKeyStr, setAdminSecretKeyStr] = useState('');
   const [adminBalances, setAdminBalances] = useState({ sol: 0, usdt: 0 });
   const [adminBalancesLoaded, setAdminBalancesLoaded] = useState(false);
   const [showSecretKey, setShowSecretKey] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
+
+  // Admin Treasury Wallet derivation (TRON)
+  const [adminTronAddress, setAdminTronAddress] = useState('');
+  const [adminTronPrivateKey, setAdminTronPrivateKey] = useState('');
+  const [adminTronBalances, setAdminTronBalances] = useState({ trx: 0, usdt: 0 });
+  const [adminTronLoaded, setAdminTronLoaded] = useState(false);
+  const [showTronSecretKey, setShowTronSecretKey] = useState(false);
 
   const [sweepingUsers, setSweepingUsers] = useState<{ [userId: string]: boolean }>({});
 
@@ -513,6 +519,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           if (active) {
             setAdminBalances({ sol: bal.sol || 0, usdt: bal.usdt || 0 });
             setAdminBalancesLoaded(true);
+          }
+        }
+
+        // Fetch TRON treasury and on-chain balances
+        const tronRes = await fetch('/api/rain-gateway?action=get-admin-tron-treasury');
+        if (tronRes.ok) {
+          const tData = await tronRes.json();
+          if (active && tData.address) {
+            setAdminTronAddress(tData.address);
+            setAdminTronPrivateKey(tData.privateKeyHex || '');
+
+            const balTronRes = await fetch(`/api/rain-gateway?action=get-tron-balance&address=${encodeURIComponent(tData.address)}`);
+            if (balTronRes.ok) {
+              const balT = await balTronRes.json();
+              if (active) {
+                setAdminTronBalances({ trx: balT.trx || 0, usdt: balT.usdt || 0 });
+                setAdminTronLoaded(true);
+              }
+            }
           }
         }
       } catch (err: any) {
@@ -745,35 +770,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleCollateral = async (type: 'deposit' | 'withdraw') => {
-    const amountVal = parseFloat(collateralAmount);
-    if (isNaN(amountVal) || amountVal <= 0) {
-      addToast('error', 'Valor de colateral inválido.');
-      return;
-    }
-
-    setActionLoading(true);
-    try {
-      const res = await fetch('/api/rain-gateway', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: type === 'deposit' ? 'deposit-collateral' : 'withdraw-collateral',
-          amount: amountVal
-        })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Erro ao processar colateral');
-
-      addToast('success', `${type === 'deposit' ? 'Alocação' : 'Resgate'} de ${fmt(amountVal)} USDT concluído.`);
-      await fetchData();
-    } catch (err: any) {
-      addToast('error', err.message);
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   // -------------------------------------------------------------------------
   // Derived data
   // -------------------------------------------------------------------------
@@ -844,14 +840,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const withCard = users.filter(u => !!u.rain_user_id).length;
   const clientsAvailable = users.reduce((acc, u) => acc + (u.balance?.available || 0), 0);
 
-  // Reconciliation: on-chain treasury vs client liabilities
+  // Reconciliation: on-chain treasury (Solana + TRON) vs client liabilities
   const liabilities = balances.due;
-  const coverage = liabilities > 0 ? (adminBalances.usdt / liabilities) * 100 : 100;
+  const totalOnChainUsdt = adminBalances.usdt + adminTronBalances.usdt;
+  const coverage = liabilities > 0 ? (totalOnChainUsdt / liabilities) * 100 : 100;
   const coverageTone = coverage >= 100 ? 'pos' : coverage >= 80 ? 'warn' : 'neg';
-  const reconDiff = adminBalances.usdt - balances.treasuryCash;
-
-  const collateralTotal = balances.processorCash + balances.treasuryCash;
-  const collateralShare = collateralTotal > 0 ? Math.min(100, Math.max(0, (balances.processorCash / collateralTotal) * 100)) : 0;
+  const reconDiff = totalOnChainUsdt - balances.treasuryCash;
 
   const renderChart = () => {
     const sorted = [...entries].reverse();
@@ -1082,8 +1076,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="adm-recon">
                   <div className="adm-recon-cell">
                     <div className="adm-recon-label"><Wallet size={13} /> Saldo na blockchain</div>
-                    <div className="adm-recon-val">{adminBalancesLoaded ? fmt(adminBalances.usdt) : '—'} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span></div>
-                    <div className="adm-recon-note">Carteira da tesouraria na Solana ({shortAddr(adminSolAddress, 4, 4)}).</div>
+                    <div className="adm-recon-val">{adminBalancesLoaded || adminTronLoaded ? fmt(totalOnChainUsdt) : '—'} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span></div>
+                    <div className="adm-recon-note">Solana ({shortAddr(adminSolAddress, 4, 4)}) e TRON ({shortAddr(adminTronAddress, 4, 4)}).</div>
                   </div>
                   <div className="adm-recon-cell">
                     <div className="adm-recon-label"><BookOpen size={13} /> Diferença para o livro-razão</div>
@@ -1199,6 +1193,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <span className="adm-pill bg-neg t-neg">Baixo · {fmt(adminBalances.sol, 4)} SOL</span>
                       ) : (
                         <span className="adm-pill bg-pos t-pos">{fmt(adminBalances.sol, 4)} SOL</span>
+                      )}
+                    </div>
+                    <div className="adm-status-row">
+                      <div>
+                        <div style={{ fontWeight: 700 }}>TRON · Combustível da tesouraria</div>
+                        <div className="adm-list-sub">TRX necessário para pagar taxas e energia TRC-20</div>
+                      </div>
+                      {!adminTronLoaded ? (
+                        <span className="adm-pill bg-muted t-muted">Verificando</span>
+                      ) : adminTronBalances.trx < 15 ? (
+                        <span className="adm-pill bg-neg t-neg">Baixo · {fmt(adminTronBalances.trx, 2)} TRX</span>
+                      ) : (
+                        <span className="adm-pill bg-pos t-pos">{fmt(adminTronBalances.trx, 2)} TRX</span>
                       )}
                     </div>
                   </div>
@@ -1514,35 +1521,49 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                {/* Visa collateral */}
+                {/* TRON Treasury */}
                 <div className="adm-card">
                   <div className="adm-card-head">
                     <div>
-                      <h3 className="adm-card-title"><CreditCard size={16} className="t-info" /> Colateral dos cartões Visa</h3>
-                      <div className="adm-card-sub">Garantia depositada no Emissor Visa. Define quanto os clientes podem gastar no cartão no total.</div>
+                      <h3 className="adm-card-title"><Wallet size={16} className="t-brand" /> Carteira da tesouraria (TRON)</h3>
+                      <div className="adm-card-sub">Recebe depósitos TRC-20 e liquida saques na rede TRON. Custódia direta da empresa.</div>
                     </div>
                   </div>
-                  <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                    <div>
-                      <div className="adm-kv"><span>Colateral alocado no Emissor Visa</span><strong className="adm-mono">{fmt(balances.processorCash)} USDT</strong></div>
-                      <div className="adm-kv"><span>Caixa livre na tesouraria</span><strong className="adm-mono">{fmt(balances.treasuryCash)} USDT</strong></div>
-                      <div className="adm-bar" style={{ height: 10 }}>
-                        <span style={{ width: `${collateralShare}%`, background: 'linear-gradient(90deg,#38bdf8,#0ea5e9)' }} />
+                  <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    <div className="adm-grid-2-even" style={{ gap: 12 }}>
+                      <div style={{ background: '#0a0c0f', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+                        <div className="adm-kpi-label">USDT (TRC-20) na blockchain</div>
+                        <div className="adm-kpi-value" style={{ marginTop: 8 }}>{adminTronLoaded ? fmt(adminTronBalances.usdt) : '—'}<small>USDT</small></div>
                       </div>
-                      <div className="adm-help">{fmt(collateralShare, 1)}% dos recursos estão como garantia de cartões.</div>
+                      <div style={{ background: '#0a0c0f', border: '1px solid var(--line)', borderRadius: 12, padding: 16 }}>
+                        <div className="adm-kpi-label">TRX para taxas de rede</div>
+                        <div className={`adm-kpi-value ${adminTronLoaded && adminTronBalances.trx < 15 ? 't-neg' : ''}`} style={{ marginTop: 8 }}>{adminTronLoaded ? fmt(adminTronBalances.trx, 2) : '—'}<small>TRX</small></div>
+                      </div>
+                    </div>
+
+                    {adminTronLoaded && adminTronBalances.trx < 15 && (
+                      <div className="adm-callout neg"><TriangleAlert size={15} /> Saldo de TRX baixo. Envie pelo menos 30 TRX para este endereço para custear a energia/banda de transferências TRC-20.</div>
+                    )}
+
+                    <div>
+                      <label className="adm-label">Endereço público (TRC-20 / TRX)</label>
+                      <div className="adm-field-row">
+                        <input className="adm-input mono" readOnly value={adminTronAddress} />
+                        <CopyBtn k="treasury-tron-addr" value={adminTronAddress} />
+                        <a className="adm-btn adm-icon-btn" href={`https://tronscan.org/#/address/${adminTronAddress}`} target="_blank" rel="noopener noreferrer" title="Abrir no TronScan"><ExternalLink size={15} /></a>
+                      </div>
                     </div>
 
                     <div>
-                      <label className="adm-label">Valor (USDT)</label>
-                      <input className="adm-input mono lg" type="number" min="0" step="0.01" value={collateralAmount} onChange={(e) => setCollateralAmount(e.target.value)} />
-                    </div>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button className="adm-btn adm-btn-primary" style={{ flex: 1 }} onClick={() => handleCollateral('deposit')} disabled={actionLoading}>
-                        <ArrowUpRight size={14} /> Alocar
-                      </button>
-                      <button className="adm-btn" style={{ flex: 1 }} onClick={() => handleCollateral('withdraw')} disabled={actionLoading}>
-                        <ArrowDownLeft size={14} /> Resgatar
-                      </button>
+                      <label className="adm-label">Chave privada TRON</label>
+                      <div className="adm-field-row">
+                        <input className="adm-input mono" type={showTronSecretKey ? 'text' : 'password'} readOnly value={adminTronPrivateKey} />
+                        <button className="adm-btn adm-icon-btn" onClick={() => setShowTronSecretKey(!showTronSecretKey)} title={showTronSecretKey ? 'Ocultar' : 'Mostrar'}>
+                          {showTronSecretKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                        <CopyBtn k="treasury-tron-key" value={adminTronPrivateKey} />
+                      </div>
+                      <div className="adm-help">Nunca compartilhe. Configure como ADMIN_PRIVATE_KEY_TRON na Vercel para assinar saques reais.</div>
                     </div>
                   </div>
                 </div>

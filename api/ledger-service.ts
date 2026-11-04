@@ -434,24 +434,6 @@ export async function getLedgerAudit(): Promise<LedgerDatabase> {
   return { journalEntries: [], cardToUser: {}, activeHolds: {} };
 }
 
-export async function depositCollateral(amount: number): Promise<JournalEntry> {
-  if (amount <= 0) throw new Error('O valor do colateral deve ser maior que zero.');
-
-  return createJournalEntry(`Depósito de Colateral - Garantia Visa Rain`, [
-    { accountId: 'processor', book: 'processor_cash', amount: amount },
-    { accountId: 'treasury', book: 'treasury_cash', amount: -amount }
-  ]);
-}
-
-export async function withdrawCollateral(amount: number): Promise<JournalEntry> {
-  if (amount <= 0) throw new Error('O valor do resgate deve ser maior que zero.');
-
-  return createJournalEntry(`Resgate de Colateral - Visa Rain`, [
-    { accountId: 'processor', book: 'processor_cash', amount: -amount },
-    { accountId: 'treasury', book: 'treasury_cash', amount: amount }
-  ]);
-}
-
 export async function upsertUser(userId: string, email: string, kycStatus: string = 'PENDING', solanaAddress?: string): Promise<void> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 

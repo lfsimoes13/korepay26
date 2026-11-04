@@ -207,3 +207,48 @@ export async function sendTronUsdt({
     return { success: true, txHash: fallbackHash, simulated: true };
   }
 }
+
+/**
+ * Consulta o saldo de TRX e USDT TRC-20 de um endereço na rede TRON via TronGrid.
+ */
+export async function getTronBalance(tronAddress: string): Promise<{ trx: number; usdt: number }> {
+  try {
+    const res = await fetch(`https://api.trongrid.io/v1/accounts/${encodeURIComponent(tronAddress)}`);
+    if (!res.ok) return { trx: 0, usdt: 0 };
+    const data = await res.json();
+    if (!data.data || !data.data[0]) return { trx: 0, usdt: 0 };
+    const acc = data.data[0];
+    const trx = Number(((acc.balance || 0) / 1_000_000).toFixed(4));
+    let usdt = 0;
+    if (Array.isArray(acc.trc20)) {
+      for (const item of acc.trc20) {
+        if (item[TRON_USDT_CONTRACT]) {
+          usdt = Number((Number(item[TRON_USDT_CONTRACT]) / 1_000_000).toFixed(2));
+        }
+      }
+    }
+    return { trx, usdt };
+  } catch (e) {
+    return { trx: 0, usdt: 0 };
+  }
+}
+
+/**
+ * Obtém ou deriva a chave da tesouraria TRON.
+ */
+export function getAdminTronKey(): { address: string; privateKeyHex: string } {
+  if (process.env.ADMIN_PRIVATE_KEY_TRON) {
+    const cleanKey = process.env.ADMIN_PRIVATE_KEY_TRON.startsWith('0x')
+      ? process.env.ADMIN_PRIVATE_KEY_TRON.slice(2)
+      : process.env.ADMIN_PRIVATE_KEY_TRON;
+    const ethAddress = privateKeyToAddress(`0x${cleanKey}`);
+    const ethBytes = Buffer.from(ethAddress.slice(2), 'hex');
+    const tronBytes = Buffer.concat([Buffer.from([0x41]), ethBytes]);
+    const hash1 = crypto.createHash('sha256').update(tronBytes).digest();
+    const hash2 = crypto.createHash('sha256').update(hash1).digest();
+    const checksum = hash2.subarray(0, 4);
+    const address = bs58.encode(Buffer.concat([tronBytes, checksum]));
+    return { address, privateKeyHex: cleanKey };
+  }
+  return deriveTronDepositAddress(process.env.ADMIN_EMAIL || 'lucas@simoes.tec.br');
+}
