@@ -844,6 +844,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!email) return res.status(400).json({ error: 'email é obrigatório.' });
       targetPath = `/issuing/users?email=${encodeURIComponent(email as string)}`;
       method = 'GET';
+    } else if (action === 'update-rain-user') {
+      const uid = req.body?.userId || (req.query.userId as string);
+      if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
+      targetPath = `/issuing/users/${uid}`;
+      method = 'PATCH';
+      const b = req.body?.userData || req.body?.data || req.body || {};
+      payload = { ...b };
+      delete payload.action;
+      delete payload.userId;
     } else if (action === 'create-card') {
       const uid = req.body?.userId;
       cardUserId = uid;
@@ -1114,6 +1123,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       } catch (e) {
         console.warn('[Rain Gateway] Error linking onboarded user:', e);
+      }
+    }
+
+    if (action === 'update-rain-user' && responseData) {
+      const email = req.body?.userData?.email || req.body?.email;
+      const firstName = req.body?.userData?.firstName || req.body?.firstName;
+      const lastName = req.body?.userData?.lastName || req.body?.lastName;
+      const uid = req.body?.userId || (req.query.userId as string);
+      try {
+        const patchUser: any = {};
+        if (email) patchUser.email = email;
+        const findRes = await fetch(`${SUPABASE_URL}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(uid)},id.eq.${encodeURIComponent(uid)})`, {
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
+        });
+        if (findRes.ok) {
+          const rows = await findRes.json();
+          if (rows.length > 0) {
+            const currentKyc = rows[0].kyc_data || {};
+            if (firstName) currentKyc.firstName = firstName;
+            if (lastName) currentKyc.lastName = lastName;
+            if (firstName && lastName) currentKyc.fullName = `${firstName} ${lastName}`.trim();
+            patchUser.kyc_data = currentKyc;
+            await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(rows[0].id)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+              body: JSON.stringify(patchUser)
+            });
+          }
+        }
+      } catch (e: any) {
+        console.warn('[Rain Gateway] Error updating user in Supabase:', e.message);
       }
     }
 
