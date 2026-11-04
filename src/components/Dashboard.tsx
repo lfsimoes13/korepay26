@@ -604,7 +604,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
           {tab === 'card' && (
             <div className="tab-slide-fade" style={{ paddingBottom: 100 }}>
               <RainCardPanel
-                userWallet={{ address: user.solanaAddress, email: user.email } as any}
+                userWallet={{ 
+                  address: user.solanaAddress, 
+                  email: user.email,
+                  username: user.username,
+                  fullName: user.fullName
+                } as any}
                 logAction={logAction}
                 kycStatus={kycStatus}
                 onStartKYC={onStartKYC}

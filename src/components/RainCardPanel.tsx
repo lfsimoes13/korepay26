@@ -17,6 +17,8 @@ import { CardSkeleton } from './Skeletons';
 interface WalletInfo {
   address: string;
   email?: string;
+  username?: string;
+  fullName?: string;
 }
 
 interface RainCardPanelProps {
@@ -622,6 +624,16 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     setTimeout(() => setCopiedText(null), 2000);
   };
 
+  const getCardholderName = (): string => {
+    if (userWallet.fullName?.trim()) return userWallet.fullName.trim().toUpperCase();
+    if (userWallet.username?.trim()) return userWallet.username.replace('@', '').trim().toUpperCase();
+    if (card?.displayName && !card.displayName.toLowerCase().includes('didprivy')) return card.displayName.toUpperCase();
+    if (userWallet.email && !userWallet.email.startsWith('didprivy') && !userWallet.email.endsWith('@korepay.com')) {
+      return userWallet.email.split('@')[0].toUpperCase();
+    }
+    return 'TITULAR DO CARTÃO';
+  };
+
   // UI rendering blocks
   if (loading) {
     return <CardSkeleton />;
@@ -783,7 +795,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
               <div>
                 <div style={{ fontSize: '8px', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>TITULAR</div>
                 <div style={{ fontSize: '11px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.05em' }}>
-                  {userWallet.email?.split('@')[0]?.toUpperCase() || 'CLIENTE KOREPAY'}
+                  {getCardholderName()}
                 </div>
               </div>
               <div style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif', fontWeight: 900, fontStyle: 'italic', fontSize: '24px', letterSpacing: '1px', color: '#ffffff', lineHeight: 1 }}>
@@ -1155,7 +1167,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                 TITULAR
               </div>
               <div style={{ fontSize: '12px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.04em' }}>
-                {userWallet.email?.split('@')[0]?.toUpperCase() || 'TITULAR DO CARTÃO'}
+                {getCardholderName()}
               </div>
             </div>
 
@@ -1426,11 +1438,11 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.04em' }}>
-                      {userWallet.email?.split('@')[0]?.toUpperCase() || 'TITULAR DO CARTÃO'}
+                      {getCardholderName()}
                     </span>
                     <button
                       type="button"
-                      onClick={() => copyToClipboard(userWallet.email?.split('@')[0]?.toUpperCase() || 'TITULAR', 'NAME')}
+                      onClick={() => copyToClipboard(getCardholderName(), 'NAME')}
                       style={{
                         background: copiedText === 'NAME' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
                         border: '1px solid rgba(255,94,0,0.3)',
