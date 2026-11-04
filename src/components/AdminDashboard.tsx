@@ -207,7 +207,8 @@ const ADMIN_CSS = `
 .adm-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 
 /* Reconciliation */
-.adm-recon{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.adm-recon{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.adm-recon-sub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);background:rgba(255,255,255,.015)}
 .adm-recon-cell{padding:18px 20px;border-right:1px solid var(--line)}
 .adm-recon-cell:last-child{border-right:0}
 .adm-recon-label{font-size:11.5px;color:var(--muted);font-weight:700;display:flex;align-items:center;gap:6px}
@@ -310,7 +311,7 @@ const ADMIN_CSS = `
   .adm-brand{border-bottom:0;padding:12px 16px}.adm-brand-sub,.adm-nav-label,.adm-side-foot .adm-user{display:none}
   .adm-nav{flex-direction:row;padding:8px}.adm-nav-btn span.lbl{display:none}.adm-nav-count{display:none}.adm-side-foot{border-top:0;flex-direction:row;padding:8px}
   .adm-main{height:auto;flex:1}.adm-top{padding:14px 18px}.adm-content{padding:18px}
-  .adm-grid-2-even,.adm-grid-3,.adm-recon,.adm-explain{grid-template-columns:1fr}.adm-recon-cell,.adm-explain > div{border-right:0;border-bottom:1px solid var(--line)}
+  .adm-grid-2-even,.adm-grid-3,.adm-recon,.adm-recon-sub,.adm-explain{grid-template-columns:1fr}.adm-recon-cell,.adm-explain > div{border-right:0;border-bottom:1px solid var(--line)}
   .adm-kpis{grid-template-columns:1fr}}
 `;
 
@@ -397,6 +398,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [adminTronBalances, setAdminTronBalances] = useState({ trx: 0, usdt: 0 });
   const [adminTronLoaded, setAdminTronLoaded] = useState(false);
   const [showTronSecretKey, setShowTronSecretKey] = useState(false);
+
+  // Live SOL/USDT market price quote (Binance / Coinbase)
+  const [solPriceQuote, setSolPriceQuote] = useState<{
+    symbol: string;
+    price: number;
+    source: string;
+    timestamp: number;
+    updatedAt: string;
+    isFresh: boolean;
+  } | null>(null);
+  const [solPriceError, setSolPriceError] = useState<string | null>(null);
 
   const [sweepingUsers, setSweepingUsers] = useState<{ [userId: string]: boolean }>({});
 
@@ -491,8 +503,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const fetchSolPrice = async () => {
+    try {
+      const res = await fetch('/api/rain-gateway?action=get-sol-price');
+      if (res.ok) {
+        const data = await res.json();
+        setSolPriceQuote(data);
+        setSolPriceError(null);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setSolPriceError(err.error || 'Cotação de SOL indisponível');
+      }
+    } catch {
+      setSolPriceError('Falha ao conectar com o oráculo de preços');
+    }
+  };
+
   useEffect(() => {
     fetchData();
+    fetchSolPrice();
+    const interval = setInterval(fetchSolPrice, 30_000);
+    return () => clearInterval(interval);
   }, []);
 
   useEffect(() => {
@@ -840,12 +871,65 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const withCard = users.filter(u => !!u.rain_user_id).length;
   const clientsAvailable = users.reduce((acc, u) => acc + (u.balance?.available || 0), 0);
 
-  // Reconciliation: on-chain treasury (Solana + TRON) vs client liabilities
-  const liabilities = balances.due;
-  const totalOnChainUsdt = adminBalances.usdt + adminTronBalances.usdt;
-  const coverage = liabilities > 0 ? (totalOnChainUsdt / liabilities) * 100 : 100;
-  const coverageTone = coverage >= 100 ? 'pos' : coverage >= 80 ? 'warn' : 'neg';
-  const reconDiff = totalOnChainUsdt - balances.treasuryCash;
+  // ── Multi-currency Treasury & Reconciliation Calculations ──
+  const liabilities = balances.due; // Passivo total devido aos clientes (sem dupla contagem)
+  const totalOnChainUsdt = (adminBalancesLoaded ? adminBalances.usdt : 0) + (adminTronLoaded ? adminTronBalances.usdt : 0);
+
+  // Cotação e valor da posição em SOL
+  const hasValidQuote = solPriceQuote !== null && typeof solPriceQuote.price === 'number' && solPriceQuote.price > 0;
+  const solHoldings = adminBalancesLoaded ? adminBalances.sol : 0;
+  // Reserva técnica de gas operacional (0.02 SOL para transações on-chain)
+  const solGasReserve = 0.02;
+  const solNetAvailable = Math.max(0, solHoldings - solGasReserve);
+
+  // Valor em USDT do saldo em SOL
+  const solValueUsdt = hasValidQuote ? Number((solHoldings * solPriceQuote.price).toFixed(2)) : null;
+  const solNetValueUsdt = hasValidQuote ? Number((solNetAvailable * solPriceQuote.price).toFixed(2)) : null;
+
+  // 1. Patrimônio total da tesouraria (USDT): Saldo USDT + (Saldo SOL × Cotação)
+  const totalTreasuryEquity = solValueUsdt !== null ? Number((totalOnChainUsdt + solValueUsdt).toFixed(2)) : null;
+
+  // 2. Cobertura patrimonial (%): (Patrimônio total / Saldo devido aos clientes) × 100
+  const patrimonialCoverage = (totalTreasuryEquity !== null && liabilities > 0)
+    ? (totalTreasuryEquity / liabilities) * 100
+    : (liabilities === 0 ? 100 : null);
+  const patrimonialTone = patrimonialCoverage === null ? 'muted' : patrimonialCoverage >= 100 ? 'pos' : patrimonialCoverage >= 85 ? 'warn' : 'neg';
+
+  // 3. Diferença patrimonial (USDT): Patrimônio total - Saldo devido aos clientes
+  const patrimonialDiff = (totalTreasuryEquity !== null) ? Number((totalTreasuryEquity - liabilities).toFixed(2)) : null;
+
+  // 4. Cobertura líquida em USDT (%): (USDT disponível / Saldo devido aos clientes) × 100
+  const liquidCoverage = liabilities > 0 ? (totalOnChainUsdt / liabilities) * 100 : (liabilities === 0 ? 100 : 0);
+  const liquidTone = liquidCoverage >= 100 ? 'pos' : liquidCoverage >= 70 ? 'warn' : 'neg';
+
+  // 5. Exposição ao SOL (%): (Valor em SOL / Patrimônio total) × 100
+  const solExposure = (totalTreasuryEquity && totalTreasuryEquity > 0 && solValueUsdt !== null)
+    ? (solValueUsdt / totalTreasuryEquity) * 100
+    : 0;
+
+  // Identificação dos depósitos em SOL convertidos no livro-razão
+  const solDeposits = useMemo(() => {
+    return entries.filter(je => {
+      const ext = je.externalTxId || '';
+      return /convertido|sol.*depósito|depósito.*sol/i.test(ext) || /convertido/i.test(je.description);
+    }).map(je => {
+      const ext = je.externalTxId || '';
+      const solMatch = ext.match(/([\d.]+)\s*SOL/i);
+      const originalSol = solMatch ? parseFloat(solMatch[1]) : 0;
+      const creditedUsdt = entryAmount(je);
+      const entryRate = originalSol > 0 ? creditedUsdt / originalSol : 0;
+      const currentMarketValue = (hasValidQuote && originalSol > 0) ? Number((originalSol * solPriceQuote.price).toFixed(2)) : null;
+      const pnl = currentMarketValue !== null ? Number((currentMarketValue - creditedUsdt).toFixed(2)) : null;
+      return {
+        ...je,
+        originalSol,
+        creditedUsdt,
+        entryRate,
+        currentMarketValue,
+        pnl
+      };
+    });
+  }, [entries, solPriceQuote, hasValidQuote]);
 
   const renderChart = () => {
     const sorted = [...entries].reverse();
@@ -1063,33 +1147,152 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* Reconciliation */}
+              {/* Multicurrency Reconciliation */}
               <div className="adm-card">
-                <div className="adm-card-head">
+                <div className="adm-card-head" style={{ alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
                   <div>
-                    <h3 className="adm-card-title"><Scale size={16} className="t-brand" /> Conciliação: blockchain x livro-razão</h3>
-                    <div className="adm-card-sub">Mostra se o dinheiro que está de fato na carteira da tesouraria cobre o que devemos aos clientes.</div>
+                    <h3 className="adm-card-title"><Scale size={16} className="t-brand" /> Conciliação Multimoeda: blockchain x livro-razão</h3>
+                    <div className="adm-card-sub">
+                      Compara os ativos mantidos em custódia na tesouraria (USDT + posição em SOL a mercado) com o saldo total devido aos clientes.
+                    </div>
                   </div>
-                  <span className={`adm-pill bg-${coverageTone} t-${coverageTone}`}>
-                    {coverage >= 100 ? 'Totalmente coberto' : coverage >= 80 ? 'Cobertura parcial' : 'Cobertura insuficiente'}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {hasValidQuote ? (
+                      <span className="adm-pill bg-brand t-brand" title={`Atualizado às ${new Date(solPriceQuote.timestamp).toLocaleTimeString('pt-BR')} via ${solPriceQuote.source}`}>
+                        <Activity size={11} /> SOL: ${fmt(solPriceQuote.price, 2)} ({solPriceQuote.source.toUpperCase()})
+                      </span>
+                    ) : (
+                      <span className="adm-pill bg-warn t-warn" title={solPriceError || 'Cotação indisponível'}>
+                        <TriangleAlert size={11} /> Cotação SOL pendente
+                      </span>
+                    )}
+                    <span className={`adm-pill bg-${patrimonialTone} t-${patrimonialTone}`}>
+                      {patrimonialCoverage !== null
+                        ? (patrimonialCoverage >= 100 ? 'Totalmente coberto' : patrimonialCoverage >= 85 ? 'Cobertura parcial' : 'Cobertura insuficiente')
+                        : 'Aguardando cotação'}
+                    </span>
+                  </div>
                 </div>
+
+                {/* Grid 1: 4 Indicadores Principais de Balanço */}
                 <div className="adm-recon">
                   <div className="adm-recon-cell">
-                    <div className="adm-recon-label"><Wallet size={13} /> Saldo na blockchain</div>
-                    <div className="adm-recon-val">{adminBalancesLoaded || adminTronLoaded ? fmt(totalOnChainUsdt) : '—'} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span></div>
-                    <div className="adm-recon-note">Solana ({shortAddr(adminSolAddress, 4, 4)}) e TRON ({shortAddr(adminTronAddress, 4, 4)}).</div>
+                    <div className="adm-recon-label"><Coins size={13} className="t-brand" /> Patrimônio total</div>
+                    <div className="adm-recon-val">
+                      {totalTreasuryEquity !== null ? fmt(totalTreasuryEquity) : '—'} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span>
+                    </div>
+                    <div className="adm-recon-note">
+                      Soma dos ativos on-chain: USDT disponível + posição em SOL convertida a mercado.
+                    </div>
                   </div>
+
                   <div className="adm-recon-cell">
-                    <div className="adm-recon-label"><BookOpen size={13} /> Diferença para o livro-razão</div>
-                    <div className={`adm-recon-val ${Math.abs(reconDiff) < 0.01 ? 't-pos' : 't-warn'}`}>{reconDiff >= 0 ? '+' : ''}{fmt(reconDiff)} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span></div>
-                    <div className="adm-recon-note">Blockchain menos caixa contábil. Diferente de zero indica depósito não conciliado ou ajuste manual.</div>
+                    <div className="adm-recon-label"><Users size={13} className="t-info" /> Passivo dos clientes</div>
+                    <div className="adm-recon-val">
+                      {fmt(liabilities)} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span>
+                    </div>
+                    <div className="adm-recon-note">
+                      Total devido aos usuários no livro-razão (saldos disponíveis, sem dupla contagem).
+                    </div>
                   </div>
+
                   <div className="adm-recon-cell">
-                    <div className="adm-recon-label"><ShieldCheck size={13} /> Cobertura do passivo</div>
-                    <div className={`adm-recon-val t-${coverageTone}`}>{liabilities > 0 ? `${fmt(coverage, 1)}%` : '—'}</div>
-                    <div className="adm-bar"><span style={{ width: `${Math.min(100, coverage)}%`, background: `var(--${coverageTone})` }} /></div>
+                    <div className="adm-recon-label"><ShieldCheck size={13} className={`t-${patrimonialTone}`} /> Cobertura patrimonial</div>
+                    <div className={`adm-recon-val t-${patrimonialTone}`}>
+                      {patrimonialCoverage !== null ? `${fmt(patrimonialCoverage, 1)}%` : '—'}
+                    </div>
+                    <div className="adm-bar">
+                      <span style={{ width: `${Math.min(100, patrimonialCoverage || 0)}%`, background: `var(--${patrimonialTone})` }} />
+                    </div>
+                    <div className="adm-recon-note">
+                      Diferença: <strong className={patrimonialDiff !== null && patrimonialDiff >= 0 ? 't-pos' : 't-warn'}>
+                        {patrimonialDiff !== null ? `${patrimonialDiff >= 0 ? '+' : ''}${fmt(patrimonialDiff)} USDT` : '—'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="adm-recon-cell">
+                    <div className="adm-recon-label"><Wallet size={13} className={`t-${liquidTone}`} /> Cobertura líquida (USDT)</div>
+                    <div className={`adm-recon-val t-${liquidTone}`}>
+                      {fmt(liquidCoverage, 1)}%
+                    </div>
+                    <div className="adm-bar">
+                      <span style={{ width: `${Math.min(100, liquidCoverage)}%`, background: `var(--${liquidTone})` }} />
+                    </div>
+                    <div className="adm-recon-note">
+                      Percentual coberto exclusivamente por USDT livre sem depender da oscilação do SOL.
+                    </div>
                   </div>
                 </div>
+
+                {/* Grid 2: Sub-discriminação dos Ativos e Risco */}
+                <div className="adm-recon-sub">
+                  <div className="adm-recon-cell">
+                    <div className="adm-recon-label"><Wallet size={13} /> Saldo em USDT</div>
+                    <div className="adm-recon-val" style={{ fontSize: 16 }}>
+                      {fmt(totalOnChainUsdt)} <span className="t-muted" style={{ fontSize: 12 }}>USDT</span>
+                    </div>
+                    <div className="adm-recon-note">
+                      Solana: <strong>{fmt(adminBalances.usdt)} USDT</strong> · TRON: <strong>{fmt(adminTronBalances.usdt)} USDT</strong>
+                    </div>
+                  </div>
+
+                  <div className="adm-recon-cell">
+                    <div className="adm-recon-label"><Coins size={13} /> Saldo em SOL</div>
+                    <div className="adm-recon-val" style={{ fontSize: 16 }}>
+                      {fmt(adminBalances.sol, 4)} SOL <span className="t-muted" style={{ fontSize: 12 }}>({solValueUsdt !== null ? `≈ $${fmt(solValueUsdt)} USDT` : '—'})</span>
+                    </div>
+                    <div className="adm-recon-note">
+                      Livre: <strong>{fmt(solNetAvailable, 4)} SOL</strong> (reserva operacional de gas: {solGasReserve} SOL).
+                    </div>
+                  </div>
+
+                  <div className="adm-recon-cell">
+                    <div className="adm-recon-label"><Activity size={13} /> Exposição ao SOL</div>
+                    <div className="adm-recon-val" style={{ fontSize: 16 }}>
+                      {fmt(solExposure, 1)}% <span className="t-muted" style={{ fontSize: 12 }}>do patrimônio</span>
+                    </div>
+                    <div className="adm-recon-note">
+                      {solPriceQuote ? `Cotação atual: $${fmt(solPriceQuote.price, 2)} (${solPriceQuote.source.toUpperCase()})` : 'Aguardando cotação'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Histórico e Auditoria de Depósitos em SOL Convertidos */}
+                {solDeposits.length > 0 && (
+                  <div style={{ borderTop: '1px solid var(--line)', padding: '14px 20px', background: 'rgba(255,255,255,.01)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                      <div style={{ fontWeight: 700, fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <BookOpen size={13} className="t-brand" /> Depósitos recebidos em SOL e convertidos no livro-razão ({solDeposits.length})
+                      </div>
+                      <span className="t-muted" style={{ fontSize: 11 }}>Valores creditados aos clientes são imutáveis; valor patrimonial atualizado a mercado.</span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {solDeposits.map((dep) => (
+                        <div key={dep.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#0a0c0f', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--line)', fontSize: 12 }}>
+                          <div>
+                            <div style={{ fontWeight: 600 }}>
+                              {fmt(dep.originalSol, 4)} SOL depositados <span className="t-muted">→ Creditado {fmt(dep.creditedUsdt)} USDT</span>
+                            </div>
+                            <div className="adm-list-sub" style={{ marginTop: 2 }}>
+                              Taxa de entrada: <strong>${fmt(dep.entryRate, 2)}/SOL</strong> · Data: {fmtDateTime(dep.timestamp)}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div className="adm-mono" style={{ fontWeight: 700 }}>
+                              {dep.currentMarketValue !== null ? `Valor a mercado: $${fmt(dep.currentMarketValue)} USDT` : '—'}
+                            </div>
+                            {dep.pnl !== null && (
+                              <div className={`adm-list-sub ${dep.pnl >= 0 ? 't-pos' : 't-warn'}`} style={{ fontWeight: 600 }}>
+                                Variação Mark-to-Market: {dep.pnl >= 0 ? '+' : ''}${fmt(dep.pnl)} USDT
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="adm-grid-2">

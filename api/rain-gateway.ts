@@ -16,6 +16,7 @@ import {
   hasTransactionProcessed
 } from './ledger-service.js';
 import { deriveTronDepositAddress, checkTronUsdtDeposit, sendTronUsdt, isValidTronAddress, getTronBalance, getAdminTronKey } from './tron-service.js';
+import { getSolPrice } from './price-service.js';
 
 import { Connection, PublicKey, Keypair, Transaction } from '@solana/web3.js';
 import { createTransferInstruction, getAssociatedTokenAddress, getAccount, createAssociatedTokenAccountInstruction } from '@solana/spl-token';
@@ -846,6 +847,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(200).json(bal);
     } catch (err: any) {
       return res.status(500).json({ error: 'Erro ao buscar saldo TRON.', details: err.message });
+    }
+  }
+
+  if (action === 'get-sol-price') {
+    try {
+      const quote = await getSolPrice();
+      if (!quote) {
+        return res.status(503).json({
+          error: 'Cotação de mercado SOL/USDT temporariamente indisponível.',
+          price: null,
+          isFresh: false
+        });
+      }
+      return res.status(200).json(quote);
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Falha ao consultar cotação SOL/USDT.', details: err.message });
     }
   }
 
