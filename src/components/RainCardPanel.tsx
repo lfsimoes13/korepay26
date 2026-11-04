@@ -1589,49 +1589,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         </form>
       )}
 
-      {/* 3. Limite Disponível Indicator */}
-      <div style={{ 
-        background: 'rgba(255,255,255,0.015)', 
-        border: '1px solid rgba(255, 255, 255, 0.04)', 
-        borderRadius: '20px', 
-        padding: '20px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '14px',
-        textAlign: 'left'
-      }}>
-        
-        {/* Title row */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ fontSize: '11px', color: 'var(--color-text-gray)', fontWeight: 800, letterSpacing: '0.05em' }}>LIMITE DISPONÍVEL</span>
-        </div>
 
-        {/* Large bold limit value */}
-        <div style={{ fontSize: '28px', fontWeight: 900, color: '#fff', fontFamily: 'var(--font-display)' }}>
-          ${(card.spendingLimit - card.spentAmount).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-        </div>
-
-        {/* Progress Bar */}
-        <div style={{ width: '100%', height: '6px', background: 'rgba(255,255,255,0.04)', borderRadius: '100px', overflow: 'hidden' }}>
-          <div 
-            style={{ 
-              width: `${Math.min((card.spentAmount / card.spendingLimit) * 100, 100)}%`, 
-              height: '100%', 
-              background: 'linear-gradient(90deg, #ff5e00, #ff884d)', 
-              boxShadow: '0 0 10px rgba(255, 94, 0, 0.4)',
-              borderRadius: '100px',
-              transition: 'width 0.4s ease'
-            }} 
-          />
-        </div>
-
-        {/* Spent / Total indicators below progress bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--color-text-muted)', fontWeight: 600 }}>
-          <span>Gasto: ${card.spentAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-          <span>Total: ${card.spendingLimit.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-        </div>
-
-      </div>
 
     </div>
   );
