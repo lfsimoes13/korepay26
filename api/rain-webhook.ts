@@ -363,14 +363,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const kycStatus = isApproved ? 'APPROVED' : 'REJECTED';
       console.log(`[Rain Webhook] Atualizando Supabase kyc_status para "${kycStatus}" (rain_user_id: ${rainUserId})`);
       try {
+        const sbUrl = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
+        const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsaWJja25mdW9ncWJpbGpwb2Z4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzQyMzY3NCwiZXhwIjoyMDk4OTk5Njc0fQ.z51IzJgwCBtQx3BH-j4nakTdnU0n8Exgb3en-kbKEIw';
         const patchRes = await fetch(
-          `${process.env.SUPABASE_URL}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(rainUserId)},id.eq.${encodeURIComponent(rainUserId)})`,
+          `${sbUrl}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(rainUserId)},id.eq.${encodeURIComponent(rainUserId)})`,
           {
             method: 'PATCH',
             headers: {
               'Content-Type': 'application/json',
-              'apikey': process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '',
-              'Authorization': `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || ''}`,
+              'apikey': sbKey,
+              'Authorization': `Bearer ${sbKey}`,
               'Prefer': 'return=representation'
             },
             body: JSON.stringify({ kyc_status: kycStatus })
