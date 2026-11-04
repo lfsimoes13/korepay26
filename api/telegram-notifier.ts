@@ -216,6 +216,12 @@ export async function notifyKycPending(userIdOrEmail: string) {
 }
 
 export async function notifyDepositReceived(userIdOrEmail: string, amount: number, txHash?: string, network = 'Solana (SPL)') {
+  const explorerUrl = txHash 
+    ? (network.toUpperCase().includes('TRON') || network.toUpperCase().includes('TRC')
+        ? `https://tronscan.org/#/transaction/${txHash}`
+        : `https://solscan.io/tx/${txHash}`)
+    : undefined;
+
   return sendTransactionalNotification({
     userId: userIdOrEmail,
     event: 'DEPOSIT_RECEIVED',
@@ -224,7 +230,7 @@ export async function notifyDepositReceived(userIdOrEmail: string, amount: numbe
       currency: 'USDT',
       network,
       txHash,
-      explorerUrl: txHash ? `https://solscan.io/tx/${txHash}` : undefined
+      explorerUrl
     }
   });
 }

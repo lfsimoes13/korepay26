@@ -88,7 +88,7 @@ global.fetch = async (url, options = {}) => {
   };
 };
 
-import handler from '../api/rain-webhook.js';
+import handler from '../api/rain-webhook.ts';
 
 // Mock helper para simular requisições e respostas do Vercel/Node
 function createMockHttp({ method = 'POST', headers = {}, body = '' }) {

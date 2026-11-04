@@ -149,6 +149,18 @@ const getPrivyEmail = (u: any): string => {
       solanaAddress = 'D27jXwYxpxw7vB2K8wZ6B87HhX6CgZdf111111111111';
     }
 
+    // Derive deterministic TRON deposit address from backend
+    let tronAddress = '';
+    try {
+      const tronRes = await fetch(`/api/rain-gateway?action=get-user-tron-address&userId=${encodeURIComponent(user.id)}`);
+      if (tronRes.ok) {
+        const tData = await tronRes.json();
+        tronAddress = tData.tronAddress || '';
+      }
+    } catch (e) {
+      console.warn('[TRON Address fetch error]:', e);
+    }
+
     // Fetch KYC status and bootstrap ledger
     let dbUsername = '';
     let dbFullName = '';
@@ -165,6 +177,7 @@ const getPrivyEmail = (u: any): string => {
           userId: user.id, 
           email, 
           solanaAddress,
+          tronAddress,
           telegramId: tgUserOnLoad?.id,
           telegramUsername: tgUserOnLoad?.username
         }),
@@ -227,6 +240,7 @@ const getPrivyEmail = (u: any): string => {
       userId: user.id,
       email: realEmail || email,
       solanaAddress,
+      tronAddress,
       username: validUsername,
       fullName: validFullName,
       hasPasskey,
@@ -256,12 +270,25 @@ const getPrivyEmail = (u: any): string => {
 
     const interval = setInterval(async () => {
       try {
+        // 1. Solana SPL USDT check
         const res = await fetch(`/api/rain-gateway?action=check-user-deposits&userId=${encodeURIComponent(currentUser.userId)}&userAddress=${encodeURIComponent(currentUser.solanaAddress)}`);
         if (res.ok) {
           const data = await res.json();
           if (data.swept) {
-            console.log('[Auto-check] Deposit detected and swept automatically!');
+            console.log('[Auto-check] Solana deposit detected and swept automatically!');
             fetchLedger(currentUser.userId);
+          }
+        }
+
+        // 2. TRON TRC-20 USDT check
+        if (currentUser.tronAddress) {
+          const resTron = await fetch(`/api/rain-gateway?action=check-user-deposits-tron&userId=${encodeURIComponent(currentUser.userId)}&tronAddress=${encodeURIComponent(currentUser.tronAddress)}`);
+          if (resTron.ok) {
+            const dataTron = await resTron.json();
+            if (dataTron.swept) {
+              console.log('[Auto-check] TRON deposit detected and credited automatically!');
+              fetchLedger(currentUser.userId);
+            }
           }
         }
       } catch (err: any) {

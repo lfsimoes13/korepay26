@@ -583,6 +583,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <DepositPanel
                 userId={user.userId}
                 userAddress={user.solanaAddress}
+                tronAddress={user.tronAddress}
                 onDepositSuccess={handleDepositSuccess}
               />
             </div>

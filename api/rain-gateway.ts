@@ -14,8 +14,10 @@ import {
   createJournalEntry,
   resolveInternalUserId,
   syncRainUserAccounts,
-  reconcileTransactionRpc
+  reconcileTransactionRpc,
+  hasTransactionProcessed
 } from './ledger-service.js';
+import { deriveTronDepositAddress, checkTronUsdtDeposit } from './tron-service.js';
 
 import { Connection, PublicKey, Keypair, Transaction } from '@solana/web3.js';
 import { createTransferInstruction, getAssociatedTokenAddress, getAccount, createAssociatedTokenAccountInstruction } from '@solana/spl-token';
@@ -282,6 +284,97 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('[check-user-deposits error]:', err);
       return res.status(500).json({ error: 'Erro ao verificar depósito Solana.', details: err.message });
     }
+  }
+
+  // -----------------------------------------------------------------------
+  // CHECK & AUTO-CREDIT: TRON TRC-20 USDT deposit detection
+  // -----------------------------------------------------------------------
+  if (action === 'check-user-deposits-tron') {
+    const isGet = req.method === 'GET';
+    const userId = isGet ? (req.query.userId as string) : req.body?.userId;
+    let tronAddress = isGet ? (req.query.tronAddress as string) : req.body?.tronAddress;
+
+    if (userId && !tronAddress) {
+      const derived = deriveTronDepositAddress(userId);
+      tronAddress = derived.address;
+      console.log(`[Tron Deposit API] Endereço TRON derivado para ${userId}: ${tronAddress}`);
+    }
+
+    if (!userId || !tronAddress) {
+      return res.status(400).json({ error: 'userId é obrigatório.' });
+    }
+
+    try {
+      const txs = await checkTronUsdtDeposit(tronAddress);
+      if (!txs || txs.length === 0) {
+        return res.status(200).json({
+          success: true,
+          swept: false,
+          amount: 0,
+          tronAddress,
+          message: 'Nenhum depósito USDT pendente encontrado na rede TRON.'
+        });
+      }
+
+      const resolvedUserId = await resolveLedgerUserId(userId);
+      let creditedAmount = 0;
+      let lastTxHash = '';
+
+      for (const tx of txs) {
+        // Idempotency: verifica se esta transação on-chain já foi creditada no ledger
+        const alreadyProcessed = await hasTransactionProcessed(tx.txId);
+        if (alreadyProcessed) {
+          continue;
+        }
+
+        console.log(`[Tron Deposit API] Novo depósito TRC-20 detectado para ${userId} (${resolvedUserId}): ${tx.amount} USDT (Tx: ${tx.txId})`);
+
+        // Credita os fundos no ledger contábil
+        await depositUserFunds(resolvedUserId, tx.amount, tx.txId);
+        creditedAmount += tx.amount;
+        lastTxHash = tx.txId;
+
+        // Dispara notificação no Telegram
+        import('./telegram-notifier.js')
+          .then(m => m.notifyDepositReceived(userId, tx.amount, tx.txId, 'TRON (TRC-20)'))
+          .catch(() => {});
+      }
+
+      if (creditedAmount > 0) {
+        const balance = await getUserBalance(resolvedUserId);
+        return res.status(200).json({
+          success: true,
+          swept: true,
+          simulated: false,
+          amount: creditedAmount,
+          balance,
+          txHash: lastTxHash,
+          tronAddress
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        swept: false,
+        amount: 0,
+        tronAddress,
+        message: 'Todas as transações TRON detectadas já foram creditadas anteriormente.'
+      });
+    } catch (err: any) {
+      console.error('[check-user-deposits-tron error]:', err);
+      return res.status(500).json({ error: 'Erro ao verificar depósito TRON.', details: err.message });
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // GET USER TRON ADDRESS: Derives deterministic TRON deposit address
+  // -----------------------------------------------------------------------
+  if (action === 'get-user-tron-address') {
+    const isGet = req.method === 'GET';
+    const userId = isGet ? (req.query.userId as string) : req.body?.userId;
+    if (!userId) return res.status(400).json({ error: 'userId é obrigatório.' });
+    const { address } = deriveTronDepositAddress(userId);
+    return res.status(200).json({ success: true, tronAddress: address });
   }
 
   // -----------------------------------------------------------------------

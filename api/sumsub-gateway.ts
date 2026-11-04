@@ -330,11 +330,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               res.setHeader('X-User-Username', kData.username);
             }
 
-            // Sync telegram_id and telegram_username if provided
+            // Sync telegram_id, telegram_username, and tron_deposit_address if provided
             const reqTgId = req.body?.telegramId;
             const reqTgUser = req.body?.telegramUsername;
-            if (reqTgId && (!kData.telegram_id || kData.telegram_id !== reqTgId || (reqTgUser && kData.telegram_username !== reqTgUser))) {
-              const updatedK = { ...kData, telegram_id: reqTgId, ...(reqTgUser ? { telegram_username: reqTgUser } : {}) };
+            const reqTron = req.body?.tronAddress;
+            const needsUpdate = (reqTgId && (!kData.telegram_id || kData.telegram_id !== reqTgId)) ||
+                                (reqTgUser && kData.telegram_username !== reqTgUser) ||
+                                (reqTron && kData.tron_deposit_address !== reqTron);
+
+            if (needsUpdate) {
+              const updatedK = {
+                ...kData,
+                ...(reqTgId ? { telegram_id: reqTgId } : {}),
+                ...(reqTgUser ? { telegram_username: reqTgUser } : {}),
+                ...(reqTron ? { tron_deposit_address: reqTron } : {})
+              };
               fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userRow.id || userId)}`, {
                 method: 'PATCH',
                 headers: {

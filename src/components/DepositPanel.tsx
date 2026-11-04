@@ -2,46 +2,57 @@ import { useState, useEffect, useRef } from 'react';
 
 interface DepositPanelProps {
   userId: string;
-  userAddress?: string;
+  userAddress?: string; // Solana address
+  tronAddress?: string; // TRON address
   onDepositSuccess?: (amount: number) => void;
 }
 
-export default function DepositPanel({ userId, userAddress, onDepositSuccess }: DepositPanelProps) {
+type DepositNetwork = 'solana' | 'tron';
+
+export default function DepositPanel({ userId, userAddress, tronAddress, onDepositSuccess }: DepositPanelProps) {
+  const [selectedNetwork, setSelectedNetwork] = useState<DepositNetwork>('solana');
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<{ success: boolean; message: string; amount?: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [pulse, setPulse] = useState(false);
   const isMounted = useRef(true);
 
-  const depositAddress = userAddress || 'Carregando...';
+  const activeAddress = selectedNetwork === 'solana' ? userAddress : tronAddress;
+  const depositAddress = activeAddress || 'Carregando...';
 
   function copyAddress() {
-    if (!userAddress) return;
-    navigator.clipboard.writeText(userAddress);
+    if (!activeAddress) return;
+    navigator.clipboard.writeText(activeAddress);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
 
-  // Automatic on-chain listener (polls every 5 seconds)
+  // Automatic on-chain listener (polls every 5 seconds for the active network)
   async function checkForDeposits(silent = true) {
-    if (!userId || !userAddress || checking) return;
+    if (!userId || !activeAddress || checking) return;
     if (!silent) setChecking(true);
     setPulse(true);
 
     try {
+      const action = selectedNetwork === 'solana' ? 'check-user-deposits' : 'check-user-deposits-tron';
+      const bodyPayload = selectedNetwork === 'solana'
+        ? { action, userId, userAddress: activeAddress }
+        : { action, userId, tronAddress: activeAddress };
+
       const resp = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'check-user-deposits', userId, userAddress })
+        body: JSON.stringify(bodyPayload)
       });
       const data = await resp.json();
 
       if (!isMounted.current) return;
 
       if (data.success && data.swept) {
+        const netName = selectedNetwork === 'solana' ? 'Solana (SPL)' : 'TRON (TRC-20)';
         setResult({
           success: true,
-          message: `🎉 Depósito de $${data.amount.toFixed(2)} USDT recebido e creditado automaticamente!`,
+          message: `🎉 Depósito de $${data.amount.toFixed(2)} USDT (${netName}) recebido e creditado automaticamente!`,
           amount: data.amount
         });
         onDepositSuccess?.(data.amount);
@@ -58,9 +69,9 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
 
   useEffect(() => {
     isMounted.current = true;
-    if (!userId || !userAddress) return;
+    if (!userId || !activeAddress) return;
 
-    // Run first check immediately on mount
+    // Run first check immediately on mount or when switching network
     checkForDeposits(true);
 
     // Auto-listen every 5 seconds
@@ -72,19 +83,79 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
       isMounted.current = false;
       clearInterval(interval);
     };
-  }, [userId, userAddress]);
+  }, [userId, activeAddress, selectedNetwork]);
 
   return (
-    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '18px', padding: '4px 2px', maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box' }}>
+    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 2px', maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box' }}>
       
-      {/* 1. Title & Subtitle */}
+      {/* 1. Network Selector Tabs */}
+      <div style={{
+        display: 'flex',
+        gap: '6px',
+        background: 'rgba(255, 255, 255, 0.03)',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
+        borderRadius: '16px',
+        padding: '4px'
+      }}>
+        <button
+          type="button"
+          onClick={() => { setSelectedNetwork('solana'); setResult(null); }}
+          style={{
+            flex: 1,
+            padding: '10px 8px',
+            borderRadius: '12px',
+            border: selectedNetwork === 'solana' ? '1px solid rgba(255, 94, 0, 0.4)' : '1px solid transparent',
+            background: selectedNetwork === 'solana' ? 'rgba(255, 94, 0, 0.16)' : 'transparent',
+            color: selectedNetwork === 'solana' ? '#ff884d' : 'var(--color-text-muted)',
+            fontWeight: 800,
+            fontSize: '12px',
+            fontFamily: 'var(--font-display)',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          <span>☀️</span>
+          <span>Solana (SPL)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => { setSelectedNetwork('tron'); setResult(null); }}
+          style={{
+            flex: 1,
+            padding: '10px 8px',
+            borderRadius: '12px',
+            border: selectedNetwork === 'tron' ? '1px solid rgba(255, 94, 0, 0.4)' : '1px solid transparent',
+            background: selectedNetwork === 'tron' ? 'rgba(255, 94, 0, 0.16)' : 'transparent',
+            color: selectedNetwork === 'tron' ? '#ff884d' : 'var(--color-text-muted)',
+            fontWeight: 800,
+            fontSize: '12px',
+            fontFamily: 'var(--font-display)',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          <span>⚡</span>
+          <span>TRON (TRC-20)</span>
+        </button>
+      </div>
+
+      {/* 2. Subtitle Instruction */}
       <div style={{ textAlign: 'left' }}>
-        <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', margin: 0, lineHeight: 1.4 }}>
-          Envie USDT (SPL) para este endereço. O saldo é detectado e creditado <strong>automaticamente</strong> na sua conta.
+        <p style={{ fontSize: '12px', color: 'var(--color-text-gray)', margin: 0, lineHeight: 1.4 }}>
+          Envie <strong>USDT {selectedNetwork === 'solana' ? '(SPL)' : '(TRC-20)'}</strong> para este endereço. O saldo é detectado e creditado <strong>automaticamente</strong> na sua conta.
         </p>
       </div>
 
-      {/* 2. QR Code Box (Obsidian Ember Mesh Container) */}
+      {/* 3. QR Code Box (Obsidian Ember Mesh Container) */}
       <div style={{
         background: 'rgba(0,0,0,0.5)',
         border: '1.5px solid rgba(255, 94, 0, 0.25)',
@@ -104,10 +175,10 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
         <div style={{ position: 'absolute', bottom: 12, left: 12, width: 14, height: 14, borderBottom: '2px solid #ff5e00', borderLeft: '2px solid #ff5e00', borderRadius: '0 0 0 4px' }} />
         <div style={{ position: 'absolute', bottom: 12, right: 12, width: 14, height: 14, borderBottom: '2px solid #ff5e00', borderRight: '2px solid #ff5e00', borderRadius: '0 0 4px 0' }} />
 
-        {userAddress ? (
+        {activeAddress ? (
           <img 
             src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&color=ffffff&bgcolor=000000&qzone=1&data=${encodeURIComponent(depositAddress)}`} 
-            alt="Solana Deposit QR Code"
+            alt={`${selectedNetwork.toUpperCase()} Deposit QR Code`}
             style={{
               width: '85%',
               height: '85%',
@@ -121,12 +192,14 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
             <div className="fintech-spinner" />
-            <span style={{ color: 'var(--color-text-muted)', fontSize: '12px', fontFamily: 'var(--font-sans)', fontWeight: 600 }}>Gerando carteira Solana...</span>
+            <span style={{ color: 'var(--color-text-muted)', fontSize: '12px', fontFamily: 'var(--font-sans)', fontWeight: 600 }}>
+              Gerando carteira {selectedNetwork === 'solana' ? 'Solana' : 'TRON'}...
+            </span>
           </div>
         )}
       </div>
 
-      {/* 3. Automatic Real-Time Listener Status Banner */}
+      {/* 4. Automatic Real-Time Listener Status Banner */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -150,7 +223,7 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
               Detecção On-Chain Automática Ativa
             </span>
             <span style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>
-              Escutando a rede Solana a cada 5 segundos...
+              Escutando a rede {selectedNetwork === 'solana' ? 'Solana' : 'TRON'} a cada 5 segundos...
             </span>
           </div>
         </div>
@@ -175,7 +248,7 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
         </button>
       </div>
 
-      {/* 4. Wallet Address Display */}
+      {/* 5. Wallet Address Display */}
       <div style={{
         background: 'rgba(255,255,255,0.015)',
         border: '1px solid rgba(255,255,255,0.04)',
@@ -187,7 +260,7 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
         textAlign: 'left'
       }}>
         <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--color-text-muted)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-          Endereço para Depósito (Solana USDT)
+          Endereço para Depósito ({selectedNetwork === 'solana' ? 'Solana USDT - SPL' : 'TRON USDT - TRC-20'})
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
           <span style={{ 
@@ -205,7 +278,7 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
           <button 
             type="button"
             onClick={copyAddress}
-            disabled={!userAddress}
+            disabled={!activeAddress}
             style={{
               padding: '8px 14px',
               borderRadius: '10px',
@@ -225,7 +298,27 @@ export default function DepositPanel({ userId, userAddress, onDepositSuccess }: 
         </div>
       </div>
 
-      {/* 5. Success Toast Banner */}
+      {/* 6. Strict Network Warning */}
+      <div style={{
+        background: 'rgba(239, 68, 68, 0.08)',
+        border: '1px solid rgba(239, 68, 68, 0.25)',
+        borderRadius: '14px',
+        padding: '10px 14px',
+        textAlign: 'left',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '10px'
+      }}>
+        <span style={{ fontSize: '16px' }}>⚠️</span>
+        <span style={{ fontSize: '11px', color: '#fca5a5', lineHeight: 1.4, fontWeight: 500 }}>
+          {selectedNetwork === 'solana'
+            ? 'Envie exclusivamente USDT na rede Solana (SPL). O envio de SOL nativo ou de tokens de outras redes pode resultar em perda.'
+            : 'Envie exclusivamente USDT na rede TRON (TRC-20). O envio de TRX nativo ou de tokens de outras redes pode resultar em perda.'
+          }
+        </span>
+      </div>
+
+      {/* 7. Success Toast Banner */}
       {result && (
         <div className="fade-in" style={{
           padding: '14px 16px',

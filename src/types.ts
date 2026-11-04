@@ -10,6 +10,8 @@ export interface AppUser {
   email: string;
   /** Solana deposit address (unique per user, generated server-side or from Privy embedded wallet) */
   solanaAddress: string;
+  /** TRON TRC-20 deposit address (unique per user, generated deterministically) */
+  tronAddress?: string;
   /** Optional Instagram-style chosen @username handle */
   username?: string;
   /** Optional user full name */
