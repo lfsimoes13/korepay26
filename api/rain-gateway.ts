@@ -128,8 +128,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       isSupabaseConfigured: isSupabaseConfiguredVal,
       supabaseConnectionResult,
       resolvedSupabaseUrl: SUPABASE_URL,
-      resolvedSupabaseKeyMasked: SUPABASE_KEY ? `${SUPABASE_KEY.slice(0, 15)}...${SUPABASE_KEY.slice(-6)}` : null
+      resolvedSupabaseKeyMasked: SUPABASE_KEY ? `${SUPABASE_KEY.slice(0, 15)}...${SUPABASE_KEY.slice(-6)}` : null,
+      RAIN_API_URL,
+      RAIN_PRODUCT_ID: process.env.RAIN_PRODUCT_ID || null,
+      RAIN_VIRTUAL_CARD_ART: process.env.RAIN_VIRTUAL_CARD_ART || null
     });
+  }
+
+  if (action === 'debug-rain-call') {
+    const p = req.body?.path || (req.query.path as string);
+    const m = req.body?.method || 'GET';
+    const b = req.body?.payload;
+    const reqHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Api-Key': apiKey.trim(),
+      'X-API-KEY': apiKey.trim(),
+      'Authorization': `Bearer ${apiKey.trim()}`
+    };
+    try {
+      const resp = await fetch(`${RAIN_API_URL}${p}`, {
+        method: m,
+        headers: reqHeaders,
+        body: m !== 'GET' && b ? JSON.stringify(b) : undefined
+      });
+      const txt = await resp.text();
+      let parsed = txt;
+      try { parsed = JSON.parse(txt); } catch (_) {}
+      return res.status(200).json({ status: resp.status, ok: resp.ok, response: parsed });
+    } catch (e: any) {
+      return res.status(500).json({ error: e.message });
+    }
   }
 
   // -----------------------------------------------------------------------
