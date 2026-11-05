@@ -608,9 +608,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
 
         if (!tronResult.success) {
-          return res.status(500).json({
-            error: 'Falha ao processar saque TRON.',
-            details: tronResult.error
+          const isInsufficient = tronResult.error?.includes('insuficiente');
+          return res.status(isInsufficient ? 402 : 500).json({
+            error: isInsufficient ? 'Saldo insuficiente na Tesouraria TRON on-chain.' : 'Falha ao processar saque TRON.',
+            message: tronResult.error || 'Não foi possível completar o envio na rede TRON.',
+            details: tronResult.error,
+            userLedgerBalance: userBalance.available
           });
         }
 

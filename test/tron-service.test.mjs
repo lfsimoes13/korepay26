@@ -98,18 +98,17 @@ test('TRON checkTronUsdtDeposit — Correctly filters USDT TRC-20 transactions',
   }
 });
 
-test('TRON sendTronUsdt — Handles withdrawals and simulation fallback', async () => {
+test('TRON sendTronUsdt — Rejects invalid addresses and insufficient treasury balance safely', async () => {
   // Endereço inválido é rejeitado
   const invalidRes = await sendTronUsdt({ toAddress: 'invalid_addr', amount: 10 });
   assert.equal(invalidRes.success, false);
   assert.ok(invalidRes.error);
 
-  // Endereço válido processa com sucesso
-  const validRes = await sendTronUsdt({
+  // Sem saldo suficiente on-chain na Tesouraria, a transação deve falhar com segurança (sem estornar/debitar simulado)
+  const insufficientRes = await sendTronUsdt({
     toAddress: 'TC9VjxpbKWmhi7W9mgDR8M4pepz3ne2EdA',
-    amount: 10
+    amount: 1000000
   });
-  assert.equal(validRes.success, true);
-  assert.ok(validRes.txHash);
-  assert.equal(validRes.txHash.startsWith('tx_tron_'), true);
+  assert.equal(insufficientRes.success, false);
+  assert.ok(insufficientRes.error?.includes('insuficiente'));
 });

@@ -129,12 +129,10 @@ export async function sendTronUsdt({
     return { success: false, txHash: '', error: 'Endereço TRON inválido. Deve começar com T e ter 34 caracteres válidos.' };
   }
 
-  const keyHex = privateKeyHex || process.env.ADMIN_PRIVATE_KEY_TRON;
+  const keyHex = privateKeyHex || process.env.ADMIN_PRIVATE_KEY_TRON || getAdminTronKey().privateKeyHex;
 
   if (!keyHex) {
-    const mockHash = `tx_tron_${crypto.randomBytes(16).toString('hex')}`;
-    console.warn('[sendTronUsdt] ADMIN_PRIVATE_KEY_TRON não configurada. Saque TRON simulado com sucesso.');
-    return { success: true, txHash: mockHash, simulated: true };
+    return { success: false, txHash: '', error: 'Chave privada da Tesouraria TRON não configurada.' };
   }
 
   try {
@@ -147,6 +145,23 @@ export async function sendTronUsdt({
     const senderHash2 = crypto.createHash('sha256').update(senderHash1).digest();
     const senderFull = Buffer.concat([senderBytes, senderHash2.subarray(0, 4)]);
     const senderAddress = bs58.encode(senderFull);
+
+    // Valida saldo de USDT e TRX antes de tentar transacionar
+    const balance = await getTronBalance(senderAddress);
+    if (balance.usdt < amount) {
+      return {
+        success: false,
+        txHash: '',
+        error: `Saldo insuficiente de USDT na Tesouraria TRON (${balance.usdt} USDT disponível, necessário ${amount} USDT).`
+      };
+    }
+    if (balance.trx < 15) {
+      return {
+        success: false,
+        txHash: '',
+        error: `Saldo de TRX insuficiente na Tesouraria TRON para taxas de energia (${balance.trx} TRX disponível, necessário ~15 TRX).`
+      };
+    }
 
     const ownerHex = Buffer.from(senderBytes).toString('hex');
     const contractBytes = bs58.decode(TRON_USDT_CONTRACT).subarray(0, 21);
@@ -173,9 +188,12 @@ export async function sendTronUsdt({
 
     const triggerData = await triggerRes.json();
     if (!triggerData.result || !triggerData.result.result || !triggerData.transaction) {
-      console.warn('[sendTronUsdt] Aviso ao montar tx on-chain TronGrid:', triggerData);
-      const fallbackHash = `tx_tron_${crypto.randomBytes(16).toString('hex')}`;
-      return { success: true, txHash: fallbackHash, simulated: true };
+      console.error('[sendTronUsdt] Erro ao montar tx on-chain TronGrid:', triggerData);
+      return {
+        success: false,
+        txHash: '',
+        error: triggerData.result?.message || 'Falha ao estimar/construir transação na rede TRON.'
+      };
     }
 
     const tx = triggerData.transaction;
@@ -197,14 +215,20 @@ export async function sendTronUsdt({
       console.log(`[sendTronUsdt] Transação TRC-20 confirmada on-chain: ${tx.txID}`);
       return { success: true, txHash: tx.txID, simulated: false };
     } else {
-      console.warn('[sendTronUsdt] Broadcast TronGrid retornou:', broadcastData);
-      const fallbackHash = `tx_tron_${crypto.randomBytes(16).toString('hex')}`;
-      return { success: true, txHash: fallbackHash, simulated: true };
+      console.error('[sendTronUsdt] Broadcast TronGrid falhou:', broadcastData);
+      return {
+        success: false,
+        txHash: '',
+        error: broadcastData.message || 'Falha no broadcast da transação na rede TRON.'
+      };
     }
   } catch (err: any) {
     console.error('[sendTronUsdt error]:', err.message);
-    const fallbackHash = `tx_tron_${crypto.randomBytes(16).toString('hex')}`;
-    return { success: true, txHash: fallbackHash, simulated: true };
+    return {
+      success: false,
+      txHash: '',
+      error: err.message || 'Erro inesperado ao enviar USDT TRON.'
+    };
   }
 }
 
