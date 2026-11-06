@@ -65,6 +65,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).end();
   }
 
+  // Health-check / Keep-Warm rápido para manter a função da Vercel sempre quente
+  if (req.method === 'GET' || req.query?.ping === 'true' || req.query?.ping === '1') {
+    return res.status(200).json({ status: 'warm', timestamp: Date.now() });
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não suportado. Use POST.' });
   }

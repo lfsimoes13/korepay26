@@ -31,6 +31,16 @@ export const App: React.FC = () => {
   const privyAppId = import.meta.env.VITE_PRIVY_APP_ID || localStorage.getItem('veloce_config_privy_appid') || '';
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
+  useEffect(() => {
+    // Keep-warm ping para o webhook da Rain (evita cold start ao passar o cartão na maquininha)
+    const pingWebhook = () => {
+      fetch('/api/rain-webhook?ping=1').catch(() => {});
+    };
+    pingWebhook();
+    const interval = setInterval(pingWebhook, 3 * 60 * 1000); // a cada 3 minutos
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <>
       {isSettingsOpen && (
