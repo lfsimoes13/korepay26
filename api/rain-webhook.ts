@@ -6,7 +6,8 @@ import {
   getUserIdByCard,
   mapCardToUser,
   logDeclinedTransaction,
-  resolveInternalUserId
+  resolveInternalUserId,
+  RESOLVED_USER_CACHE
 } from './ledger-service.js';
 
 export const config = {
@@ -168,15 +169,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const amount = Number((amountCents / 100).toFixed(2));
     const fee = Number((amount * 0.01).toFixed(2));
 
-    // Identificação do Usuário
-    let rawUserId = spend.userId || body.userId || spend.accountId;
-    if (!rawUserId && cardId) {
-      rawUserId = await getUserIdByCard(cardId);
-    }
-    const userId = await resolveInternalUserId(rawUserId || 'usr_sandbox_default', cardId);
+    // Identificação ultra-rápida do Usuário (prioriza cache em memória: 0ms)
+    let userId: string | null = null;
+    const rawUserId = spend.userId || body.userId || spend.accountId;
 
-    if (cardId && userId && userId !== 'usr_sandbox_default') {
-      // Mapeamento não-bloqueante para acelerar latência
+    // 1. Se rawUserId for um ID direto (DID, sandbox user_*) ou já estiver no cache (Rain UUID)
+    if (rawUserId && (rawUserId.startsWith('did:privy:') || rawUserId.startsWith('user_') || RESOLVED_USER_CACHE.has(rawUserId))) {
+      userId = RESOLVED_USER_CACHE.get(rawUserId) || rawUserId;
+    }
+    // 2. Se não resolvido, busca pelo cardId no cache
+    else if (cardId && RESOLVED_USER_CACHE.has(cardId)) {
+      userId = RESOLVED_USER_CACHE.get(cardId)!;
+    }
+    // 3. Fallback para banco se for cartão inédito
+    else if (cardId) {
+      userId = await getUserIdByCard(cardId);
+    }
+    if (!userId) {
+      userId = await resolveInternalUserId(rawUserId || 'usr_sandbox_default', cardId);
+    }
+
+    if (cardId && userId && userId !== 'usr_sandbox_default' && !RESOLVED_USER_CACHE.has(cardId)) {
+      // Mapeamento não-bloqueante apenas se o cartão for novo
       mapCardToUser(cardId, userId).catch(e => console.error('[Rain Webhook] mapCardToUser background error:', e.message));
     }
 
