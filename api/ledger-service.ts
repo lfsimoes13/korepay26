@@ -25,7 +25,7 @@ export interface LedgerDatabase {
 }
 
 const getSupabaseUrl = () => process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
-const getSupabaseKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsaWJja25mdW9ncWJpbGpwb2Z4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzQyMzY3NCwiZXhwIjoyMDk4OTk5Njc0fQ.z51IzJgwCBtQx3BH-j4nakTdnU0n8Exgb3en-kbKEIw';
+const getSupabaseKey = () => process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
 
 export const isSupabaseConfigured = (): boolean => {
   return !!getSupabaseUrl() && !!getSupabaseKey();

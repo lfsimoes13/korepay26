@@ -263,8 +263,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     (resource === 'transaction' && action === 'created') ||
     event === 'transaction.created'
   ) {
-    const txId = body.id || body.spend?.id;
-    console.log(`[Rain Webhook] transaction.created recebido para ${txId}. Hold confirmado.`);
+    const spend = body.spend || body;
+    const txId = body.id || spend.id;
+    const status = String(spend.status || body.status || '').toLowerCase();
+    const merchantName = spend.merchantName || 'Estabelecimento Visa';
+    console.log(`[Rain Webhook] transaction.created recebido para ${txId}. Status: "${status}"`);
+
+    // Se a Rain criou a transação já recusada (ex.: nossa aprovação chegou depois do timeout da maquininha),
+    // o hold gravado por nós ficaria órfão. Libera o hold, com novas tentativas porque o created pode
+    // chegar antes de a autorização terminar de gravar o hold.
+    if (txId && ['declined', 'reversed', 'canceled', 'cancelled', 'failed'].includes(status)) {
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        try {
+          const rev = await reconcileTransactionRpc({
+            action: 'REVERSAL',
+            authId: txId,
+            clearingId: `rev_${txId}`,
+            finalAmount: 0,
+            merchantName
+          });
+          if (rev?.status === 'REVERSED' || rev?.status === 'ALREADY_PROCESSED') {
+            console.log(`[Rain Webhook] Hold órfão liberado para ${txId} (tentativa ${attempt}).`);
+            break;
+          }
+        } catch (err: any) {
+          if (err.message?.includes('Idempotency') || err.message?.includes('já processada')) break;
+          console.error(`[Rain Webhook] Erro ao liberar hold órfão ${txId}:`, err.message);
+        }
+        await new Promise(r => setTimeout(r, 800));
+      }
+    }
+
     return res.status(200).json({
       success: true,
       received: true,
@@ -383,7 +412,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.log(`[Rain Webhook] Atualizando Supabase kyc_status para "${kycStatus}" (rain_user_id: ${rainUserId})`);
       try {
         const sbUrl = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
-        const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsaWJja25mdW9ncWJpbGpwb2Z4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzQyMzY3NCwiZXhwIjoyMDk4OTk5Njc0fQ.z51IzJgwCBtQx3BH-j4nakTdnU0n8Exgb3en-kbKEIw';
+        const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
         const checkRes = await fetch(
           `${sbUrl}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(rainUserId)},id.eq.${encodeURIComponent(rainUserId)})&select=id,kyc_status`,
           { headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` } }

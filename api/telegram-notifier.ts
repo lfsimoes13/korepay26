@@ -31,7 +31,7 @@ const BEACON_API_URL = process.env.TELEGRAM_BEACON_URL || 'https://telegram-deli
 const BEACON_API_KEY = process.env.TELEGRAM_BEACON_API_KEY || process.env.DISPATCH_API_KEY || 'kp_83Kuj5bzS6tdgS6FYXoUPFlY1zAKG39P';
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVsaWJja25mdW9ncWJpbGpwb2Z4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4MzQyMzY3NCwiZXhwIjoyMDk4OTk5Njc0fQ.z51IzJgwCBtQx3BH-j4nakTdnU0n8Exgb3en-kbKEIw';
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
 
 /**
  * Busca o telegram_id de um usuário cadastrado no Supabase
