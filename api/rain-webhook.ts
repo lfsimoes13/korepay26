@@ -224,19 +224,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Disparo assíncrono para Telegram Delivery Beacon
         import('./telegram-notifier.js').then(m => m.notifyPurchaseDeclined(userId, amount, merchantName, authResult.reason || 'Saldo insuficiente')).catch(() => {});
 
-        // Grava no log de transações do usuário para aparecer no extrato do app!
-        try {
-          await logDeclinedTransaction({
-            txId,
-            userId,
-            cardId,
-            amount,
-            merchantName,
-            rejectionCode
-          });
-        } catch (logErr: any) {
-          console.error('[Rain Webhook] Erro ao registrar transação recusada:', logErr.message);
-        }
+        // Grava no log de transações do usuário em background para não atrasar a resposta da Rain!
+        logDeclinedTransaction({
+          txId,
+          userId,
+          cardId,
+          amount,
+          merchantName,
+          rejectionCode
+        }).catch(logErr => console.error('[Rain Webhook] Erro ao registrar transação recusada:', logErr.message));
 
         return res.status(400).json({
           success: false,
