@@ -634,10 +634,10 @@ export async function authorizeTransactionRpc(params: {
     ? params.userId
     : await resolveInternalUserId(params.userId, params.cardId);
 
-  // Se estiver em ambiente de teste com mock do fetch ou RPC configurada
-  if (getSupabaseUrl().includes('mock')) {
+  // 1. Tenta autorizar diretamente via Stored Procedure SQL atômica no PostgreSQL (execução em ~5ms no banco)
+  try {
     const jeId = `je_${Math.random().toString(36).substr(2, 9)}`;
-    const res = await fetch(`${getSupabaseUrl()}/rest/v1/rpc/authorize_card_transaction`, {
+    const rpcRes = await fetch(`${getSupabaseUrl()}/rest/v1/rpc/authorize_card_transaction`, {
       method: 'POST',
       headers: getSupabaseHeaders(),
       body: JSON.stringify({
@@ -650,9 +650,13 @@ export async function authorizeTransactionRpc(params: {
         p_je_id: jeId
       })
     });
-    if (res.ok) {
-      return (await res.json()) as AuthorizationResult;
+    if (rpcRes.ok) {
+      const rpcResult = await rpcRes.json();
+      console.log(`[Supabase RPC] authorize_card_transaction executado com sucesso:`, rpcResult.status);
+      return rpcResult as AuthorizationResult;
     }
+  } catch (rpcErr: any) {
+    console.warn('[Supabase RPC] authorize_card_transaction não disponível, usando fallback HTTP:', rpcErr.message);
   }
 
   // 1. Checagem direta de saldo via cache contábil
