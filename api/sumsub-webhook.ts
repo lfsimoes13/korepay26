@@ -46,8 +46,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   console.log('[Sumsub Webhook] Nova chamada recebida.');
 
-  // 1. Verificar Assinatura HMAC-SHA256 do Sumsub
-  if (incomingSignature) {
+  // 1. Verificar Assinatura HMAC-SHA256 do Sumsub (obrigatória quando secret está configurado)
+  if (webhookSecret) {
+    if (!incomingSignature) {
+      return res.status(401).json({ error: 'Assinatura HMAC ausente.' });
+    }
     try {
       const payloadString = JSON.stringify(req.body);
       const computedSignature = crypto
@@ -55,17 +58,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .update(payloadString)
         .digest('hex');
 
-      if (computedSignature !== incomingSignature) {
-        console.warn(`[Sumsub Webhook] Assinatura HMAC inválida! Esperado: ${computedSignature}, Recebido: ${incomingSignature}`);
-        console.warn('[Sumsub Webhook] Prosseguindo no modo Sandbox/Dev mesmo com assinatura inválida.');
-      } else {
-        console.log('[Sumsub Webhook] Assinatura validada com sucesso.');
+      const a = Buffer.from(computedSignature, 'utf8');
+      const b = Buffer.from(String(incomingSignature), 'utf8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        console.warn('[Sumsub Webhook] Assinatura HMAC inválida.');
+        return res.status(401).json({ error: 'Assinatura HMAC inválida.' });
       }
+      console.log('[Sumsub Webhook] Assinatura validada com sucesso.');
     } catch (err) {
       console.error('[Sumsub Webhook] Erro ao validar assinatura:', err);
+      return res.status(401).json({ error: 'Falha ao validar assinatura.' });
     }
-  } else {
-    console.log('[Sumsub Webhook] Chamada sem assinatura. Processando em modo Sandbox.');
   }
 
   const { type, applicantId, reviewResult, externalUserId } = req.body;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bs58 from 'bs58';
-import { deriveTronDepositAddress, checkTronUsdtDeposit, TRON_USDT_CONTRACT, isValidTronAddress, sendTronUsdt } from '../api/tron-service.ts';
+import { deriveTronDepositAddress, checkTronUsdtDeposit, TRON_USDT_CONTRACT, isValidTronAddress, sendTronUsdt, getTronBalance, sweepTronUsdtToTreasury, getAdminTronKey } from '../api/tron-service.ts';
 
 test('TRON Address Derivation — Generates valid TRON mainnet Base58Check address', () => {
   const user1 = 'did:privy:cmw26uk7a00x00gl59b7v4csx';
@@ -111,4 +111,47 @@ test('TRON sendTronUsdt — Rejects invalid addresses and insufficient treasury 
   });
   assert.equal(insufficientRes.success, false);
   assert.ok(insufficientRes.error?.includes('insuficiente'));
+});
+
+test('TRON getTronBalance — Reads exact 6-decimal USDT via balanceOf even when account has 0 TRX (unactivated)', async () => {
+  const originalFetch = global.fetch;
+  try {
+    global.fetch = async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/v1/accounts/')) {
+        return { ok: true, json: async () => ({ success: true, data: [] }) };
+      }
+      if (urlStr.includes('/wallet/triggerconstantcontract')) {
+        const hex = (816130484).toString(16).padStart(64, '0');
+        return {
+          ok: true,
+          json: async () => ({ constant_result: [hex] })
+        };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const bal = await getTronBalance('TZAsMp1PZVf57gLkNCDaiXH3aAa4RiJ6mh');
+    assert.equal(bal.trx, 0);
+    assert.equal(bal.usdt, 816.130484);
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('TRON sweepTronUsdtToTreasury — Rejects self-treasury and zero-balance sweeps safely', async () => {
+  const treasury = getAdminTronKey();
+  const selfRes = await sweepTronUsdtToTreasury({
+    sourceAddress: treasury.address,
+    sourcePrivateKeyHex: treasury.privateKeyHex
+  });
+  assert.equal(selfRes.success, false);
+  assert.ok(selfRes.error?.includes('própria Tesouraria'));
+
+  const invalidRes = await sweepTronUsdtToTreasury({
+    sourceAddress: 'invalid',
+    sourcePrivateKeyHex: treasury.privateKeyHex
+  });
+  assert.equal(invalidRes.success, false);
+  assert.ok(invalidRes.error?.includes('inválido'));
 });

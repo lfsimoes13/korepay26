@@ -18,6 +18,8 @@ export interface AppUser {
   fullName?: string;
   /** Whether the user has registered a trusted device passkey */
   hasPasskey?: boolean;
+  /** Whether the user has accepted the Rain International Consumer User Agreements */
+  agreementsAccepted?: boolean;
 }
 
 export interface LedgerBalance {
@@ -30,8 +32,34 @@ export interface Transaction {
   id: string;
   timestamp: number;
   description: string;
-  /** Positive = credit (deposit), Negative = debit (withdraw/fee/card) */
+  /** Positive = credit (deposit), Negative = debit (withdraw/fee/card), 0 = declined/not charged */
   impact: number;
+  kind?: 'card_expense' | 'card_settled' | 'card_declined' | 'card_reversal' | 'card_refund' | 'deposit' | 'withdraw' | 'fee' | 'adjustment';
+  status?: 'APPROVED' | 'HOLD' | 'SETTLED' | 'DECLINED' | 'REVERSED' | 'REFUNDED' | 'COMPLETED';
+  subtitle?: string;
+  badge?: string;
+  displayAmount?: number;
+  localAmount?: number;
+  localCurrency?: string;
+  externalTxId?: string;
+  /** Merchant base USD amount or net withdrawal amount before fee */
+  baseAmountUsd?: number;
+  /** Operational / FX / network fee in USD */
+  feeUsd?: number;
+  /** Implied exchange rate (e.g. BRL per 1 USD) */
+  exchangeRate?: number;
+  merchantCity?: string;
+  merchantCountry?: string;
+  merchantCategory?: string;
+  authorizationMethod?: string;
+  cardLast4?: string;
+  cardId?: string;
+  authorizedAt?: string;
+  settledAt?: string;
+  network?: string;
+  recipientAddress?: string;
+  explorerUrl?: string;
+  rawDescription?: string;
   details?: any[];
 }
 

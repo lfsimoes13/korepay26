@@ -1,10 +1,19 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface KorePayLoaderProps {
   text?: string;
+  onLogout?: () => void;
 }
 
-export const KorePayLoader: React.FC<KorePayLoaderProps> = ({ text }) => {
+export const KorePayLoader: React.FC<KorePayLoaderProps> = ({ text, onLogout }) => {
+  const [showEscape, setShowEscape] = useState(false);
+
+  useEffect(() => {
+    if (!onLogout) return;
+    const t = window.setTimeout(() => setShowEscape(true), 8000);
+    return () => window.clearTimeout(t);
+  }, [onLogout]);
+
   return (
     <div
       style={{
@@ -12,63 +21,57 @@ export const KorePayLoader: React.FC<KorePayLoaderProps> = ({ text }) => {
         inset: 0,
         width: '100vw',
         height: '100dvh',
-        background: '#000000',
+        background: '#050507',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
+        gap: '14px',
         zIndex: 999999,
-        overflow: 'hidden',
       }}
     >
-      {/* 9:16 Full Screen KorePay Logo Animated GIF */}
-      <img
-        src="/korepay-loader.gif"
-        alt="KorePay"
+      <style>{`@keyframes kpMinimalSpin { to { transform: rotate(360deg); } }`}</style>
+      <div
         style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          objectPosition: 'center',
-          maxWidth: '520px',
+          width: '28px',
+          height: '28px',
+          borderRadius: '50%',
+          border: '2.5px solid rgba(255, 255, 255, 0.08)',
+          borderTopColor: '#ff5e00',
+          animation: 'kpMinimalSpin 0.55s linear infinite',
         }}
       />
-
-      {/* Subtle modern status indicator at the bottom */}
       {text && (
-        <div
+        <span
           style={{
-            position: 'absolute',
-            bottom: '48px',
-            left: 0,
-            right: 0,
-            textAlign: 'center',
-            zIndex: 10,
-            padding: '0 20px',
-            pointerEvents: 'none',
+            fontSize: '11px',
+            fontWeight: 600,
+            letterSpacing: '0.06em',
+            color: 'rgba(255, 255, 255, 0.5)',
+            fontFamily: 'var(--font-sans)',
           }}
         >
-          <span
-            style={{
-              display: 'inline-block',
-              fontSize: '11px',
-              fontWeight: 800,
-              letterSpacing: '0.12em',
-              color: 'rgba(255, 255, 255, 0.75)',
-              textTransform: 'uppercase',
-              fontFamily: 'var(--font-sans)',
-              background: 'rgba(10, 10, 15, 0.75)',
-              backdropFilter: 'blur(16px)',
-              WebkitBackdropFilter: 'blur(16px)',
-              padding: '8px 20px',
-              borderRadius: '100px',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              boxShadow: '0 8px 30px rgba(0, 0, 0, 0.7)',
-            }}
-          >
-            {text}
-          </span>
-        </div>
+          {text}
+        </span>
+      )}
+      {onLogout && showEscape && (
+        <button
+          type="button"
+          onClick={onLogout}
+          style={{
+            marginTop: '10px',
+            background: 'rgba(255,255,255,0.06)',
+            border: '1px solid rgba(255,255,255,0.14)',
+            borderRadius: '999px',
+            padding: '7px 14px',
+            color: 'rgba(255,255,255,0.72)',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          Demorando? Sair / Trocar de conta
+        </button>
       )}
     </div>
   );

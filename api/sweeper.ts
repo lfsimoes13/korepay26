@@ -1,6 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { getAllUsers, depositUserFunds, getUserBalance } from './ledger-service.js';
+import { getAllUsers, depositUserFunds, getUserBalance, hasTransactionProcessed } from './ledger-service.js';
+import { deriveTronDepositAddress, checkTronUsdtDeposit, getTronBalance, sweepTronUsdtToTreasury } from './tron-service.js';
 import { Connection, PublicKey, Keypair, Transaction } from '@solana/web3.js';
+import { runTreasuryAutopilot } from './treasury-autopilot.js';
 import { getAssociatedTokenAddress, getAccount, createTransferInstruction, createAssociatedTokenAccountInstruction } from '@solana/spl-token';
 import crypto from 'crypto';
 
@@ -41,12 +43,19 @@ async function resolveLedgerUserId(user: { id: string; email?: string }): Promis
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  // Allow Cron requests or local development bypass
-  const isCron = req.headers['x-vercel-cron'] === '1';
+  const cronSecret = process.env.CRON_SECRET || '';
+  const authHeader = String(req.headers.authorization || '');
+  const querySecret = String(req.query.secret || '');
+  const hasValidCronSecret = !!cronSecret && (authHeader === `Bearer ${cronSecret}` || querySecret === cronSecret);
+  const isVercelCron = !cronSecret && req.headers['x-vercel-cron'] === '1';
   const isDev = process.env.NODE_ENV !== 'production';
-  
-  if (!isCron && !isDev) {
-    return res.status(401).json({ error: 'Não autorizado. Apenas Vercel Cron pode invocar.' });
+
+  if (!hasValidCronSecret && !isVercelCron && !isDev) {
+    const { authenticateRequest } = await import('./auth-middleware.js');
+    const auth = await authenticateRequest(req);
+    if (!auth?.isAdmin) {
+      return res.status(401).json({ error: 'Não autorizado.' });
+    }
   }
 
   try {
@@ -147,7 +156,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const updatedBalance = await getUserBalance(ledgerUserId);
 
           // Disparo de notificação transacional via Telegram
-          import('./telegram-notifier.js').then(m => m.notifyDepositReceived(userId, amountReceived, txHash)).catch(() => {});
+          await import('./telegram-notifier.js').then(m => m.notifyDepositReceived(ledgerUserId || userId, amountReceived, txHash)).catch(() => {});
 
           sweptUsers.push({
             userId: ledgerUserId,
@@ -165,11 +174,100 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    // ── 2. VARREDURA TRON (TRC-20 USDT) ──────────────────────────────────────
+    const MANUALLY_CREDITED_TRON_TXS = new Set([
+      '048a930d38032d6126173e1fdf29d0a4e8c9aac8c699f8a53d118182eebd1192'
+    ]);
+    const tronSweptUsers = [];
+    // Prioriza usuários reais (com KYC ou e-mail real) e pula contas de teste descartáveis
+    const realTronUsers = users.filter((u: any) => {
+      const em = String(u.email || '').toLowerCase();
+      if (em.endsWith('@shiftpay.com') || em.endsWith('@lasttea.com') || em.endsWith('@gicont.com')) return false;
+      return Boolean(u.id);
+    });
+
+    // Lote rotativo de 5 usuários por ciclo com 1.1s de pausa (respeita 1 req/s do TronScan -> ZERO HTTP 429)
+    const BATCH_SIZE = 5;
+    const totalBatches = Math.max(1, Math.ceil(realTronUsers.length / BATCH_SIZE));
+    const explicitBatch = req.query.batch !== undefined ? Number(req.query.batch) : NaN;
+    const batchIndex = Number.isFinite(explicitBatch)
+      ? Math.abs(Math.floor(explicitBatch)) % totalBatches
+      : Math.floor(Date.now() / (5 * 60 * 1000)) % totalBatches;
+    const batchUsers = realTronUsers.slice(batchIndex * BATCH_SIZE, (batchIndex + 1) * BATCH_SIZE);
+
+    for (const user of batchUsers) {
+      const userId = user.id;
+      try {
+        const derived = deriveTronDepositAddress(userId);
+        const tronAddress = derived.address;
+        const txs = await checkTronUsdtDeposit(tronAddress);
+        let creditedAmount = 0;
+        let lastTxHash = '';
+
+        for (const tx of txs) {
+          if (MANUALLY_CREDITED_TRON_TXS.has(tx.txId)) continue;
+          const already = await hasTransactionProcessed(tx.txId);
+          if (already) continue;
+          await depositUserFunds(userId, tx.amount, tx.txId);
+          creditedAmount += tx.amount;
+          lastTxHash = tx.txId;
+          await import('./telegram-notifier.js')
+            .then(m => m.notifyDepositReceived(userId, tx.amount, tx.txId, 'TRON (TRC-20)'))
+            .catch(() => {});
+        }
+
+        // Só consulta getTronBalance e faz sweep se houve transação detectada (economiza 50% das chamadas TronGrid!)
+        let sweepTxHash = '';
+        if (txs.length > 0) {
+          const onChainBal = await getTronBalance(tronAddress);
+          if (onChainBal.usdt > 0.01) {
+            const sweepRes = await sweepTronUsdtToTreasury({
+              sourceAddress: tronAddress,
+              sourcePrivateKeyHex: derived.privateKeyHex
+            });
+            if (sweepRes.success && sweepRes.txHash) {
+              sweepTxHash = sweepRes.txHash;
+            }
+          }
+        }
+
+        if (creditedAmount > 0 || sweepTxHash) {
+          tronSweptUsers.push({
+            userId,
+            email: user.email,
+            tronAddress,
+            creditedAmount,
+            txHash: lastTxHash || sweepTxHash
+          });
+        }
+        // Pausa de 1.1s entre consultas para respeitar o limite de 1 req/s do TronScan sem 429
+        await new Promise((r) => setTimeout(r, 1100));
+      } catch (tronErr: any) {
+        const msg = String(tronErr?.message || '');
+        console.warn(`[Sweeper TRON] Ignorando ${user.email || userId}:`, msg);
+        if (msg.includes('429')) {
+          console.warn('[Sweeper TRON] TronGrid retornou 429 — interrompendo varredura TRON neste ciclo.');
+          break;
+        }
+      }
+    }
+
+    let autopilotResult: any = null;
+    try {
+      autopilotResult = await runTreasuryAutopilot('daily_cron');
+    } catch (autoErr: any) {
+      console.warn('[Sweeper] Autopilot pós-sweep falhou:', autoErr?.message);
+    }
+
     return res.status(200).json({
       success: true,
       timestamp: new Date().toISOString(),
       sweptCount: sweptUsers.length,
-      details: sweptUsers
+      tronSweptCount: tronSweptUsers.length,
+      tronBatch: { index: batchIndex, totalBatches, scanned: batchUsers.length, totalUsers: realTronUsers.length },
+      details: sweptUsers,
+      tronDetails: tronSweptUsers,
+      autopilot: autopilotResult
     });
   } catch (err: any) {
     return res.status(500).json({

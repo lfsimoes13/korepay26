@@ -2,6 +2,14 @@
   "regions": ["pdx1"],
   "rewrites": [
     {
+      "source": "/api/invites/validate",
+      "destination": "/api/rain-gateway?action=validate-invite"
+    },
+    {
+      "source": "/api/support/user-context",
+      "destination": "/api/rain-gateway?action=support-user-context"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

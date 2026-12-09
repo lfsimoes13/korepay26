@@ -9,6 +9,8 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock_service_role_key_for_tests';
 // Mock do fetch global para simular as RPCs do Supabase de forma controlada
 const originalFetch = global.fetch;
 const processedTxs = new Set();
+const beaconEventsReceived = [];
+const beaconSendsReceived = [];
 const userBalances = {
   'user_wealthy': 1000.00,
   'user_broke': 5.00
@@ -16,6 +18,51 @@ const userBalances = {
 
 global.fetch = async (url, options = {}) => {
   const urlStr = String(url);
+
+  // Mock Telegram Delivery Beacon (/api/public/events e /api/public/send)
+  if (urlStr.includes('/api/public/events')) {
+    const body = JSON.parse(options.body || '{}');
+    beaconEventsReceived.push(body);
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({ eventId: 'evt_mock_1', status: 'sent' })
+    };
+  }
+  if (urlStr.includes('/api/public/send')) {
+    const body = JSON.parse(options.body || '{}');
+    beaconSendsReceived.push(body);
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ({ sent: 1, failed: 0, results: [{ chat_id: 8382437145, ok: true }] })
+    };
+  }
+
+  // Mock ledger_legs para getUserBalance (usado pelo Telegram Notifier)
+  if (urlStr.includes('/rest/v1/ledger_legs') && (!options.method || options.method === 'GET')) {
+    return {
+      status: 200,
+      ok: true,
+      json: async () => ([
+        { book: 'due', amount: -48.42 }
+      ])
+    };
+  }
+
+  // Mock Supabase users lookup para resolveUserTelegramId (quando seleciona kyc_data)
+  if (urlStr.includes('/rest/v1/users') && urlStr.includes('kyc_data') && (!options.method || options.method === 'GET')) {
+    return {
+      status: 200,
+      ok: true,
+      json: async () => [{
+        id: 'did:privy:cmpfhz89i00ig0cjordg0oyl9',
+        email: 'lucas@simoes.tec.br',
+        rain_user_id: '1ad27de0-e0b0-4026-ad45-99654846bda0',
+        kyc_data: { telegram_id: 8382437145, fullName: 'Lucas Simões' }
+      }]
+    };
+  }
 
   // Mock RPC authorize_card_transaction
   if (urlStr.includes('/rpc/authorize_card_transaction')) {
@@ -359,4 +406,72 @@ test('7. Ciclo de Vida: Reconhece transaction.updated com reversão de compra', 
   await handler(req, res);
   assert.equal(res.statusCode, 200, 'Deve retornar HTTP 200 confirmando o recebimento da reversão');
   assert.equal(res.bodyData.success, true);
+});
+
+test('8. Notificação Telegram: Envia TRANSACTION_APPROVED e TRANSACTION_DECLINED com Current balance (Saldo atual)', async () => {
+  const testKey = 'test_webhook_signing_key_12345';
+  process.env.RAIN_WEBHOOK_SIGNING_KEY = testKey;
+  beaconEventsReceived.length = 0;
+  beaconSendsReceived.length = 0;
+
+  // 8a) transaction.created com status "pending" (Compra aprovada na Rain)
+  const approvedPayload = JSON.stringify({
+    resource: 'transaction',
+    action: 'created',
+    body: {
+      id: 'tx_tg_approved_1',
+      status: 'pending',
+      spend: {
+        id: 'tx_tg_approved_1',
+        status: 'pending',
+        amount: 826,
+        merchantName: 'UBER * PENDING',
+        userId: 'did:privy:cmpfhz89i00ig0cjordg0oyl9'
+      }
+    }
+  });
+  const sig1 = crypto.createHmac('sha256', testKey).update(approvedPayload).digest('hex');
+  const mock1 = createMockHttp({
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'signature': sig1 },
+    body: approvedPayload
+  });
+  await handler(mock1.req, mock1.res);
+  assert.equal(mock1.res.statusCode, 200);
+  const approvedMsg = beaconSendsReceived.find(m => String(m.text || '').includes('Transação Aprovada') && String(m.text || '').includes('UBER * PENDING'));
+  assert.ok(approvedMsg, 'Deve ter disparado mensagem Telegram de Transação Aprovada');
+  assert.ok(approvedMsg.text.includes('Current balance (Saldo atual):'), 'Deve exibir o Current balance na notificação');
+  assert.ok(approvedMsg.text.includes('$48.42 USDT'), 'Deve exibir o saldo exato do usuário');
+  assert.deepEqual(approvedMsg.target, [8382437145]);
+
+  // 8b) transaction.created com status "declined" (Compra recusada pela Rain/maquininha)
+  const declinedPayload = JSON.stringify({
+    resource: 'transaction',
+    action: 'created',
+    body: {
+      id: 'tx_tg_declined_1',
+      status: 'declined',
+      spend: {
+        id: 'tx_tg_declined_1',
+        status: 'declined',
+        amount: 1297,
+        merchantName: 'OVAL - PINHEIROS',
+        declinedReason: 'Authorization timeout',
+        userId: 'did:privy:cmpfhz89i00ig0cjordg0oyl9'
+      }
+    }
+  });
+  const sig2 = crypto.createHmac('sha256', testKey).update(declinedPayload).digest('hex');
+  const mock2 = createMockHttp({
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'signature': sig2 },
+    body: declinedPayload
+  });
+  await handler(mock2.req, mock2.res);
+  assert.equal(mock2.res.statusCode, 200);
+  const declinedMsg = beaconSendsReceived.find(m => String(m.text || '').includes('Transação Recusada') && String(m.text || '').includes('OVAL - PINHEIROS'));
+  assert.ok(declinedMsg, 'Deve ter disparado mensagem Telegram de Transação Recusada');
+  assert.ok(declinedMsg.text.includes('Current balance (Saldo atual):'), 'Deve exibir o Current balance na notificação de recusa');
+  assert.ok(declinedMsg.text.includes('$48.42 USDT'), 'Deve exibir o saldo exato do usuário na recusa');
+  assert.deepEqual(declinedMsg.target, [8382437145]);
 });

@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import crypto from 'crypto';
 import { upsertUser, updateUserKycStatus, getUserKycStatus } from './ledger-service.js';
+import { requireAuth, isOwnerOrAdmin } from './auth-middleware.js';
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -239,7 +240,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               console.log(`[Sumsub Webhook] Cadastro concluído e rain_user_id associado: ${rainUser.id}`);
 
               // Disparo de notificação Telegram: KYC Aprovado
-              import('./telegram-notifier.js').then(m => m.notifyKycApproved(externalUserId)).catch(() => {});
+              // Notificação de aprovação agora só é enviada quando o admin KorePay aprova na aba KYC.
 
               // 3. Criar cartão virtual automaticamente para o usuário aprovado
               try {
@@ -290,16 +291,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (!action) return res.status(400).json({ error: 'Parâmetro action é obrigatório.' });
 
+  // Protect authenticated user actions (leave webauthn-login-* open for passkey sign-in)
+  if (!['webauthn-login-options', 'webauthn-verify-login'].includes(action)) {
+    const auth = await requireAuth(req, res);
+    if (!auth) return;
+    const targetUser = (req.query.userId as string) || (req.body?.userId as string) || (req.body?.email as string) || (req.query.email as string);
+    if (targetUser && !isOwnerOrAdmin(auth, targetUser)) {
+      return res.status(403).json({ error: 'Acesso negado.' });
+    }
+  }
+
   // ── Gera token de acesso para o SDK Web do Sumsub + registra usuário ──────
   if (action === 'get-kyc-token') {
-    const { userId, email, solanaAddress } = req.body || {};
-    if (!userId) return res.status(400).json({ error: 'userId é obrigatório.' });
+    const auth = await requireAuth(req, res);
+    if (!auth) return;
+    const { email, solanaAddress } = req.body || {};
+    const userId = auth.userId;
 
     try {
 
       const userIdentifier = email || userId;
       let currentStatus = 'PENDING';
       let rainUserId = '';
+      let userDbUsername = '';
+      let userFullName = '';
+      let userRealEmail = '';
+      let userPhoneNumber = '';
+      let hasPasskey = false;
+      let agreementsAccepted = false;
 
       try {
         const checkRes = await fetch(
@@ -326,6 +345,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             }
 
             const kData = userRow.kyc_data || {};
+            userDbUsername = kData.username || '';
+            userFullName = kData.fullName || kData.name || '';
+            userPhoneNumber = kData.phoneNumber || kData.phone || '';
+            hasPasskey = !!kData.passkey;
+            agreementsAccepted = !!(kData.agreements_accepted?.acceptedAt);
+
+            const candidateEmail = (kData.real_email || kData.email || userRow.email || '').trim();
+            if (candidateEmail && candidateEmail.includes('@') && !candidateEmail.endsWith('@korepay.com') && !candidateEmail.endsWith('@shiftpay.com') && !candidateEmail.startsWith('didprivy') && !candidateEmail.startsWith('did:privy:')) {
+              userRealEmail = candidateEmail;
+            }
+
             if (kData.username) {
               res.setHeader('X-User-Username', kData.username);
             }
@@ -363,25 +393,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.error('[Sumsub Gateway] Error fetching user data from Supabase:', err);
       }
 
-      // 3. Extract username and passkey if found
-      let userDbUsername = '';
-      let hasPasskey = false;
-      try {
-        const checkRes2 = await fetch(
-          `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(userIdentifier)}&select=kyc_data`,
-          { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
-        );
-        if (checkRes2.ok) {
-          const uData2 = await checkRes2.json();
-          if (uData2.length > 0) {
-            const kData2 = uData2[0].kyc_data || {};
-            userDbUsername = kData2.username || '';
-            var userFullName = kData2.fullName || kData2.name || '';
-            hasPasskey = !!kData2.passkey;
-          }
-        }
-      } catch {}
-
       // 4. Se já aprovado, retorna imediatamente
       if (currentStatus === 'APPROVED') {
         return res.status(200).json({
@@ -391,7 +402,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           rainUserId,
           username: userDbUsername,
           fullName: userFullName || '',
+          email: userRealEmail,
+          real_email: userRealEmail,
+          phoneNumber: userPhoneNumber,
           hasPasskey,
+          agreementsAccepted,
         });
       }
 
@@ -416,7 +431,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         rainUserId,
         username: userDbUsername,
         fullName: userFullName || '',
+        email: userRealEmail,
+        real_email: userRealEmail,
+        phoneNumber: userPhoneNumber,
         hasPasskey,
+        agreementsAccepted,
         expiresAt,
       });
     } catch (err: any) {
@@ -592,7 +611,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ── Salva username e nome personalizado no kyc_data do usuário ───────────────────
   if (action === 'save-username') {
-    const { userId, username, fullName, telegramId, telegramUsername } = req.body || {};
+    const auth = await requireAuth(req, res);
+    if (!auth) return;
+    const { userId: bodyUserId, username, fullName, telegramId, telegramUsername } = req.body || {};
+    const userId = auth.isAdmin ? (bodyUserId || auth.userId) : auth.userId;
     if (!userId || !username) return res.status(400).json({ error: 'userId e username são obrigatórios.' });
 
     // Validate username characters & length
@@ -636,18 +658,53 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
-      // 3. Update the username, fullName, and telegramId inside kyc_data
+      // 3. Update the username, fullName, email, phoneNumber, and telegramId inside kyc_data
       const cleanFullName = typeof fullName === 'string' ? fullName.trim() : '';
       const reqEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-      const isReal = reqEmail && reqEmail.includes('@') && !reqEmail.endsWith('@korepay.com') && !reqEmail.startsWith('didprivy');
+      const isReal = reqEmail && reqEmail.includes('@') && !reqEmail.endsWith('@korepay.com') && !reqEmail.endsWith('@shiftpay.com') && !reqEmail.startsWith('didprivy') && !reqEmail.startsWith('did:privy:');
+      const reqDdi = typeof req.body?.phoneCountryCode === 'string' ? req.body.phoneCountryCode.replace(/\D/g, '') || '55' : '55';
+      const rawPhone = typeof req.body?.phoneNumber === 'string' ? req.body.phoneNumber.replace(/\D/g, '') : '';
+      const cleanPhone = rawPhone.startsWith(reqDdi) && rawPhone.length >= reqDdi.length + 7 ? rawPhone.slice(reqDdi.length) : rawPhone;
+      const rawNationalId = typeof req.body?.nationalId === 'string' ? req.body.nationalId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() : '';
+      const rawBirthDate = typeof req.body?.birthDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.birthDate.trim()) ? req.body.birthDate.trim() : '';
+      const rawAddress = req.body?.address && typeof req.body.address === 'object' ? {
+        line1: String(req.body.address.line1 || '').trim(),
+        city: String(req.body.address.city || '').trim(),
+        state: String(req.body.address.state || '').trim().toUpperCase(),
+        postalCode: String(req.body.address.postalCode || '').replace(/[^a-zA-Z0-9-]/g, '').trim(),
+        countryCode: String(req.body.address.countryCode || 'BRA').trim().toUpperCase()
+      } : null;
+      const rawAgreements = req.body?.agreementsAccepted;
+      const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+      const userAgent = String(req.headers['user-agent'] || '').slice(0, 260);
+      const agreementsRecord = rawAgreements && typeof rawAgreements === 'object'
+        ? {
+            version: String(rawAgreements.version || '2026-12-rain-intl-v1'),
+            acceptedAt: new Date().toISOString(),
+            clientAcceptedAt: typeof rawAgreements.acceptedAt === 'string' ? rawAgreements.acceptedAt : undefined,
+            ip: clientIp || undefined,
+            userAgent: userAgent || undefined,
+            clauses: rawAgreements.clauses || {
+              esignConsent: true,
+              cardTermsAndIssuerPrivacy: true,
+              accuracyAndRules: true,
+              noUnauthorizedSolicitation: true
+            }
+          }
+        : null;
 
       const updatedKycData = {
         ...currentKycData,
         username: cleanUsername,
         ...(cleanFullName ? { fullName: cleanFullName } : {}),
         ...(isReal ? { email: reqEmail, real_email: reqEmail } : {}),
+        ...(cleanPhone && cleanPhone.length >= 7 ? { phoneNumber: cleanPhone, phoneCountryCode: reqDdi } : {}),
+        ...(rawNationalId && rawNationalId.length >= 5 ? { nationalId: rawNationalId } : {}),
+        ...(rawBirthDate ? { birthDate: rawBirthDate } : {}),
+        ...(rawAddress && rawAddress.line1 && rawAddress.city ? { address: rawAddress } : {}),
         ...(telegramId ? { telegram_id: telegramId } : {}),
-        ...(telegramUsername ? { telegram_username: telegramUsername } : {})
+        ...(telegramUsername ? { telegram_username: telegramUsername } : {}),
+        ...(agreementsRecord ? { agreements_accepted: agreementsRecord } : {})
       };
 
       const patchPayload: any = { kyc_data: updatedKycData };
@@ -665,14 +722,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
 
       if (!patchRes.ok) {
-        throw new Error(await patchRes.text());
+        const errText = await patchRes.text();
+        if (errText.includes('23505') || errText.toLowerCase().includes('duplicate key') || errText.toLowerCase().includes('email')) {
+          // If email is already on another row or unique constraint hit, save kyc_data without changing email
+          const fallbackRes = await fetch(
+            `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`,
+            {
+              method: 'PATCH',
+              headers,
+              body: JSON.stringify({ kyc_data: updatedKycData }),
+            }
+          );
+          if (fallbackRes.ok) {
+            return res.status(200).json({ success: true, username: cleanUsername, fullName: cleanFullName });
+          }
+          const fallbackErr = await fallbackRes.text();
+          console.error('[Sumsub] save-username fallback error:', fallbackErr);
+          return res.status(400).json({ error: `Falha ao atualizar perfil: ${fallbackErr}` });
+        }
+        throw new Error(errText);
       }
 
       return res.status(200).json({ 
         success: true, 
         username: cleanUsername, 
         fullName: updatedKycData.fullName || cleanFullName,
-        email: isReal ? reqEmail : (currentKycData.real_email || currentKycData.email || '')
+        email: isReal ? reqEmail : (currentKycData.real_email || currentKycData.email || ''),
+        phoneNumber: updatedKycData.phoneNumber || ''
       });
     } catch (err: any) {
       console.error('[Sumsub] save-username error:', err.message);

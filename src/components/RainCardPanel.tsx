@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { loadLocalSecurityPrefs, verifyUserBiometric } from '../utils/biometricGuard';
 import { 
   CreditCard, 
   Lock, 
@@ -15,11 +16,22 @@ import {
 import { CardSkeleton } from './Skeletons';
 // Minimal wallet info needed by RainCardPanel
 interface WalletInfo {
+  userId?: string;
   address: string;
   email?: string;
   username?: string;
   fullName?: string;
 }
+
+const isRealPersonalEmail = (email?: string | null): boolean => {
+  if (!email) return false;
+  const clean = email.trim().toLowerCase();
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(clean)) return false;
+  if (clean.startsWith('didprivy') || clean.startsWith('did:privy:')) return false;
+  if (clean.endsWith('@korepay.com') || clean.endsWith('@shiftpay.com')) return false;
+  return true;
+};
 
 interface RainCardPanelProps {
   userWallet: WalletInfo;
@@ -95,7 +107,6 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     verificationUrl: string;
     status: string;
   } | null>(null);
-  const [checkingKyc, setCheckingKyc] = useState(false);
   
   // Card reveal states
   const [revealSensitive, setRevealSensitive] = useState(false);
@@ -105,7 +116,14 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const [copiedText, setCopiedText] = useState<'NUMBER' | 'ADDRESS' | 'NAME' | 'EXP' | 'CVV' | null>(null);
   const [togglingStatus, setTogglingStatus] = useState(false);
   const [_cardTransactions, setCardTransactions] = useState<any[]>([]);
+  const [effectiveEmail, setEffectiveEmail] = useState<string>(
+    isRealPersonalEmail(userWallet.email) ? (userWallet.email || '') : ''
+  );
+  const [effectivePhone, setEffectivePhone] = useState<string>('');
+  const [needsEmailPrompt, setNeedsEmailPrompt] = useState<boolean>(false);
+  const [savingEmail, setSavingEmail] = useState<boolean>(false);
   const [emailInput, setEmailInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
 
   // Card PIN states
@@ -117,16 +135,45 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   const handleSaveEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     setEmailError(null);
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(emailInput)) {
-      setEmailError('Por favor, insira um e-mail válido.');
+    const cleanEmail = emailInput.trim().toLowerCase();
+    if (!isRealPersonalEmail(cleanEmail)) {
+      setEmailError('Por favor, insira um e-mail pessoal válido.');
       return;
     }
+    const rawDigits = phoneInput.replace(/\D/g, '');
+    const cleanPhone = rawDigits.startsWith('55') && rawDigits.length >= 12 ? rawDigits.slice(2) : rawDigits;
+    if (cleanPhone.length < 10 || cleanPhone.length > 11 || cleanPhone === '11999999999') {
+      setEmailError('Por favor, insira seu telefone celular real com DDD (ex: 11 98888-7777).');
+      return;
+    }
+    setSavingEmail(true);
     try {
-      logAction('info', `E-mail ${emailInput} registrado. Continuando...`);
-      fetchCardStatus();
+      if (userWallet.userId) {
+        const fallbackUsername = (userWallet.username || cleanEmail.split('@')[0] || 'user')
+          .replace(/[^a-zA-Z0-9_]/g, '')
+          .slice(0, 15) || 'membro_kore';
+        await fetch('/api/sumsub-gateway', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save-username',
+            userId: userWallet.userId,
+            username: fallbackUsername.length >= 3 ? fallbackUsername : `${fallbackUsername}123`,
+            fullName: userWallet.fullName || '',
+            email: cleanEmail,
+            phoneNumber: cleanPhone
+          })
+        }).catch(() => {});
+      }
+      setEffectiveEmail(cleanEmail);
+      setEffectivePhone(cleanPhone);
+      setNeedsEmailPrompt(false);
+      logAction('info', `E-mail ${cleanEmail} e telefone registrados. Liberando emissão do cartão...`);
+      await fetchCardStatus(cleanEmail);
     } catch (err: any) {
-      setEmailError('Erro ao associar e-mail.');
+      setEmailError('Erro ao associar dados. Tente novamente.');
+    } finally {
+      setSavingEmail(false);
     }
   };
 
@@ -135,26 +182,41 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     fetchCardStatus();
   }, []);
 
-  const handleAutoOnboard = async () => {
+  const handleAutoOnboard = async (emailOverride?: string) => {
+    const targetEmail = emailOverride || effectiveEmail || userWallet.email || '';
+    if (!isRealPersonalEmail(targetEmail)) {
+      setNeedsEmailPrompt(true);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setErrorMessage(null);
     logAction('info', 'Cadastrando titular no emissor Visa...');
     try {
-      localStorage.removeItem(`rain_user_id_${userWallet.email}`);
+      localStorage.removeItem(`rain_user_id_${targetEmail}`);
+      const fullNameParts = (userWallet.fullName || '').trim().split(/\s+/).filter(Boolean);
+      const firstName = fullNameParts[0] || undefined;
+      const lastName = fullNameParts.length > 1 ? fullNameParts.slice(1).join(' ') : undefined;
+
       const onboardRes = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'onboard-user',
+          userId: userWallet.userId,
           userData: {
-            email: userWallet.email,
+            email: targetEmail,
+            firstName,
+            lastName,
+            phoneCountryCode: '55',
+            phoneNumber: effectivePhone || undefined,
             solanaAddress: userWallet.address
           }
         })
       });
       const onboardData = await onboardRes.json();
       if (onboardRes.ok && onboardData.id) {
-        localStorage.setItem(`rain_user_id_${userWallet.email}`, onboardData.id);
+        localStorage.setItem(`rain_user_id_${targetEmail}`, onboardData.id);
         logAction('success', `Titular cadastrado com sucesso no emissor Visa! ID: ${onboardData.id}`);
 
         // Link in Supabase
@@ -163,14 +225,15 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'link-rain-user',
-            email: userWallet.email,
+            userId: userWallet.userId,
+            email: targetEmail,
             rainUserId: onboardData.id
           })
         });
 
         // Emit card immediately for newly created user
         logAction('info', 'Emitindo cartão virtual Visa de produção...');
-        await emitCardForApprovedUser(onboardData.id);
+        await emitCardForApprovedUser(onboardData.id, targetEmail);
       } else {
         throw new Error(onboardData.message || onboardData.error || 'Falha ao registrar titular no emissor Visa.');
       }
@@ -181,72 +244,96 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     }
   };
 
-  const fetchCardStatus = async () => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const hasValidEmail = userWallet.email && emailRegex.test(userWallet.email);
-    
-    if (!hasValidEmail) {
-      setLoading(false);
-      logAction('info', 'E-mail ausente ou formato inválido. Requer vinculação de e-mail.');
-      return;
-    }
-
+  const fetchCardStatus = async (overrideEmail?: string | any) => {
+    const emailArg = typeof overrideEmail === 'string' ? overrideEmail : undefined;
     setLoading(true);
     setErrorMessage(null);
     try {
       logAction('info', 'Consultando status de cartões ativos no emissor Visa...');
       
-      let realUserId = localStorage.getItem(`rain_user_id_${userWallet.email}`);
-      
-      if (!realUserId && userWallet.email) {
-        logAction('info', `Buscando cadastro de usuário por e-mail: ${userWallet.email}...`);
+      let resolvedEmail = emailArg || effectiveEmail || (isRealPersonalEmail(userWallet.email) ? (userWallet.email || '') : '');
+      let realUserId = resolvedEmail ? localStorage.getItem(`rain_user_id_${resolvedEmail}`) : null;
 
-        // First: try to get the rain_user_id directly from our Supabase (most reliable)
-        try {
-          const supabaseUserRes = await fetch('/api/rain-gateway?action=get-users');
-          if (supabaseUserRes.ok) {
-            const supabaseData = await supabaseUserRes.json();
-            const supabaseUsers: any[] = supabaseData.users || [];
-            const supabaseMatch = supabaseUsers.find(
-              (u: any) => u.email?.toLowerCase() === userWallet.email?.toLowerCase() && u.rain_user_id
-            );
-            if (supabaseMatch?.rain_user_id) {
-              realUserId = supabaseMatch.rain_user_id;
-              localStorage.setItem(`rain_user_id_${userWallet.email}`, supabaseMatch.rain_user_id);
-              logAction('success', `ID Rain obtido do banco de dados: ${supabaseMatch.rain_user_id}`);
-            }
-          }
-        } catch (_) { /* fallback to Rain API below */ }
+      // Always check Supabase by userId or email first so Telegram Mini App users get their real email & rain_user_id
+      try {
+        const supabaseUserRes = await fetch('/api/rain-gateway?action=get-my-card-profile');
+        if (supabaseUserRes.ok) {
+          const supabaseData = await supabaseUserRes.json();
+          const supabaseMatch = supabaseData.user || null;
 
-        // Fallback: query Rain directly and prefer the approved application
-        if (!realUserId) {
-          const userRes = await fetch(`/api/rain-gateway?action=get-user-by-email&email=${encodeURIComponent(userWallet.email)}`);
-          const userData = await userRes.json();
-
-          if (userRes.ok && Array.isArray(userData) && userData.length > 0) {
-            // Prefer an already-approved application over notStarted ones
-            const approvedUser = userData.find((u: any) => u.applicationStatus === 'approved');
-            const user = approvedUser || userData[0];
-            if (user?.id) {
-              realUserId = user.id;
-              localStorage.setItem(`rain_user_id_${userWallet.email}`, user.id);
-              logAction('success', `Usuário encontrado na Rain Sandbox! ID: ${user.id} (status: ${user.applicationStatus})`);
-            }
-          } else if (userRes.status === 401 || (userData.error && userData.error.includes('Licença'))) {
-            if (userData.error && userData.error.includes('Licença')) {
-              setIsPendingLicense(true);
+          if (supabaseMatch) {
+            const korepayApproval = String(supabaseMatch.kyc_data?.korepay_card_approval || '').toUpperCase();
+            if (korepayApproval === 'REJECTED') {
+              setNeedsEmailPrompt(false);
+              setCard(null);
+              setPendingKyc({
+                userId: supabaseMatch.rain_user_id || userWallet.userId || '',
+                verificationUrl: '',
+                status: 'KOREPAY_REJECTED'
+              });
               setLoading(false);
               return;
             }
-            throw new Error(userData.message || userData.error || `Autenticação inválida na Rain API (401). Chave inválida no Vercel.`);
-          } else if (!userRes.ok) {
-            throw new Error(userData.message || userData.error || `Falha de sincronização. Código: ${userRes.status}`);
+            const dbEmail = supabaseMatch.kyc_data?.real_email || supabaseMatch.kyc_data?.email || supabaseMatch.email;
+            if (isRealPersonalEmail(dbEmail) && !emailArg) {
+              resolvedEmail = dbEmail.trim();
+              setEffectiveEmail(resolvedEmail);
+              setEmailInput(prev => prev || resolvedEmail);
+            }
+            const dbPhone = supabaseMatch.kyc_data?.phoneNumber || supabaseMatch.kyc_data?.phone || '';
+            if (dbPhone) {
+              setEffectivePhone(dbPhone);
+              setPhoneInput(prev => prev || dbPhone);
+            }
+            if (supabaseMatch.rain_user_id) {
+              realUserId = supabaseMatch.rain_user_id;
+              if (resolvedEmail) {
+                localStorage.setItem(`rain_user_id_${resolvedEmail}`, supabaseMatch.rain_user_id);
+              }
+              logAction('success', `ID obtido do banco de dados: ${supabaseMatch.rain_user_id}`);
+            }
           }
+        }
+      } catch (_) { /* fallback below */ }
+
+      // If still no rain_user_id and no valid personal email, prompt the user on the Card screen
+      if (!realUserId && !isRealPersonalEmail(resolvedEmail)) {
+        setNeedsEmailPrompt(true);
+        setLoading(false);
+        logAction('info', 'E-mail pessoal necessário para liberar a emissão do cartão.');
+        return;
+      }
+
+      setNeedsEmailPrompt(false);
+
+      // Fallback: query Rain directly by resolvedEmail and prefer the approved application
+      if (!realUserId && isRealPersonalEmail(resolvedEmail)) {
+        logAction('info', `Buscando cadastro de usuário por e-mail: ${resolvedEmail}...`);
+        const userRes = await fetch(`/api/rain-gateway?action=get-user-by-email&email=${encodeURIComponent(resolvedEmail)}`);
+        const userData = await userRes.json();
+
+        if (userRes.ok && Array.isArray(userData) && userData.length > 0) {
+          const approvedUser = userData.find((u: any) => u.applicationStatus === 'approved');
+          const user = approvedUser || userData[0];
+          if (user?.id) {
+            realUserId = user.id;
+            localStorage.setItem(`rain_user_id_${resolvedEmail}`, user.id);
+            logAction('success', `Cadastro localizado! ID: ${user.id} (status: ${user.applicationStatus})`);
+          }
+        } else if (userRes.status === 401 || (userData.error && userData.error.includes('Licença'))) {
+          if (userData.error && userData.error.includes('Licença')) {
+            setIsPendingLicense(true);
+            setLoading(false);
+            return;
+          }
+          throw new Error(userData.message || userData.error || `Falha de autenticação com o emissor do cartão (401).`);
+        } else if (!userRes.ok) {
+          throw new Error(userData.message || userData.error || `Falha de sincronização. Código: ${userRes.status}`);
         }
       }
       
       if (!realUserId) {
-        await handleAutoOnboard();
+        await handleAutoOnboard(resolvedEmail);
         return;
       }
 
@@ -255,19 +342,19 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       let appData = await appRes.json();
       
       // Se o ID salvo não estiver aprovado, busca na Rain se o usuário já possui outra aplicação APROVADA
-      if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved' && userWallet.email) {
+      if (appRes.ok && appData.applicationStatus && appData.applicationStatus !== 'approved' && isRealPersonalEmail(resolvedEmail)) {
         try {
-          const userRes = await fetch(`/api/rain-gateway?action=get-user-by-email&email=${encodeURIComponent(userWallet.email)}`);
+          const userRes = await fetch(`/api/rain-gateway?action=get-user-by-email&email=${encodeURIComponent(resolvedEmail)}`);
           const userData = await userRes.json();
           if (userRes.ok && Array.isArray(userData)) {
             const approvedUser = userData.find((u: any) => u.applicationStatus === 'approved');
             if (approvedUser && approvedUser.id && approvedUser.id !== realUserId) {
               realUserId = approvedUser.id;
-              localStorage.setItem(`rain_user_id_${userWallet.email}`, approvedUser.id);
+              localStorage.setItem(`rain_user_id_${resolvedEmail}`, approvedUser.id);
               fetch('/api/rain-gateway', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'link-rain-user', email: userWallet.email, rainUserId: approvedUser.id })
+                body: JSON.stringify({ action: 'link-rain-user', userId: userWallet.userId, email: resolvedEmail, rainUserId: approvedUser.id })
               }).catch(() => {});
               appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${realUserId}`);
               appData = await appRes.json();
@@ -277,14 +364,27 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
 
       if (!realUserId) {
-        await handleAutoOnboard();
+        await handleAutoOnboard(resolvedEmail);
         return;
       }
 
       // If user ID from old sandbox is not found in Rain production, wipe it and auto-onboard!
       if (appRes.status === 404 || (appData.message && appData.message.toLowerCase().includes('not found'))) {
         logAction('info', 'ID salvo pertencia ao ambiente anterior (não encontrado na Produção). Criando novo usuário...');
-        await handleAutoOnboard();
+        await handleAutoOnboard(resolvedEmail);
+        return;
+      }
+
+      // Prioridade máxima: se a análise interna da KorePay recusou o cartão, bloqueia imediatamente (sem pedir dados novamente)
+      if (appRes.ok && String(appData?.korepayCardApproval || '').toUpperCase() === 'REJECTED') {
+        setNeedsEmailPrompt(false);
+        setCard(null);
+        setPendingKyc({
+          userId: realUserId,
+          verificationUrl: '',
+          status: 'KOREPAY_REJECTED'
+        });
+        setLoading(false);
         return;
       }
 
@@ -296,22 +396,24 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               action: 'sync-kyc-to-rain',
-              email: userWallet.email,
-              userId: userWallet.email
+              email: resolvedEmail || userWallet.email,
+              userId: userWallet.userId || resolvedEmail || userWallet.email
             })
           });
           const syncData = await syncRes.json();
           if (syncData.applicationStatus === 'approved') {
-            logAction('success', 'KYC validado com sucesso na Rain Produção!');
-            await emitCardForApprovedUser(realUserId);
+            logAction('success', 'Identidade validada com sucesso!');
+            await emitCardForApprovedUser(realUserId, resolvedEmail);
             return;
           }
         } catch (_) {}
 
         const completionLinkObj = appData.applicationCompletionLink || appData.applicationExternalVerificationLink;
         let completionUrl = '';
-        if (completionLinkObj) {
-          completionUrl = `${completionLinkObj.url}?userId=${completionLinkObj.params?.userId || realUserId}&signature=${completionLinkObj.params?.signature || ''}`;
+        if (completionLinkObj && typeof completionLinkObj === 'object' && completionLinkObj.url) {
+          completionUrl = `${completionLinkObj.url}?userId=${encodeURIComponent(completionLinkObj.params?.userId || realUserId)}&signature=${encodeURIComponent(completionLinkObj.params?.signature || '')}`;
+        } else if (typeof completionLinkObj === 'string' && completionLinkObj.startsWith('http')) {
+          completionUrl = completionLinkObj;
         }
         setPendingKyc({
           userId: realUserId,
@@ -347,9 +449,12 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       }
  
       let rawCard = null;
+      const isCardCanceled = (c: any) =>
+        ['canceled', 'cancelled', 'terminated'].includes(String(c?.status || '').toLowerCase());
       if (data && Array.isArray(data) && data.length > 0) {
-        rawCard = data[0];
-      } else if (data && data.id) {
+        const validCards = data.filter((c: any) => c && !isCardCanceled(c));
+        rawCard = validCards.find((c: any) => String(c?.status || '').toLowerCase() === 'active') || validCards[0] || null;
+      } else if (data && data.id && !isCardCanceled(data)) {
         rawCard = data;
       }
  
@@ -376,8 +481,27 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         logAction('success', `Cartão Virtual Kore Titanium carregado com sucesso (Final: ${rawCard.last4 || 'N/A'}).`);
         fetchTransactions(rawCard.id);
       } else {
-        logAction('info', 'Emissão automática de Cartão Virtual iniciada...');
-        await emitCardForApprovedUser(realUserId);
+        const approvalStatus = String(appData?.korepayCardApproval || 'PENDING_ADMIN').toUpperCase();
+        if (approvalStatus === 'APPROVED') {
+          logAction('info', 'Emissão automática de Cartão Virtual iniciada...');
+          await emitCardForApprovedUser(realUserId, resolvedEmail);
+        } else if (approvalStatus === 'REJECTED') {
+          setCard(null);
+          setPendingKyc({
+            userId: realUserId,
+            verificationUrl: '',
+            status: 'KOREPAY_REJECTED'
+          });
+          logAction('info', 'Solicitação de cartão recusada pela análise interna KorePay.');
+        } else {
+          setCard(null);
+          setPendingKyc({
+            userId: realUserId,
+            verificationUrl: '',
+            status: 'KOREPAY_PENDING'
+          });
+          logAction('info', 'KYC aprovado na Visa — aguardando liberação final da equipe KorePay.');
+        }
       }
     } catch (err: any) {
       console.error(err);
@@ -388,55 +512,19 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     }
   };
  
-  const checkApplicationStatus = async (userId: string) => {
-    setCheckingKyc(true);
-    logAction('info', 'Sincronizando aprovação de KYC com o emissor...');
-    try {
-      // 1. Tenta sincronizar KYC para o emissor Visa primeiro
-      try {
-        await fetch('/api/sumsub-gateway', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'sync-kyc-to-rain',
-            email: userWallet.email,
-            userId: userWallet.email
-          })
-        });
-      } catch (_) {}
-
-      // 2. Consulta o status atualizado na Rain
-      const res = await fetch(`/api/rain-gateway?action=check-application&userId=${userId}`);
-      const data = await res.json();
-      
-      if (!res.ok) {
-        throw new Error(data.message || data.error || 'Falha ao checar status de aplicação.');
-      }
-      
-      logAction('info', `Status da aplicação retornado: "${data.applicationStatus}"`);
-      
-      if (data.applicationStatus === 'approved') {
-        setPendingKyc(null);
-        localStorage.setItem(`rain_user_id_${userWallet.email || 'user'}`, userId);
-        logAction('success', 'Parabéns! KYC Aprovado com sucesso na Visa.');
-        // Proceed to emit card
-        await emitCardForApprovedUser(userId);
-      } else {
-        logAction('info', `KYC ainda em validação. Status: ${data.applicationStatus}`);
-      }
-    } catch (err: any) {
-      console.error(err);
-      alert(`Erro ao verificar: ${err.message}`);
-      logAction('error', `Falha ao checar KYC: ${err.message}`);
-    } finally {
-      setCheckingKyc(false);
-    }
-  };
-
-  const emitCardForApprovedUser = async (userId: string) => {
+  const emitCardForApprovedUser = async (userId: string, emailHint?: string) => {
     setLoading(true);
     logAction('info', 'Iniciando emissão de Cartão Virtual para o usuário aprovado...');
     try {
+      const candidateEmail = emailHint || effectiveEmail || (isRealPersonalEmail(userWallet.email) ? userWallet.email : '') || '';
+      const rawHolder = userWallet.fullName || userWallet.username || (candidateEmail ? candidateEmail.split('@')[0] : 'TITULAR VISA');
+      const cleanDisplayName = String(rawHolder)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9 .-]/g, '')
+        .trim()
+        .slice(0, 26) || 'TITULAR VISA';
       const cardData = {
         type: 'virtual',
         limit: {
@@ -444,7 +532,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           frequency: 'per30DayPeriod'
         },
         configuration: {
-          displayName: `${(userWallet.email || 'membro').split('@')[0].toUpperCase()} KOREPAY`.slice(0, 26).replace(/[^a-zA-Z0-9 .-]/g, '')
+          displayName: cleanDisplayName
         }
       };
 
@@ -461,13 +549,15 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       const cardResData = await cardRes.json();
       if (!cardRes.ok) {
         if (cardRes.status === 403 && (cardResData.message && cardResData.message.toLowerCase().includes('not approved'))) {
-          logAction('info', 'Usuário existe na Rain mas requer validação do KYC. Abrindo portal...');
+          logAction('info', 'Cadastro localizado, mas requer validação de identidade. Abrindo portal...');
           const appRes = await fetch(`/api/rain-gateway?action=check-application&userId=${userId}`);
           const appData = await appRes.json();
           const completionLinkObj = appData.applicationCompletionLink || appData.applicationExternalVerificationLink;
           let completionUrl = '';
-          if (completionLinkObj) {
-            completionUrl = `${completionLinkObj.url}?userId=${completionLinkObj.params?.userId || userId}&signature=${completionLinkObj.params?.signature || ''}`;
+          if (completionLinkObj && typeof completionLinkObj === 'object' && completionLinkObj.url) {
+            completionUrl = `${completionLinkObj.url}?userId=${encodeURIComponent(completionLinkObj.params?.userId || userId)}&signature=${encodeURIComponent(completionLinkObj.params?.signature || '')}`;
+          } else if (typeof completionLinkObj === 'string' && completionLinkObj.startsWith('http')) {
+            completionUrl = completionLinkObj;
           }
           setPendingKyc({
             userId,
@@ -479,7 +569,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         }
         if (cardRes.status === 404 || (cardResData.message && cardResData.message.toLowerCase().includes('not found'))) {
           logAction('info', 'ID de titular expirado no emissor Visa. Renovando cadastro...');
-          await handleAutoOnboard();
+          await handleAutoOnboard(candidateEmail);
           return;
         }
         throw new Error(cardResData.message || cardResData.error || 'Falha ao emitir cartão na Visa.');
@@ -529,6 +619,15 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
   const handleFetchSecrets = async () => {
     if (!card) return;
+    const bioUid = userWallet.userId || userWallet.address;
+    const secPrefs = loadLocalSecurityPrefs(bioUid);
+    if ((secPrefs.biometricEnabled || secPrefs.pinHash) && secPrefs.requireBioForCard) {
+      const bio = await verifyUserBiometric(bioUid, secPrefs);
+      if (!bio.ok) {
+        alert(bio.error || 'Confirme sua biometria ou PIN para ver os dados do cartão.');
+        return;
+      }
+    }
     setFetchingSecrets(true);
     logAction('info', 'Consultando chaves criptografadas do cartão Visa...');
     try {
@@ -543,8 +642,8 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       logAction('success', 'Dados do cartão descriptografados com sucesso!');
     } catch (err: any) {
       console.error(err);
-      logAction('error', `Falha ao buscar secrets: ${err.message}`);
-      alert(`Rain Secrets API:\n${err.message}`);
+      logAction('error', `Falha ao buscar dados do cartão: ${err.message}`);
+      alert(`Não foi possível carregar os dados do cartão:\n${err.message}`);
     } finally {
       setFetchingSecrets(false);
     }
@@ -628,8 +727,9 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     if (userWallet.fullName?.trim()) return userWallet.fullName.trim().toUpperCase();
     if (userWallet.username?.trim()) return userWallet.username.replace('@', '').trim().toUpperCase();
     if (card?.displayName && !card.displayName.toLowerCase().includes('didprivy')) return card.displayName.toUpperCase();
-    if (userWallet.email && !userWallet.email.startsWith('didprivy') && !userWallet.email.endsWith('@korepay.com')) {
-      return userWallet.email.split('@')[0].toUpperCase();
+    const validEmail = effectiveEmail || (isRealPersonalEmail(userWallet.email) ? userWallet.email : '');
+    if (validEmail) {
+      return validEmail.split('@')[0].toUpperCase();
     }
     return 'TITULAR DO CARTÃO';
   };
@@ -639,10 +739,66 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
     return <CardSkeleton />;
   }
 
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const hasValidEmail = userWallet.email && emailRegex.test(userWallet.email);
+  // Prioridade máxima de tela: status interno KorePay (Recusado ou Em Análise) SEMPRE prevalece sobre prompt de e-mail
+  if (pendingKyc && (pendingKyc.status === 'KOREPAY_PENDING' || pendingKyc.status === 'KOREPAY_REJECTED')) {
+    const isRejected = pendingKyc.status === 'KOREPAY_REJECTED';
+    return (
+      <div className="kp-kyc-card" style={{ padding: '24px 16px', maxWidth: '480px', margin: '0 auto' }}>
+        <div style={{ background: 'linear-gradient(180deg, #1a1a1c 0%, #131315 100%)', border: `1px solid ${isRejected ? 'rgba(239,68,68,0.32)' : 'rgba(255,107,43,0.32)'}`, borderRadius: '24px', padding: '30px 24px', textAlign: 'center', boxShadow: '0 20px 50px rgba(0,0,0,0.45)' }}>
+          <div className={`kp-kyc-orb ${isRejected ? 'is-error' : ''}`} style={{ width: '58px', height: '58px', borderRadius: '18px', background: isRejected ? 'rgba(239,68,68,0.12)' : 'rgba(255,107,43,0.12)', color: isRejected ? '#EF4444' : '#FF6B2B', margin: '0 auto 18px' }}>
+            {isRejected ? <Lock size={26} /> : <RefreshCw size={24} className="animate-spin" style={{ animationDuration: '3.2s' }} />}
+          </div>
 
-  if (!hasValidEmail) {
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: isRejected ? 'rgba(239,68,68,0.1)' : 'rgba(255,107,43,0.1)', border: `1px solid ${isRejected ? 'rgba(239,68,68,0.25)' : 'rgba(255,107,43,0.25)'}`, marginBottom: '12px' }}>
+            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: isRejected ? '#EF4444' : '#FF6B2B' }} />
+            <span style={{ fontSize: '11.5px', fontWeight: 600, color: isRejected ? '#FCA5A5' : '#FFB088', letterSpacing: '0.02em' }}>
+              {isRejected ? 'Emissão de cartão recusada' : 'Revisão interna em andamento'}
+            </span>
+          </div>
+
+          <h2 style={{ fontSize: '19px', fontWeight: 600, color: '#FAFAFA', margin: '0 0 8px', letterSpacing: '-0.02em' }}>
+            {isRejected ? 'Cartão Visa não aprovado' : 'Cadastro em análise pela KorePay'}
+          </h2>
+          <p style={{ fontSize: '13.5px', color: '#A1A1AA', lineHeight: 1.55, margin: '0 0 20px' }}>
+            {isRejected
+              ? 'No momento sua solicitação para emissão do Cartão Visa não foi aprovada pela nossa análise interna. Você pode continuar usando normalmente sua conta e carteira USDT.'
+              : 'Sua identidade foi verificada e agora está na fila final de liberação da nossa equipe. Assim que aprovarmos, seu Cartão Visa será emitido e você receberá um aviso no Telegram.'}
+          </p>
+
+          {!isRejected && (
+            <>
+              <div className="kp-kyc-bar-track" style={{ marginBottom: '18px' }}>
+                <div className="kp-kyc-bar-fill" />
+              </div>
+
+              <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '14px', padding: '14px 16px', marginBottom: '20px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#E4E4E7' }}>
+                  <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(34,197,94,0.18)', color: '#4ADE80', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700 }}>✓</span>
+                  <span>Identidade verificada</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#FAFAFA', fontWeight: 600 }}>
+                  <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,107,43,0.2)', color: '#FF6B2B', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700 }}>2</span>
+                  <span>Aprovação final da equipe KorePay</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#71717A' }}>
+                  <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,255,255,0.06)', color: '#71717A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700 }}>3</span>
+                  <span>Liberação do Cartão Visa + aviso no Telegram</span>
+                </div>
+              </div>
+
+              <div style={{ fontSize: '12px', color: '#71717A', lineHeight: 1.5 }}>
+                O status é atualizado automaticamente assim que nossa equipe concluir a liberação.
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const hasValidEmail = isRealPersonalEmail(effectiveEmail) || isRealPersonalEmail(userWallet.email);
+
+  if (needsEmailPrompt || (!card && !pendingKyc && !hasValidEmail)) {
     return (
       <div className="fade-in" style={{ width: '100%' }}>
         <div style={{ 
@@ -661,21 +817,36 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             <AlertCircle size={28} />
           </div>
           
-          <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>E-mail Requerido para o Cartão</h4>
+          <h4 style={{ fontSize: '18px', fontWeight: 800, color: 'white', marginBottom: '8px', fontFamily: 'var(--font-display)' }}>Dados de Contato para Liberar o Cartão</h4>
           <p style={{ fontSize: '13px', color: 'var(--color-text-gray)', lineHeight: '1.5', margin: '0 auto 20px auto', maxWidth: '320px' }}>
-            Para solicitar o seu cartão virtual corporativo, a conformidade regulatória exige um endereço de e-mail associado à sua conta.
+            Para emitir e liberar o seu Cartão Visa Virtual imediatamente, informe o seu e-mail pessoal e telefone celular com DDD.
           </p>
 
           <form onSubmit={handleSaveEmail} style={{ display: 'flex', flexDirection: 'column', gap: '14px', textAlign: 'left' }}>
             <div className="kast-form-group">
-              <label className="kast-label">Endereço de E-mail</label>
+              <label className="kast-label">Endereço de E-mail Pessoal</label>
               <input 
                 type="email" 
                 className="kast-input" 
-                placeholder="Ex: seu-email@exemplo.com"
+                placeholder="Ex: seu-email@gmail.com"
                 value={emailInput}
                 onChange={(e) => {
                   setEmailInput(e.target.value);
+                  if (emailError) setEmailError(null);
+                }}
+                required
+              />
+            </div>
+
+            <div className="kast-form-group">
+              <label className="kast-label">Telefone Celular / WhatsApp (Com DDD)</label>
+              <input 
+                type="tel" 
+                className="kast-input" 
+                placeholder="Ex: (11) 98888-7777"
+                value={phoneInput}
+                onChange={(e) => {
+                  setPhoneInput(e.target.value);
                   if (emailError) setEmailError(null);
                 }}
                 required
@@ -689,10 +860,11 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
 
             <button 
               type="submit" 
+              disabled={savingEmail}
               className="btn btn-primary"
-              style={{ width: '100%', height: '48px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px', marginTop: '6px' }}
+              style={{ width: '100%', height: '48px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', borderRadius: '14px', marginTop: '6px', opacity: savingEmail ? 0.7 : 1 }}
             >
-              Confirmar E-mail e Continuar
+              {savingEmail ? 'Salvando e Emitindo Cartão...' : 'Confirmar Dados e Liberar Cartão'}
             </button>
           </form>
         </div>
@@ -741,21 +913,67 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             </div>
           </div>
         </div>
-
-        <button 
-          className="btn btn-secondary" 
-          onClick={fetchCardStatus}
-          style={{ width: '100%', height: '48px', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-        >
-          <RefreshCw size={14} />
-          Verificar Status Atual da Conexão
-        </button>
       </div>
     );
   }
 
   // KYC PENDING SCREEN (If user registered but KYC is incomplete)
   if (pendingKyc) {
+    if (pendingKyc.status === 'KOREPAY_PENDING' || pendingKyc.status === 'KOREPAY_REJECTED') {
+      const isRejected = pendingKyc.status === 'KOREPAY_REJECTED';
+      return (
+        <div className="kp-kyc-card" style={{ padding: '24px 16px', maxWidth: '480px', margin: '0 auto' }}>
+          <div style={{ background: 'linear-gradient(180deg, #1a1a1c 0%, #131315 100%)', border: `1px solid ${isRejected ? 'rgba(239,68,68,0.32)' : 'rgba(255,107,43,0.32)'}`, borderRadius: '24px', padding: '30px 24px', textAlign: 'center', boxShadow: '0 20px 50px rgba(0,0,0,0.45)' }}>
+            <div className={`kp-kyc-orb ${isRejected ? 'is-error' : ''}`} style={{ width: '58px', height: '58px', borderRadius: '18px', background: isRejected ? 'rgba(239,68,68,0.12)' : 'rgba(255,107,43,0.12)', color: isRejected ? '#EF4444' : '#FF6B2B', margin: '0 auto 18px' }}>
+              {isRejected ? <Lock size={26} /> : <RefreshCw size={24} className="animate-spin" style={{ animationDuration: '3.2s' }} />}
+            </div>
+
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', background: isRejected ? 'rgba(239,68,68,0.1)' : 'rgba(255,107,43,0.1)', border: `1px solid ${isRejected ? 'rgba(239,68,68,0.25)' : 'rgba(255,107,43,0.25)'}`, marginBottom: '12px' }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: isRejected ? '#EF4444' : '#FF6B2B' }} />
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: isRejected ? '#FCA5A5' : '#FFB088', letterSpacing: '0.02em' }}>
+                {isRejected ? 'Emissão de cartão recusada' : 'Revisão interna em andamento'}
+              </span>
+            </div>
+
+            <h2 style={{ fontSize: '19px', fontWeight: 600, color: '#FAFAFA', margin: '0 0 8px', letterSpacing: '-0.02em' }}>
+              {isRejected ? 'Cartão Visa não aprovado' : 'Cadastro em análise pela KorePay'}
+            </h2>
+            <p style={{ fontSize: '13.5px', color: '#A1A1AA', lineHeight: 1.55, margin: '0 0 20px' }}>
+              {isRejected
+                ? 'No momento sua solicitação para emissão do Cartão Visa não foi aprovada pela nossa análise interna. Você pode continuar usando normalmente sua conta e carteira USDT.'
+                : 'Sua identidade foi verificada e agora está na fila final de liberação da nossa equipe. Assim que aprovarmos, seu Cartão Visa será emitido e você receberá um aviso no Telegram.'}
+            </p>
+
+            {!isRejected && (
+              <>
+                <div className="kp-kyc-bar-track" style={{ marginBottom: '18px' }}>
+                  <div className="kp-kyc-bar-fill" />
+                </div>
+
+                <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: '14px', padding: '14px 16px', marginBottom: '20px', textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#E4E4E7' }}>
+                    <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(34,197,94,0.18)', color: '#4ADE80', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700 }}>✓</span>
+                    <span>Identidade verificada</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#FAFAFA', fontWeight: 600 }}>
+                    <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,107,43,0.2)', color: '#FF6B2B', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700 }}>2</span>
+                    <span>Aprovação final da equipe KorePay</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12.5px', color: '#71717A' }}>
+                    <span style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,255,255,0.06)', color: '#71717A', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px', fontWeight: 700 }}>3</span>
+                    <span>Liberação do Cartão Visa + aviso no Telegram</span>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: '12px', color: '#71717A', lineHeight: 1.5 }}>
+                  O status é atualizado automaticamente assim que nossa equipe concluir a liberação.
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
     const isNeedsVerification = !pendingKyc.status || pendingKyc.status === 'NEEDSVERIFICATION' || pendingKyc.status === 'PENDING_VERIFICATION';
     
     return (
@@ -764,46 +982,39 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
         {/* Visual Showcase: Floating Horizontal Card Mockup with Amber Lock */}
         <div style={{ position: 'relative', width: '100%', maxWidth: '342px', margin: '0 auto' }}>
           <div 
-            className="horizontal-card-container horizontal-card-flame"
+            className="horizontal-card-container"
             style={{ 
-              height: '190px', 
-              boxShadow: '0 16px 40px rgba(0,0,0,0.85), 0 0 30px rgba(255, 94, 0, 0.25)',
+              height: '205px',
+              backgroundImage: `url('/kore-card-bg.jpg')`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              borderRadius: '20px',
               position: 'relative',
-              filter: 'brightness(0.95)'
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'flex-end',
+              padding: '20px 22px',
+              boxSizing: 'border-box',
+              overflow: 'hidden',
+              border: '1px solid rgba(255, 255, 255, 0.12)'
             }}
           >
-            <div className="horizontal-card-sheen" />
-            
-            {/* Top row */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '18px 20px 0 20px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div className="golden-emv-chip" style={{ width: '36px', height: '28px' }} />
-                <span style={{ fontSize: '15px', opacity: 0.85, color: '#fff' }}>📶</span>
-              </div>
-              <div style={{ fontSize: '13px', fontWeight: 900, letterSpacing: '2px', color: 'rgba(255, 255, 255, 0.9)', fontFamily: 'var(--font-display)' }}>
-                KOREPAY
-              </div>
-            </div>
-
             {/* Masked Card Number */}
-            <div style={{ padding: '22px 20px 0 20px', fontFamily: 'var(--font-mono)', fontSize: '15px', letterSpacing: '0.14em', color: 'rgba(255, 255, 255, 0.95)', fontWeight: 800 }}>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '16px', letterSpacing: '0.14em', color: '#FFFFFF', fontWeight: 600, textShadow: '0 1px 4px rgba(0,0,0,0.35)', textAlign: 'left', marginBottom: '16px' }}>
               ••••  ••••  ••••  4829
             </div>
 
             {/* Bottom row */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', padding: '16px 20px 0 20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', textAlign: 'left' }}>
               <div>
-                <div style={{ fontSize: '8px', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>TITULAR</div>
-                <div style={{ fontSize: '11px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.05em' }}>
+                <div style={{ fontSize: '9px', color: 'rgba(255, 255, 255, 0.78)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>TITULAR</div>
+                <div style={{ fontSize: '12px', fontWeight: 600, color: '#FFFFFF', letterSpacing: '0.04em', textShadow: '0 1px 3px rgba(0,0,0,0.35)' }}>
                   {getCardholderName()}
                 </div>
               </div>
-              <div style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif', fontWeight: 900, fontStyle: 'italic', fontSize: '24px', letterSpacing: '1px', color: '#ffffff', lineHeight: 1 }}>
-                VISA
-              </div>
             </div>
 
-            {/* Glowing Frosted Amber Lock Overlay Badge */}
+            {/* Frosted Lock Overlay Badge */}
             <div style={{
               position: 'absolute',
               inset: 0,
@@ -984,10 +1195,12 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
               <button 
                 type="button"
                 onClick={() => {
-                  const url = pendingKyc.verificationUrl;
-                  if (!url) return;
-                  if (typeof window !== 'undefined' && (window as any).Telegram?.WebApp?.openLink) {
-                    (window as any).Telegram.WebApp.openLink(url, { try_instant_view: false });
+                  const url = typeof pendingKyc.verificationUrl === 'string' ? pendingKyc.verificationUrl.trim() : '';
+                  if (!url || !url.startsWith('http')) return;
+                  const tgWebApp = typeof window !== 'undefined' ? (window as any).Telegram?.WebApp : null;
+                  const isInsideTelegram = Boolean(tgWebApp?.initData && tgWebApp.initData.length > 0 && tgWebApp?.openLink);
+                  if (isInsideTelegram) {
+                    tgWebApp.openLink(url, { try_instant_view: false });
                   } else {
                     window.location.href = url;
                   }
@@ -1012,27 +1225,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
               </button>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '10px' }}>
-              <button 
-                type="button"
-                className="btn btn-secondary" 
-                onClick={() => checkApplicationStatus(pendingKyc.userId)}
-                disabled={checkingKyc}
-                style={{ 
-                  height: '46px', 
-                  fontWeight: 700, 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center', 
-                  gap: '8px', 
-                  borderRadius: '14px',
-                  fontSize: '12.5px'
-                }}
-              >
-                <RefreshCw size={14} className={checkingKyc ? 'spin-animation' : ''} />
-                {checkingKyc ? 'Atualizando...' : 'Atualizar Status'}
-              </button>
-
+            <div style={{ display: 'flex' }}>
               <button 
                 type="button"
                 className="btn btn-secondary" 
@@ -1045,6 +1238,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                   }
                 }}
                 style={{ 
+                  width: '100%',
                   height: '46px', 
                   fontWeight: 700, 
                   background: 'rgba(255, 51, 68, 0.04)', 
@@ -1108,89 +1302,73 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
   }
 
   // ACTIVE CARD DASHBOARD VIEW (Reference: Horizontal Orange Visa Card)
+  const isPhysicalCard = String(card.type || '').toLowerCase() === 'physical';
   return (
-    <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box', paddingBottom: '140px' }}>
+    <div className="fade-in" style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '14px', maxWidth: '375px', margin: '0 auto', boxSizing: 'border-box', paddingBottom: 0 }}>
       
-      {/* ── 1. Horizontal Visa Card (Aspect Ratio ~ 1.586, Orange Flame Only) ── */}
-      <div style={{ position: 'relative', margin: '4px auto 0 auto', width: '100%', maxWidth: '342px' }}>
+      {/* ── 1. Horizontal Visa Card ── */}
+      <div style={{ position: 'relative', margin: '0 auto', width: '100%', maxWidth: '342px' }}>
         <div 
-          className="horizontal-card-container horizontal-card-flame"
+          className="horizontal-card-container"
           onClick={() => {
             setSecretsModalOpen(true);
             if (!cardSecrets) handleFetchSecrets();
           }}
-          style={{ cursor: 'pointer', zIndex: 1 }}
+          style={{
+            cursor: 'pointer',
+            zIndex: 1,
+            height: '204px',
+            backgroundImage: `url('/kore-card-bg.jpg')`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            borderRadius: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'flex-end',
+            padding: '20px 22px',
+            boxSizing: 'border-box',
+            overflow: 'hidden',
+            border: '1px solid rgba(255, 255, 255, 0.14)',
+            boxShadow: '0 16px 32px rgba(0, 0, 0, 0.45)'
+          }}
           title="Toque no cartão para ver os dados confidenciais"
         >
-          <div className="horizontal-card-sheen" />
-
-          {/* Top Row: Chip, Contactless & Brand */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '22px 24px 0 24px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div className="golden-emv-chip" style={{ width: '40px', height: '30px' }} />
-              <span style={{ fontSize: '16px', opacity: 0.85, color: '#fff' }}>📶</span>
-            </div>
-            <div style={{ 
-              fontSize: '14px', 
-              fontWeight: 900, 
-              letterSpacing: '2.5px', 
-              color: 'rgba(255, 255, 255, 0.95)', 
-              fontFamily: 'var(--font-display)' 
-            }}>
-              KOREPAY
-            </div>
-          </div>
-
           {/* Card Middle: Masked PAN (NEVER revealed directly on card front) */}
           <div style={{
-            padding: '26px 24px 0 24px',
             textAlign: 'left',
             fontFamily: 'var(--font-mono)',
             fontSize: '18px',
-            fontWeight: 800,
+            fontWeight: 600,
             letterSpacing: '0.14em',
-            color: '#ffffff',
-            textShadow: '0 2px 8px rgba(0,0,0,0.6)'
+            color: '#FFFFFF',
+            textShadow: '0 1px 6px rgba(0,0,0,0.45)',
+            marginBottom: '16px'
           }}>
             ••••  ••••  ••••  {card.cardNumber.slice(-4)}
           </div>
 
-          {/* Bottom Row: Titular, Exp & VISA Logo */}
+          {/* Bottom Row: Titular & Validade */}
           <div style={{ 
             display: 'flex', 
             justifyContent: 'space-between', 
-            alignItems: 'flex-end', 
-            padding: '18px 24px 0 24px' 
+            alignItems: 'flex-end',
+            textAlign: 'left'
           }}>
             <div>
-              <div style={{ fontSize: '8px', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>
+              <div style={{ fontSize: '9px', color: 'rgba(255, 255, 255, 0.78)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>
                 TITULAR
               </div>
-              <div style={{ fontSize: '12px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.04em' }}>
+              <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#FFFFFF', letterSpacing: '0.04em', textShadow: '0 1px 4px rgba(0,0,0,0.35)' }}>
                 {getCardholderName()}
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-              <div>
-                <div style={{ fontSize: '8px', color: 'rgba(255, 255, 255, 0.6)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>
-                  VALIDADE
-                </div>
-                <div style={{ fontSize: '11px', fontWeight: 800, color: '#ffffff', fontFamily: 'var(--font-mono)' }}>
-                  {card.expiryDate}
-                </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '9px', color: 'rgba(255, 255, 255, 0.78)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '2px' }}>
+                VALIDADE
               </div>
-
-              <div style={{ 
-                fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif', 
-                fontWeight: 900, 
-                fontStyle: 'italic', 
-                fontSize: '26px', 
-                letterSpacing: '1px', 
-                color: '#ffffff',
-                lineHeight: 1
-              }}>
-                VISA
+              <div style={{ fontSize: '12px', fontWeight: 600, color: '#FFFFFF', fontFamily: 'var(--font-mono)', textShadow: '0 1px 4px rgba(0,0,0,0.35)' }}>
+                {card.expiryDate}
               </div>
             </div>
           </div>
@@ -1198,17 +1376,17 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
       </div>
 
       {/* ── 2. Card Title & Description ── */}
-      <div style={{ textAlign: 'center', margin: '4px 0 2px 0' }}>
-        <h3 style={{ fontSize: '20px', fontWeight: 800, color: '#ffffff', margin: '0 0 6px 0', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}>
+      <div style={{ textAlign: 'center', margin: '0' }}>
+        <h3 style={{ fontSize: '18px', fontWeight: 800, color: '#ffffff', margin: '0 0 4px 0', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}>
           Cartão Virtual Visa
         </h3>
-        <p style={{ fontSize: '12.5px', color: '#8c929c', lineHeight: 1.5, margin: '0 auto', maxWidth: '290px', fontFamily: 'var(--font-sans)' }}>
+        <p style={{ fontSize: '12px', color: '#8c929c', lineHeight: 1.45, margin: '0 auto', maxWidth: '300px', fontFamily: 'var(--font-sans)' }}>
           Pagamentos internacionais no débito usando seu saldo em USDT com aprovação instantânea.
         </p>
       </div>
 
-      {/* ── 3. Main Action Button: Ver Detalhes do Cartão (Solid Pill) ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      {/* ── 3. Main Action & Compact Quick Controls ── */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <button
           type="button"
           onClick={() => {
@@ -1218,11 +1396,11 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           disabled={fetchingSecrets}
           style={{
             width: '100%',
-            height: '50px',
+            height: '46px',
             background: '#ffffff',
             color: '#06070a',
             border: 'none',
-            borderRadius: '25px',
+            borderRadius: '23px',
             fontSize: '14px',
             fontWeight: 800,
             cursor: fetchingSecrets ? 'not-allowed' : 'pointer',
@@ -1231,7 +1409,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             justifyContent: 'center',
             gap: '8px',
             fontFamily: 'var(--font-display)',
-            boxShadow: '0 4px 20px rgba(255, 255, 255, 0.18)',
+            boxShadow: '0 4px 18px rgba(255, 255, 255, 0.14)',
             transition: 'all 0.2s',
             opacity: fetchingSecrets ? 0.7 : 1
           }}
@@ -1246,86 +1424,89 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
           )}
         </button>
 
-        {/* Apple Wallet Quick CTA */}
-        <button
-          type="button"
-          onClick={() => {
-            setSecretsModalOpen(true);
-            if (!cardSecrets) handleFetchSecrets();
-          }}
-          style={{
-            width: '100%',
-            height: '46px',
-            background: '#0a0b0e',
-            color: '#ffffff',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            borderRadius: '23px',
-            fontSize: '13px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            transition: 'background 0.2s'
-          }}
-        >
-          <span style={{ fontSize: '16px' }}></span>
-          <span>Adicionar à Apple Wallet</span>
-        </button>
-      </div>
+        {/* Secondary Row: Apple Wallet + Bloquear */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              setSecretsModalOpen(true);
+              if (!cardSecrets) handleFetchSecrets();
+            }}
+            style={{
+              height: '42px',
+              background: '#141417',
+              color: '#ffffff',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              borderRadius: '14px',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              transition: 'background 0.2s'
+            }}
+          >
+            <span style={{ fontSize: '15px', lineHeight: 1 }}></span>
+            <span>Apple Wallet</span>
+          </button>
 
-      {/* ── 4. Quick Controls: Bloquear & Alterar PIN ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-        
-        {/* Action: Bloquear */}
-        <div 
-          onClick={handleToggleFreeze}
-          style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            gap: '8px', 
-            padding: '12px 14px',
-            borderRadius: '16px', 
-            background: 'rgba(255,255,255,0.02)', 
-            border: '1px solid rgba(255,255,255,0.05)', 
-            color: '#ffffff', 
-            cursor: togglingStatus ? 'not-allowed' : 'pointer',
-            transition: 'all 0.2s'
-          }}
-        >
-          <Lock size={15} color={card.status === 'ACTIVE' ? '#ff3b30' : '#ff884d'} />
-          <span style={{ fontSize: '12.5px', fontWeight: 700 }}>
-            {card.status === 'ACTIVE' ? 'Bloquear' : 'Desbloquear'}
-          </span>
+          <button
+            type="button"
+            disabled={togglingStatus}
+            onClick={handleToggleFreeze}
+            style={{ 
+              height: '42px',
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              gap: '6px', 
+              borderRadius: '14px', 
+              background: '#141417', 
+              border: '1px solid rgba(255,255,255,0.08)', 
+              color: '#ffffff', 
+              cursor: togglingStatus ? 'not-allowed' : 'pointer',
+              transition: 'all 0.2s',
+              fontSize: '12.5px',
+              fontWeight: 700
+            }}
+          >
+            <Lock size={14} color={card.status === 'ACTIVE' ? '#ff3b30' : '#ff884d'} />
+            <span>{card.status === 'ACTIVE' ? 'Bloquear' : 'Desbloquear'}</span>
+          </button>
         </div>
 
-        {/* Action: Alterar PIN */}
-        <div 
-          onClick={() => {
-            setIsChangingPin(!isChangingPin);
-            setNewPin('');
-            setPinError(null);
-          }}
-          style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            gap: '8px', 
-            padding: '12px 14px',
-            borderRadius: '16px', 
-            background: isChangingPin ? 'rgba(255,85,0,0.1)' : 'rgba(255,255,255,0.02)', 
-            border: isChangingPin ? '1px solid rgba(255,85,0,0.3)' : '1px solid rgba(255,255,255,0.05)', 
-            color: '#ffffff', 
-            cursor: 'pointer',
-            transition: 'all 0.2s'
-          }}
-        >
-          <ShieldCheck size={15} color="#ffffff" />
-          <span style={{ fontSize: '12.5px', fontWeight: 700 }}>Alterar PIN</span>
-        </div>
-
+        {/* Action: Alterar PIN (somente cartões físicos) */}
+        {isPhysicalCard && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsChangingPin(!isChangingPin);
+              setNewPin('');
+              setPinError(null);
+            }}
+            style={{ 
+              width: '100%',
+              height: '40px',
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              gap: '8px', 
+              borderRadius: '14px', 
+              background: isChangingPin ? 'rgba(255,85,0,0.1)' : '#141417', 
+              border: isChangingPin ? '1px solid rgba(255,85,0,0.3)' : '1px solid rgba(255,255,255,0.08)', 
+              color: '#ffffff', 
+              cursor: 'pointer',
+              transition: 'all 0.2s',
+              fontSize: '12.5px',
+              fontWeight: 700
+            }}
+          >
+            <ShieldCheck size={14} color="#ffffff" />
+            <span>Alterar PIN</span>
+          </button>
+        )}
       </div>
 
       {/* ── 5. Fixed Modal: Detalhes do Cartão com Cópia Individual ── */}
@@ -1336,7 +1517,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             position: 'fixed',
             inset: 0,
             zIndex: 9999,
-            background: 'rgba(0, 0, 0, 0.85)',
+            background: 'rgba(9, 9, 9, 0.82)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
@@ -1350,25 +1531,25 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             style={{
               width: '100%',
               maxWidth: '380px',
-              background: '#0d0d12',
-              border: '1px solid rgba(255, 94, 0, 0.3)',
-              borderRadius: '24px',
-              padding: '24px 20px',
-              boxShadow: '0 24px 60px rgba(0,0,0,0.9), 0 0 30px rgba(255,94,0,0.15)',
+              background: 'linear-gradient(180deg, #15171e 0%, #0e1015 100%)',
+              border: '1px solid rgba(255, 255, 255, 0.08)',
+              borderRadius: '22px',
+              padding: '22px',
+              boxShadow: '0 28px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
               textAlign: 'left',
-              color: '#ffffff',
+              color: '#FAFAFA',
               boxSizing: 'border-box'
             }}
           >
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'rgba(255, 94, 0, 0.12)', border: '1px solid rgba(255, 94, 0, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <ShieldCheck size={18} color="#ff6600" />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '12px', background: 'rgba(255, 94, 0, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <CreditCard size={18} color="#ff7a29" />
                 </div>
                 <div>
-                  <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800, fontFamily: 'var(--font-display)', color: '#ffffff' }}>Dados do Cartão</h4>
-                  <span style={{ fontSize: '11px', color: '#888' }}>Copie individualmente cada campo</span>
+                  <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: '#ffffff', letterSpacing: '-0.02em' }}>Dados do Cartão</h4>
+                  <span style={{ fontSize: '12px', color: '#7c828f' }}>Toque para copiar cada campo</span>
                 </div>
               </div>
               <button 
@@ -1377,7 +1558,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                 style={{ 
                   background: 'rgba(255,255,255,0.06)', 
                   border: 'none', 
-                  color: '#fff', 
+                  color: '#a1a7b3', 
                   cursor: 'pointer', 
                   width: '32px', 
                   height: '32px', 
@@ -1385,7 +1566,7 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  fontSize: '16px' 
+                  fontSize: '14px' 
                 }}
               >
                 ✕
@@ -1395,70 +1576,72 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
             {fetchingSecrets && !cardSecrets ? (
               <div style={{ padding: '40px 0', textAlign: 'center' }}>
                 <div className="fintech-spinner" style={{ width: 28, height: 28, margin: '0 auto 14px' }} />
-                <div style={{ fontSize: '13px', color: '#888' }}>Descriptografando dados de segurança...</div>
+                <div style={{ fontSize: '13px', color: '#8b919e' }}>Descriptografando dados de segurança...</div>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {/* 1. Número do Cartão */}
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
-                    Número do Cartão (16 Dígitos)
+                <div style={{ background: 'rgba(255,255,255,0.035)', padding: '13px 15px', borderRadius: '14px' }}>
+                  <div style={{ fontSize: '10.5px', color: '#7c828f', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>
+                    Número do Cartão
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '15px', fontWeight: 800, letterSpacing: '0.08em', fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '14.5px', fontWeight: 700, letterSpacing: '0.06em', fontFamily: 'var(--font-mono)', color: '#ffffff', whiteSpace: 'nowrap' }}>
                       {cardSecrets?.pan ? cardSecrets.pan.replace(/(\d{4})/g, '$1 ').trim() : card.cardNumber}
                     </span>
                     <button
                       type="button"
                       onClick={() => copyToClipboard(cardSecrets?.pan || card.cardNumber, 'NUMBER')}
                       style={{
-                        background: copiedText === 'NUMBER' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
-                        border: '1px solid rgba(255,94,0,0.3)',
-                        color: copiedText === 'NUMBER' ? '#ff9d5c' : '#ffffff',
+                        background: copiedText === 'NUMBER' ? 'rgba(34,197,94,0.16)' : 'rgba(255,255,255,0.07)',
+                        border: 'none',
+                        color: copiedText === 'NUMBER' ? '#4ade80' : '#e4e6eb',
                         borderRadius: '8px',
                         padding: '6px 10px',
-                        fontSize: '11px',
-                        fontWeight: 700,
+                        fontSize: '11.5px',
+                        fontWeight: 600,
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px'
+                        gap: '5px',
+                        flexShrink: 0
                       }}
                     >
-                      {copiedText === 'NUMBER' ? <Check size={12} color="#ff884d" /> : <Copy size={12} />}
-                      {copiedText === 'NUMBER' ? 'Copiado!' : 'Copiar'}
+                      {copiedText === 'NUMBER' ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedText === 'NUMBER' ? 'Copiado' : 'Copiar'}
                     </button>
                   </div>
                 </div>
 
                 {/* 2. Nome do Titular */}
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
+                <div style={{ background: 'rgba(255,255,255,0.035)', padding: '13px 15px', borderRadius: '14px' }}>
+                  <div style={{ fontSize: '10.5px', color: '#7c828f', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>
                     Nome do Titular
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff', letterSpacing: '0.04em' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '13.5px', fontWeight: 700, color: '#ffffff', letterSpacing: '0.03em' }}>
                       {getCardholderName()}
                     </span>
                     <button
                       type="button"
                       onClick={() => copyToClipboard(getCardholderName(), 'NAME')}
                       style={{
-                        background: copiedText === 'NAME' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
-                        border: '1px solid rgba(255,94,0,0.3)',
-                        color: copiedText === 'NAME' ? '#ff9d5c' : '#ffffff',
+                        background: copiedText === 'NAME' ? 'rgba(34,197,94,0.16)' : 'rgba(255,255,255,0.07)',
+                        border: 'none',
+                        color: copiedText === 'NAME' ? '#4ade80' : '#e4e6eb',
                         borderRadius: '8px',
                         padding: '6px 10px',
-                        fontSize: '11px',
-                        fontWeight: 700,
+                        fontSize: '11.5px',
+                        fontWeight: 600,
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px'
+                        gap: '5px',
+                        flexShrink: 0
                       }}
                     >
-                      {copiedText === 'NAME' ? <Check size={12} color="#ff884d" /> : <Copy size={12} />}
-                      {copiedText === 'NAME' ? 'Copiado!' : 'Copiar'}
+                      {copiedText === 'NAME' ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedText === 'NAME' ? 'Copiado' : 'Copiar'}
                     </button>
                   </div>
                 </div>
@@ -1466,64 +1649,67 @@ export const RainCardPanel: React.FC<RainCardPanelProps> = ({
                 {/* 3. Grid: Validade & CVV */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                   {/* Validade */}
-                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                    <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
+                  <div style={{ background: 'rgba(255,255,255,0.035)', padding: '13px 15px', borderRadius: '14px' }}>
+                    <div style={{ fontSize: '10.5px', color: '#7c828f', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>
                       Validade
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '15px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 700, fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
                         {card.expiryDate}
                       </span>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(card.expiryDate, 'EXP')}
                         style={{
-                          background: copiedText === 'EXP' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
-                          border: '1px solid rgba(255,94,0,0.3)',
-                          color: copiedText === 'EXP' ? '#ff9d5c' : '#ffffff',
+                          background: copiedText === 'EXP' ? 'rgba(34,197,94,0.16)' : 'rgba(255,255,255,0.07)',
+                          border: 'none',
+                          color: copiedText === 'EXP' ? '#4ade80' : '#e4e6eb',
                           borderRadius: '8px',
-                          padding: '4px 8px',
-                          fontSize: '10px',
-                          fontWeight: 700,
+                          padding: '5px 9px',
+                          fontSize: '11px',
+                          fontWeight: 600,
                           cursor: 'pointer'
                         }}
                       >
-                        {copiedText === 'EXP' ? '✓' : 'Copiar'}
+                        {copiedText === 'EXP' ? <Check size={12} /> : 'Copiar'}
                       </button>
                     </div>
                   </div>
 
                   {/* CVV */}
-                  <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px 14px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                    <div style={{ fontSize: '10px', color: '#8c929c', marginBottom: '4px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 700 }}>
+                  <div style={{ background: 'rgba(255,255,255,0.035)', padding: '13px 15px', borderRadius: '14px' }}>
+                    <div style={{ fontSize: '10.5px', color: '#7c828f', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>
                       Código CVV
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '15px', fontWeight: 800, fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 700, fontFamily: 'var(--font-mono)', color: '#ffffff' }}>
                         {cardSecrets?.cvc || card.cvv || '•••'}
                       </span>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(cardSecrets?.cvc || card.cvv || '', 'CVV')}
                         style={{
-                          background: copiedText === 'CVV' ? 'rgba(255,94,0,0.25)' : 'rgba(255,255,255,0.08)',
-                          border: '1px solid rgba(255,94,0,0.3)',
-                          color: copiedText === 'CVV' ? '#ff9d5c' : '#ffffff',
+                          background: copiedText === 'CVV' ? 'rgba(34,197,94,0.16)' : 'rgba(255,255,255,0.07)',
+                          border: 'none',
+                          color: copiedText === 'CVV' ? '#4ade80' : '#e4e6eb',
                           borderRadius: '8px',
-                          padding: '4px 8px',
-                          fontSize: '10px',
-                          fontWeight: 700,
+                          padding: '5px 9px',
+                          fontSize: '11px',
+                          fontWeight: 600,
                           cursor: 'pointer'
                         }}
                       >
-                        {copiedText === 'CVV' ? '✓' : 'Copiar'}
+                        {copiedText === 'CVV' ? <Check size={12} /> : 'Copiar'}
                       </button>
                     </div>
                   </div>
                 </div>
 
-                <div style={{ fontSize: '11px', color: '#8a8f98', lineHeight: 1.5, background: 'rgba(255, 94, 0, 0.05)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(255, 94, 0, 0.15)', marginTop: '4px' }}>
-                  🔒 <strong>Segurança:</strong> Nunca compartilhe os dados com terceiros. Use para compras digitais ou vincule à sua <strong>Apple Wallet</strong>.
+                <div className="kp-notice" style={{ marginTop: '4px', fontSize: '11.5px' }}>
+                  <Lock size={14} color="#ff7a29" />
+                  <div>
+                    <strong style={{ color: '#e4e6eb' }}>Segurança:</strong> Nunca compartilhe os dados com terceiros. Use para compras digitais ou vincule à sua <strong style={{ color: '#e4e6eb' }}>Apple Wallet</strong>.
+                  </div>
                 </div>
               </div>
             )}

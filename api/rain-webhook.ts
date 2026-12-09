@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { getPlatformSettings } from './settings-service.js';
 import crypto from 'crypto';
 import {
   authorizeTransactionRpc,
@@ -7,14 +8,148 @@ import {
   mapCardToUser,
   logDeclinedTransaction,
   resolveInternalUserId,
+  hasTransactionProcessed,
   RESOLVED_USER_CACHE
 } from './ledger-service.js';
+import {
+  notifyPurchaseApproved,
+  notifyPurchaseDeclined,
+  notifyKycApproved,
+  notifyAdminUrgentAlert,
+  waitUntilVercel
+} from './telegram-notifier.js';
+import { runTreasuryAutopilot } from './treasury-autopilot.js';
 
 export const config = {
   api: {
     bodyParser: false,
   },
 };
+
+// Cache de idempotência em memória para evitar notificações duplicadas da mesma transação
+const NOTIFIED_TX_CACHE = new Set<string>();
+
+const FAILED_TX_STATUSES = new Set([
+  'declined', 'reversed', 'canceled', 'cancelled', 'failed',
+  'rejected', 'void', 'voided', 'expired', 'timeout', 'timed_out', 'error'
+]);
+
+function markTxNotified(key: string) {
+  if (NOTIFIED_TX_CACHE.size >= 5000) {
+    const oldest = NOTIFIED_TX_CACHE.keys().next().value;
+    if (oldest) NOTIFIED_TX_CACHE.delete(oldest);
+  }
+  NOTIFIED_TX_CACHE.add(key);
+}
+
+function formatDeclineReasonPt(rawReason?: string): string {
+  const r = String(rawReason || '').toLowerCase().trim();
+  if (!r) return 'Não autorizada pelo emissor Visa';
+  if (r.includes('blocked_mcc') || r.includes('mcc') || r.includes('prohibited_merchant') || r.includes('restricted_merchant')) {
+    return 'Categoria do estabelecimento não suportada pela emissora Visa (MCC restrito)';
+  }
+  if (r.includes('blocked_country') || r.includes('restricted_country') || r.includes('sanction')) {
+    return 'País ou região não suportada pela emissora Visa';
+  }
+  if (r.includes('blocked_merchant') || r.includes('merchant_blocked')) {
+    return 'Estabelecimento não permitido pela emissora Visa';
+  }
+  if (r.includes('fraud') || r.includes('risk')) {
+    return 'Recusada por proteção antifraude da emissora';
+  }
+  if (r.includes('spend_limit') || r.includes('spending_limit') || r.includes('limit_exceeded') || r.includes('velocity')) {
+    return 'Limite de gastos do cartão excedido';
+  }
+  if (r.includes('expired')) {
+    return 'Cartão vencido ou data de validade incorreta';
+  }
+  if (r.includes('timeout')) return 'Tempo limite excedido na maquininha (tente novamente)';
+  if (r.includes('credit limit') || r.includes('collateral')) return 'Limite operacional temporariamente excedido';
+  if (r.includes('insufficient')) return 'Saldo insuficiente';
+  if (r.includes('frozen') || r.includes('card_locked') || /\blocked\b/.test(r) || r.includes('inactive') || r.includes('canceled') || r.includes('terminated')) {
+    return 'Cartão bloqueado ou inativo';
+  }
+  if (r.includes('pin') || r.includes('cvv') || r.includes('cvc') || r.includes('security_code')) {
+    return 'Dados de segurança (CVV/PIN) incorretos';
+  }
+  return String(rawReason).trim();
+}
+
+/**
+ * Resolve userId, valor (USD), nome do estabelecimento e motivo da recusa para eventos
+ * `transaction.created` e `transaction.updated`, buscando no Auth Hold do ledger caso o payload venha parcial.
+ */
+async function resolveWebhookTransactionDetails(txId: string, spend: any, body: any): Promise<{
+  userId: string | null;
+  cardId?: string;
+  amount: number;
+  merchantName: string;
+  reasonPt: string;
+}> {
+  const cardId = spend?.cardId || body?.cardId;
+  const rawUserId = spend?.userId || body?.userId || spend?.accountId;
+  let merchantName = String(spend?.merchantName || spend?.merchant?.name || body?.merchantName || 'Estabelecimento Visa').trim() || 'Estabelecimento Visa';
+
+  const amountCents = typeof spend?.authorizedAmount === 'number'
+    ? spend.authorizedAmount
+    : (typeof spend?.amount === 'number'
+        ? spend.amount
+        : (typeof body?.amount === 'number' ? body.amount : 0));
+  let amount = Number((amountCents / 100).toFixed(2));
+
+  const rawReason = spend?.declinedReason || body?.declinedReason || spend?.reason || body?.reason || '';
+  const reasonPt = formatDeclineReasonPt(rawReason);
+
+  let userId: string | null = null;
+  if (rawUserId && (rawUserId.startsWith('did:privy:') || rawUserId.startsWith('user_') || RESOLVED_USER_CACHE.has(rawUserId))) {
+    userId = RESOLVED_USER_CACHE.get(rawUserId) || rawUserId;
+  } else if (cardId && RESOLVED_USER_CACHE.has(cardId)) {
+    userId = RESOLVED_USER_CACHE.get(cardId)!;
+  } else if (cardId) {
+    userId = await getUserIdByCard(cardId);
+  }
+  if (!userId && rawUserId) {
+    userId = await resolveInternalUserId(rawUserId, cardId);
+  }
+
+  // Fallback para o registro do Auth Hold no Supabase se userId ou amount não vieram no webhook
+  if (txId && (!userId || userId === 'usr_sandbox_default' || amount <= 0)) {
+    try {
+      const sbUrl = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
+      const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
+      if (sbUrl && sbKey) {
+        const jeRes = await fetch(
+          `${sbUrl}/rest/v1/journal_entries?external_tx_id=eq.${encodeURIComponent(txId)}&select=description,ledger_legs(account_id,book,amount)`,
+          { headers: { 'apikey': sbKey, 'Authorization': `Bearer ${sbKey}` } }
+        );
+        if (jeRes.ok) {
+          const jeRows = await jeRes.json();
+          if (Array.isArray(jeRows) && jeRows.length > 0) {
+            const je = jeRows[0];
+            if (je.description && merchantName === 'Estabelecimento Visa') {
+              merchantName = String(je.description).replace(/^Auth Hold:\s*/i, '').trim() || merchantName;
+            }
+            const legs: any[] = je.ledger_legs || [];
+            for (const leg of legs) {
+              if ((!userId || userId === 'usr_sandbox_default') && typeof leg.account_id === 'string' && leg.account_id.startsWith('user_')) {
+                userId = leg.account_id.replace(/^user_/, '');
+              }
+              if (amount <= 0 && leg.book === 'processor_auth') {
+                amount = Math.abs(parseFloat(leg.amount) || 0);
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  if (userId) {
+    userId = await resolveInternalUserId(userId.replace(/^user_/, ''), cardId);
+  }
+
+  return { userId, cardId, amount, merchantName, reasonPt };
+}
 
 /**
  * Lê o corpo bruto da requisição exatamente como recebido pela rede
@@ -149,6 +284,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     event === 'transaction.authorization.request' ||
     event === 'auth.request'
   ) {
+    const authStartMs = Date.now();
     // Valida se o tipo da transação é spend (compra)
     if (body.type && body.type !== 'spend') {
       console.log(`[Rain Webhook] Evento de tipo "${body.type}" recebido em requested. Aprovado automaticamente (não spend).`);
@@ -167,7 +303,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       : (typeof spend.amount === 'number' ? spend.amount : 0);
 
     const amount = Number((amountCents / 100).toFixed(2));
-    const fee = Number((amount * 0.01).toFixed(2));
 
     // Identificação ultra-rápida do Usuário (prioriza cache em memória: 0ms)
     let userId: string | null = null;
@@ -194,6 +329,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       mapCardToUser(cardId, userId).catch(e => console.error('[Rain Webhook] mapCardToUser background error:', e.message));
     }
 
+    const platformSettings = await getPlatformSettings().catch(() => null);
+    const cardFeeRule = platformSettings?.fees?.cardPurchase;
+    const rawOverride =
+      (userId && platformSettings?.clientFeeOverrides?.[userId]) ||
+      (rawUserId && platformSettings?.clientFeeOverrides?.[rawUserId]) ||
+      null;
+    const hasCustomCardFee = rawOverride && rawOverride.cardFeePct !== null && rawOverride.cardFeePct !== undefined && Number.isFinite(Number(rawOverride.cardFeePct));
+    const feeRate = hasCustomCardFee
+      ? Math.max(0, Number(rawOverride.cardFeePct)) / 100
+      : (cardFeeRule ? (cardFeeRule.enabled ? (Number(cardFeeRule.value) || 0) / 100 : 0) : 0.03);
+    const fee = Number((amount * feeRate).toFixed(2));
+
     console.log(`[Rain Webhook] Analisando autorização de $${amount} (cents: ${amountCents}) no estabelecimento "${merchantName}" para o usuário "${userId}".`);
 
     try {
@@ -208,9 +355,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
 
       if (authResult.approved) {
-        console.log(`[Rain Webhook] Autorização APROVADA! Hold registrado no ledger para a transação ${txId}.`);
-        // Disparo assíncrono para Telegram Delivery Beacon
-        import('./telegram-notifier.js').then(m => m.notifyPurchaseApproved(userId, amount, merchantName)).catch(() => {});
+        const elapsedMs = Date.now() - authStartMs;
+        const posDeadlineMs = Number(process.env.POS_DEADLINE_MS || 1350);
+        const connectionClosed = Boolean(req.socket?.destroyed || res.writableEnded);
+
+        // Guard contra Hold órfão: se a autorização ultrapassou a janela segura do POS (~1.35s)
+        // ou o gateway já desconectou, revertimos o hold imediatamente para não prender saldo.
+        if (elapsedMs > posDeadlineMs || connectionClosed) {
+          console.warn(`[Rain Webhook] Autorização excedeu deadline do POS (${elapsedMs}ms > ${posDeadlineMs}ms, closed=${connectionClosed}). Revertendo hold preventivo ${txId}.`);
+          markTxNotified(`declined:${txId}`);
+          await reconcileTransactionRpc({
+            action: 'REVERSAL',
+            authId: txId,
+            clearingId: `rev_timeout_${txId}`,
+            finalAmount: 0,
+            merchantName
+          }).catch((revErr: any) => console.error(`[Rain Webhook] Falha ao reverter hold por timeout ${txId}:`, revErr.message));
+
+          if (!res.writableEnded) {
+            return res.status(400).json({
+              success: false,
+              rejectionCode: 'TIMEOUT',
+              status: 'DECLINED',
+              transactionId: txId,
+              reason: 'Tempo limite de autorização excedido'
+            });
+          }
+          return;
+        }
+
+        console.log(`[Rain Webhook] Autorização APROVADA (${elapsedMs}ms)! Hold registrado no ledger para a transação ${txId}.`);
+
+        // Responde 200 imediatamente para não exceder o timeout de POS da Rain (~1.5s).
+        // Usa waitUntilVercel para manter a instância viva em background e disparar a notificação
+        // caso o evento `transaction.created` não a tenha disparado ou revertido em até 1.5s.
+        const targetUser = userId;
+        waitUntilVercel((async () => {
+          await new Promise(r => setTimeout(r, 1500));
+          if (NOTIFIED_TX_CACHE.has(`approved:${txId}`) || NOTIFIED_TX_CACHE.has(`declined:${txId}`)) {
+            return;
+          }
+          const wasReversed = await hasTransactionProcessed(`rev_${txId}`).catch(() => false);
+          const wasDeclined = await hasTransactionProcessed(`declined_${txId}`).catch(() => false);
+          if (wasReversed || wasDeclined) {
+            return;
+          }
+          markTxNotified(`approved:${txId}`);
+          await notifyPurchaseApproved(targetUser, amount, merchantName, txId);
+          await runTreasuryAutopilot('rain_webhook_auth').catch(() => {});
+        })());
+
         return res.status(200).json({
           success: true,
           status: 'APPROVED',
@@ -219,20 +413,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } else {
         // Recusa na Rain exige status HTTP NÃO-2xx (400 ou 401) com rejectionCode oficial
         const rejectionCode = authResult.rejectionCode || 'INSUFFICIENT_FUNDS';
-        console.warn(`[Rain Webhook] Autorização RECUSADA (${rejectionCode}) para a transação ${txId}. Motivo: ${authResult.reason || 'Saldo insuficiente'}`);
+        const declineReason = authResult.reason || 'Saldo insuficiente';
+        console.warn(`[Rain Webhook] Autorização RECUSADA (${rejectionCode}) para a transação ${txId}. Motivo: ${declineReason}`);
 
-        // Disparo assíncrono para Telegram Delivery Beacon
-        import('./telegram-notifier.js').then(m => m.notifyPurchaseDeclined(userId, amount, merchantName, authResult.reason || 'Saldo insuficiente')).catch(() => {});
+        markTxNotified(`declined:${txId}`);
 
-        // Grava no log de transações do usuário em background para não atrasar a resposta da Rain!
-        logDeclinedTransaction({
-          txId,
-          userId,
-          cardId,
-          amount,
-          merchantName,
-          rejectionCode
-        }).catch(logErr => console.error('[Rain Webhook] Erro ao registrar transação recusada:', logErr.message));
+        // Como já estamos recusando (HTTP 400), aguardamos a gravação no ledger e o envio ao Telegram
+        // antes de encerrar a resposta para que a Vercel não congele a função antes do disparo!
+        await Promise.allSettled([
+          logDeclinedTransaction({
+            txId,
+            userId,
+            cardId,
+            amount,
+            merchantName,
+            rejectionCode
+          }),
+          notifyPurchaseDeclined(userId, amount, merchantName, declineReason, txId, authResult.available)
+        ]);
 
         return res.status(400).json({
           success: false,
@@ -262,13 +460,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const spend = body.spend || body;
     const txId = body.id || spend.id;
     const status = String(spend.status || body.status || '').toLowerCase();
-    const merchantName = spend.merchantName || 'Estabelecimento Visa';
+    const merchantName = spend.merchantName || spend.merchant?.name || 'Estabelecimento Visa';
     console.log(`[Rain Webhook] transaction.created recebido para ${txId}. Status: "${status}"`);
 
-    // Se a Rain criou a transação já recusada (ex.: nossa aprovação chegou depois do timeout da maquininha),
-    // o hold gravado por nós ficaria órfão. Libera o hold, com novas tentativas porque o created pode
-    // chegar antes de a autorização terminar de gravar o hold.
-    if (txId && ['declined', 'reversed', 'canceled', 'cancelled', 'failed'].includes(status)) {
+    // A) Transação criada já como recusada/revertida na Rain (ex.: timeout na maquininha ou regra do cartão)
+    if (txId && FAILED_TX_STATUSES.has(status)) {
+      markTxNotified(`declined:${txId}`);
+      const alreadyDeclinedByAuth = await hasTransactionProcessed(`declined_${txId}`).catch(() => false);
+
+      let holdReleased = false;
       for (let attempt = 1; attempt <= 6; attempt++) {
         try {
           const rev = await reconcileTransactionRpc({
@@ -280,13 +480,62 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           });
           if (rev?.status === 'REVERSED' || rev?.status === 'ALREADY_PROCESSED') {
             console.log(`[Rain Webhook] Hold órfão liberado para ${txId} (tentativa ${attempt}).`);
+            holdReleased = true;
             break;
           }
         } catch (err: any) {
-          if (err.message?.includes('Idempotency') || err.message?.includes('já processada')) break;
+          if (err.message?.includes('Idempotency') || err.message?.includes('já processada')) {
+            holdReleased = true;
+            break;
+          }
           console.error(`[Rain Webhook] Erro ao liberar hold órfão ${txId}:`, err.message);
         }
         await new Promise(r => setTimeout(r, 800));
+      }
+
+      // Se não foi recusada antes pelo nosso `transaction.requested`, dispara a notificação de recusa no Telegram!
+      if (!alreadyDeclinedByAuth) {
+        const details = await resolveWebhookTransactionDetails(txId, spend, body);
+        if (details.userId && details.userId !== 'usr_sandbox_default') {
+          if (!holdReleased) {
+            await logDeclinedTransaction({
+              txId,
+              userId: details.userId,
+              cardId: details.cardId,
+              amount: details.amount,
+              merchantName: details.merchantName,
+              rejectionCode: 'NOT_PERMITTED'
+            }).catch(() => {});
+          }
+          await notifyPurchaseDeclined(
+            details.userId,
+            details.amount,
+            details.merchantName,
+            details.reasonPt,
+            txId
+          );
+          if (/collateral|credit limit/i.test(details.rawReason) || details.reasonPt === 'Limite operacional temporariamente excedido') {
+            const baseAddr = process.env.RAIN_COLLATERAL_ADDRESS_BASE || '0xCa820854233E7afb001F7e7aFE5145a3104C7dae';
+            await notifyAdminUrgentAlert(
+              'URGENTE: Compra recusada por Colateral Base insuficiente',
+              `Uma compra de <b>$${details.amount.toFixed(2)} USDT</b> em <b>${details.merchantName}</b> (usuário <code>${details.userId}</code>) foi recusada pela Rain.\n\n• <b>Motivo Rain:</b> ${details.rawReason || 'collateral / credit limit'}\n• <b>Ação imediata:</b> Envie USDC (rede Base) para o Colateral:\n<code>${baseAddr}</code>`
+            ).catch(() => {});
+            waitUntilVercel(runTreasuryAutopilot('rain_webhook_collateral_decline').catch(() => {}));
+          }
+        }
+      }
+    }
+    // B) Transação criada e confirmada como aprovada/pendente na Rain: dispara notificação de compra aprovada com await!
+    else if (txId && ['pending', 'approved', 'authorized', 'completed'].includes(status)) {
+      const direction = String(spend.direction || body.direction || body.type || '').toLowerCase();
+      const isSpend = direction !== 'credit' && direction !== 'refund' && body.type !== 'fee';
+      if (isSpend && !NOTIFIED_TX_CACHE.has(`approved:${txId}`) && !NOTIFIED_TX_CACHE.has(`declined:${txId}`)) {
+        markTxNotified(`approved:${txId}`);
+        const details = await resolveWebhookTransactionDetails(txId, spend, body);
+        if (details.userId && details.userId !== 'usr_sandbox_default' && details.amount > 0) {
+          await notifyPurchaseApproved(details.userId, details.amount, details.merchantName, txId);
+          waitUntilVercel(runTreasuryAutopilot('rain_webhook_purchase').catch(() => {}));
+        }
       }
     }
 
@@ -306,13 +555,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   ) {
     const spend = body.spend || body;
     const txId = body.id || spend.id;
-    const merchantName = spend.merchantName || 'Estabelecimento Visa';
-    const status = spend.status || body.status;
+    const merchantName = spend.merchantName || spend.merchant?.name || 'Estabelecimento Visa';
+    const status = String(spend.status || body.status || '').toLowerCase();
 
     console.log(`[Rain Webhook] transaction.updated recebido para ${txId}. Status atual: ${status}`);
 
-    // Reversão / Cancelamento de autorização
-    if (status === 'reversed' || status === 'canceled' || status === 'declined') {
+    // Reversão / Cancelamento / Recusa de autorização
+    if (FAILED_TX_STATUSES.has(status)) {
+      const alreadyNotifiedDecline =
+        NOTIFIED_TX_CACHE.has(`declined:${txId}`) ||
+        (txId ? await hasTransactionProcessed(`rev_${txId}`).catch(() => false) : false) ||
+        (txId ? await hasTransactionProcessed(`declined_${txId}`).catch(() => false) : false);
+
+      if (txId) markTxNotified(`declined:${txId}`);
+
       try {
         const revResult = await reconcileTransactionRpc({
           action: 'REVERSAL',
@@ -324,6 +580,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         console.log(`[Rain Webhook] Reversão de hold processada para ${txId}:`, revResult);
       } catch (err: any) {
         console.error('[Rain Webhook] Erro ao processar reversão:', err.message);
+      }
+
+      if (txId && !alreadyNotifiedDecline) {
+        const details = await resolveWebhookTransactionDetails(txId, spend, body);
+        if (details.userId && details.userId !== 'usr_sandbox_default') {
+          await notifyPurchaseDeclined(
+            details.userId,
+            details.amount,
+            details.merchantName,
+            details.reasonPt,
+            txId
+          );
+          if (/collateral|credit limit/i.test(details.rawReason) || details.reasonPt === 'Limite operacional temporariamente excedido') {
+            const baseAddr = process.env.RAIN_COLLATERAL_ADDRESS_BASE || '0xCa820854233E7afb001F7e7aFE5145a3104C7dae';
+            await notifyAdminUrgentAlert(
+              'URGENTE: Compra recusada por Colateral Base insuficiente',
+              `Uma compra de <b>$${details.amount.toFixed(2)} USDT</b> em <b>${details.merchantName}</b> (usuário <code>${details.userId}</code>) foi recusada pela Rain.\n\n• <b>Motivo Rain:</b> ${details.rawReason || 'collateral / credit limit'}\n• <b>Ação imediata:</b> Envie USDC (rede Base) para o Colateral:\n<code>${baseAddr}</code>`
+            ).catch(() => {});
+            waitUntilVercel(runTreasuryAutopilot('rain_webhook_collateral_decline').catch(() => {}));
+          }
+        }
       }
     }
 
@@ -430,11 +707,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 body: JSON.stringify({ kyc_status: kycStatus })
               }
             );
-            if (patchRes.ok && isApproved) {
-              import('./telegram-notifier.js')
-                .then(m => m.notifyKycApproved(targetUser.id))
-                .catch(() => {});
-            }
+            // Nota: Não notificamos aprovação automaticamente no Telegram aqui —
+            // a notificação de aprovação/emissão de cartão agora só é disparada quando o admin KorePay aprova na aba KYC.
           }
         }
       } catch (err: any) {

@@ -1,3 +1,5 @@
+import { deriveTronDepositAddress } from './tron-service.js';
+
 export interface LedgerLeg {
   accountId: string; // 'treasury', 'processor', or 'user_<id>'
   book: 'due' | 'card_pending' | 'card_posted' | 'fees' | 'treasury_cash' | 'processor_auth' | 'processor_cash';
@@ -58,19 +60,45 @@ export async function hasTransactionProcessed(txId: string): Promise<boolean> {
 export async function mapCardToUser(cardId: string, userId: string): Promise<void> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  // 1. Garantir que o usuário exista na tabela users do Supabase
-  await fetch(`${getSupabaseUrl()}/rest/v1/users`, {
-    method: 'POST',
-    headers: {
-      ...getSupabaseHeaders(),
-      'Prefer': 'resolution=merge-duplicates'
-    },
-    body: JSON.stringify({
-      id: userId,
-      email: userId.includes('@') ? userId : `${userId}@korepay.com`,
-      kyc_status: 'APPROVED'
-    })
-  });
+  // 1. Garantir que o usuário exista na tabela users do Supabase SEM sobrescrever o e-mail real por @korepay.com
+  const existingRes = await fetch(
+    `${getSupabaseUrl()}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=id,email,kyc_data`,
+    { headers: getSupabaseHeaders() }
+  );
+  const existingRows = existingRes.ok ? await existingRes.json() : [];
+
+  if (Array.isArray(existingRows) && existingRows.length > 0) {
+    const row = existingRows[0];
+    const realEmail = row.kyc_data?.real_email || row.kyc_data?.email;
+    const patchPayload: Record<string, any> = { kyc_status: 'APPROVED' };
+    if (
+      realEmail &&
+      typeof realEmail === 'string' &&
+      realEmail.includes('@') &&
+      !realEmail.endsWith('@korepay.com') &&
+      (!row.email || row.email.endsWith('@korepay.com') || row.email.startsWith('didprivy') || row.email.startsWith('did:privy:'))
+    ) {
+      patchPayload.email = realEmail.trim().toLowerCase();
+    }
+    await fetch(`${getSupabaseUrl()}/rest/v1/users?id=eq.${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      headers: getSupabaseHeaders(),
+      body: JSON.stringify(patchPayload)
+    });
+  } else {
+    await fetch(`${getSupabaseUrl()}/rest/v1/users`, {
+      method: 'POST',
+      headers: {
+        ...getSupabaseHeaders(),
+        'Prefer': 'resolution=ignore-duplicates'
+      },
+      body: JSON.stringify({
+        id: userId,
+        email: userId.includes('@') ? userId : `${userId}@korepay.com`,
+        kyc_status: 'APPROVED'
+      })
+    });
+  }
 
   // 2. Mapear o cartão
   const cardRes = await fetch(`${getSupabaseUrl()}/rest/v1/cards`, {
@@ -305,7 +333,7 @@ export async function releaseHold(txId: string): Promise<{ userId: string; amoun
   return null;
 }
 
-export async function getUserBalance(rawUserId: string): Promise<{
+export async function getUserBalance(rawUserId: string, skipResolve = false): Promise<{
   due: number;
   card_pending: number;
   card_posted: number;
@@ -314,7 +342,7 @@ export async function getUserBalance(rawUserId: string): Promise<{
 }> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const userId = await resolveInternalUserId(rawUserId);
+  const userId = skipResolve ? rawUserId : await resolveInternalUserId(rawUserId);
 
   const rainId = USER_RAIN_ID_CACHE.get(userId);
   const filter = rainId 
@@ -404,16 +432,41 @@ export async function depositUserFunds(userId: string, amount: number, externalT
   ], externalTxId);
 }
 
+export async function transferInternalP2P(
+  fromUserId: string,
+  toUserId: string,
+  amount: number,
+  fee: number,
+  description: string,
+  externalTxId: string
+): Promise<JournalEntry> {
+  const legs: LedgerLeg[] = [
+    { accountId: `user_${fromUserId}`, book: 'due', amount: Number((amount + fee).toFixed(2)) },
+    { accountId: `user_${toUserId}`, book: 'due', amount: Number((-amount).toFixed(2)) }
+  ];
+  if (fee > 0) {
+    legs.push({ accountId: 'platform', book: 'fees', amount: Number((-fee).toFixed(2)) });
+  }
+  return createJournalEntry(description, legs, externalTxId);
+}
+
 export async function withdrawUserFunds(
   userId: string,
   amount: number,
   fee: number,
-  externalTxId?: string
+  externalTxId?: string,
+  recipientAddress?: string,
+  network?: 'solana' | 'tron'
 ): Promise<JournalEntry> {
   if (amount <= 0) throw new Error('O valor do saque deve ser maior que zero.');
   if (fee < 0) throw new Error('A taxa do saque não pode ser negativa.');
 
-  return createJournalEntry(`Saque USDT - Usuário ${userId}`, [
+  const netLabel = network ? (network === 'tron' ? 'TRON' : 'Solana') : '';
+  const destPart = recipientAddress
+    ? ` · Destino: ${recipientAddress}${netLabel ? ` (${netLabel})` : ''}`
+    : '';
+
+  return createJournalEntry(`Saque USDT - Usuário ${userId}${destPart}`, [
     { accountId: `user_${userId}`, book: 'due', amount: amount },
     { accountId: `user_${userId}`, book: 'fees', amount: fee },
     { accountId: 'treasury', book: 'treasury_cash', amount: -amount },
@@ -430,31 +483,41 @@ export async function chargeUserFee(userId: string, amount: number, feeName: str
   ]);
 }
 
-export async function getLedgerAudit(): Promise<LedgerDatabase> {
+export async function getLedgerAudit(strict = false): Promise<LedgerDatabase> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${getSupabaseUrl()}/rest/v1/journal_entries?select=*,entries:ledger_legs(*)&order=timestamp.desc`, {
-    headers: getSupabaseHeaders()
-  });
-  if (res.ok) {
-    const entries = await res.json();
-    return {
-      journalEntries: entries.map((je: any) => ({
-        id: je.id,
-        timestamp: je.timestamp,
-        description: je.description,
-        externalTxId: je.external_tx_id,
-        entries: (je.entries || []).map((leg: any) => ({
-          accountId: leg.account_id,
-          book: leg.book,
-          amount: parseFloat(leg.amount)
-        }))
-      })),
-      cardToUser: {},
-      activeHolds: {}
-    };
+  const allEntries: any[] = [];
+  const pageSize = 1000;
+  for (let page = 0; page < 25; page++) {
+    const offset = page * pageSize;
+    const res = await fetch(
+      `${getSupabaseUrl()}/rest/v1/journal_entries?select=*,entries:ledger_legs(*)&order=timestamp.desc&limit=${pageSize}&offset=${offset}`,
+      { headers: getSupabaseHeaders() }
+    );
+    if (!res.ok) { if (strict) throw new Error("Livro-razão indisponível; operação bloqueada."); break; }
+    const batch: any[] = await res.json();
+    if (!Array.isArray(batch)) { if (strict) throw new Error("Livro-razão inválido."); break; }
+    if (batch.length === 0) break;
+    allEntries.push(...batch);
+    if (strict && page === 24 && batch.length === pageSize) throw new Error("Livro-razão excede paginação; operação bloqueada.");
+    if (batch.length < pageSize) break;
   }
-  return { journalEntries: [], cardToUser: {}, activeHolds: {} };
+
+  return {
+    journalEntries: allEntries.map((je: any) => ({
+      id: je.id,
+      timestamp: je.timestamp,
+      description: je.description,
+      externalTxId: je.external_tx_id,
+      entries: (je.entries || []).map((leg: any) => ({
+        accountId: leg.account_id,
+        book: leg.book,
+        amount: parseFloat(leg.amount)
+      }))
+    })),
+    cardToUser: {},
+    activeHolds: {}
+  };
 }
 
 export async function upsertUser(userId: string, email: string, kycStatus: string = 'PENDING', solanaAddress?: string): Promise<void> {
@@ -537,32 +600,137 @@ export async function getUserKycStatus(email: string): Promise<string> {
 export async function getAllUsers(): Promise<any[]> {
   if (!isSupabaseConfigured()) throw new Error('Supabase database not configured.');
 
-  const res = await fetch(`${getSupabaseUrl()}/rest/v1/users?select=*`, {
-    headers: getSupabaseHeaders()
-  });
-  if (res.ok) {
-    const users = await res.json();
-    const usersWithBalances = [];
-    for (const u of users) {
-      const bal = await getUserBalance(u.id); // <--- Fixed: calls getUserBalance using id (Privy DID)
-      const kData = u.kyc_data || {};
-      const username = u.username || kData.username || '';
-      const fullName = u.full_name || kData.fullName || kData.name || '';
-      usersWithBalances.push({
-        id: u.id,
-        email: u.email,
-        username,
-        fullName,
-        kyc_status: u.kyc_status,
-        rain_user_id: u.rain_user_id || '',
-        created_at: u.created_at,
-        kyc_data: kData,
-        balance: bal
-      });
-    }
-    return usersWithBalances;
+  const pageSize = 1000;
+  const users: any[] = [];
+  for (let page = 0; page < 20; page++) {
+    const res = await fetch(`${getSupabaseUrl()}/rest/v1/users?select=*&limit=${pageSize}&offset=${page * pageSize}`, {
+      headers: getSupabaseHeaders()
+    });
+    if (!res.ok) break;
+    const batch: any[] = await res.json();
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    users.push(...batch);
+    if (batch.length < pageSize) break;
   }
-  return [];
+
+  // Bulk-load ledger_legs in paginated pages instead of N+1 getUserBalance() calls
+  const accTotals = new Map<string, { due: number; card_pending: number; card_posted: number; fees: number }>();
+  for (let page = 0; page < 40; page++) {
+    const legRes = await fetch(
+      `${getSupabaseUrl()}/rest/v1/ledger_legs?select=account_id,book,amount&account_id=like.user_*&limit=${pageSize}&offset=${page * pageSize}`,
+      { headers: getSupabaseHeaders() }
+    );
+    if (!legRes.ok) break;
+    const legs: any[] = await legRes.json();
+    if (!Array.isArray(legs) || legs.length === 0) break;
+    for (const leg of legs) {
+      const acc = String(leg.account_id || '');
+      const amt = parseFloat(leg.amount) || 0;
+      const cur = accTotals.get(acc) || { due: 0, card_pending: 0, card_posted: 0, fees: 0 };
+      if (leg.book === 'due') cur.due += amt;
+      else if (leg.book === 'card_pending') cur.card_pending += amt;
+      else if (leg.book === 'card_posted') cur.card_posted += amt;
+      else if (leg.book === 'fees') cur.fees += amt;
+      accTotals.set(acc, cur);
+    }
+    if (legs.length < pageSize) break;
+  }
+
+  return users.map((u: any) => {
+    if (u.id && u.rain_user_id) {
+      USER_RAIN_ID_CACHE.set(u.id, u.rain_user_id);
+    }
+    const primary = accTotals.get(`user_${u.id}`) || { due: 0, card_pending: 0, card_posted: 0, fees: 0 };
+    const rainAcc = (u.rain_user_id && u.rain_user_id !== u.id)
+      ? (accTotals.get(`user_${u.rain_user_id}`) || { due: 0, card_pending: 0, card_posted: 0, fees: 0 })
+      : { due: 0, card_pending: 0, card_posted: 0, fees: 0 };
+
+    const due = primary.due + rainAcc.due;
+    const card_pending = primary.card_pending + rainAcc.card_pending;
+    const card_posted = primary.card_posted + rainAcc.card_posted;
+    const fees = primary.fees + rainAcc.fees;
+    const available = -(due + card_pending + card_posted + fees);
+
+    const kData = u.kyc_data || {};
+    const username = u.username || kData.username || '';
+    const fullName = u.full_name || kData.fullName || kData.name || '';
+    let tronAddress = kData.tron_deposit_address || '';
+    if (!tronAddress && u.id) {
+      try {
+        tronAddress = deriveTronDepositAddress(u.id).address;
+      } catch {
+        tronAddress = '';
+      }
+    }
+    return {
+      id: u.id,
+      email: u.email,
+      username,
+      fullName,
+      kyc_status: u.kyc_status,
+      rain_user_id: u.rain_user_id || '',
+      tron_address: tronAddress,
+      created_at: u.created_at,
+      kyc_data: kData,
+      balance: {
+        due: Number(Math.abs(due).toFixed(2)),
+        card_pending: Number(Math.abs(card_pending).toFixed(2)),
+        card_posted: Number(Math.abs(card_posted).toFixed(2)),
+        fees: Number(Math.abs(fees).toFixed(2)),
+        available: Number(available.toFixed(2))
+      }
+    };
+  });
+}
+
+function cleanMerchantLabel(raw: string): string {
+  return (raw || '')
+    .replace(/^❌\s*Recusada:\s*/i, '')
+    .replace(/^Auth Hold:\s*/i, '')
+    .replace(/^Revers[aã]o\s*(de\s*)?Auth Hold\s*[-:]\s*/i, '')
+    .replace(/^Compra\s*(direta\s*)?consolidada\s*[-:]\s*/i, '')
+    .replace(/^Reembolso\s*[-:]\s*/i, '')
+    .replace(/\(\$[0-9.]+\)\s*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim() || 'Estabelecimento Visa';
+}
+
+function formatMerchantCategoryPt(rawCategory?: string): string | undefined {
+  if (!rawCategory) return undefined;
+  const c = String(rawCategory).trim();
+  const map: Record<string, string> = {
+    'Taxicabs and Limousines': 'Transporte & Mobilidade (Uber/Táxi)',
+    'Eating Places and Restaurants': 'Restaurantes & Alimentação',
+    'Fast Food Restaurants': 'Restaurantes & Fast Food',
+    'Quick Payment Service-Fast Food Restaurants': 'Restaurantes & Fast Food',
+    'Grocery Stores and Supermarkets': 'Supermercados & Mercearia',
+    'Miscellaneous Food Stores-Convenience Stores and Specialty Markets': 'Conveniência & Mercados',
+    'Service Stations': 'Posto de Combustível & Conveniência',
+    'Automobile Parking Lots and Garages': 'Estacionamento & Pedágio',
+    'Parking Lots and Garages': 'Estacionamento & Pedágio',
+    'Drug Stores and Pharmacies': 'Farmácia & Saúde',
+    'Package Stores--Beer, Wine, and Liquor': 'Bebidas & Adega',
+    'Cleaning, Maintenance & Janitorial Services': 'Serviços & Condomínio',
+    'Digital Goods Media Books Movies Music': 'Assinaturas & Serviços Digitais',
+    'Computer Software Stores': 'Software & Tecnologia',
+    'Department Stores': 'Loja de Departamentos & Compras'
+  };
+  return map[c] || c;
+}
+
+function formatAuthMethodPt(rawMethod?: string): string | undefined {
+  if (!rawMethod) return undefined;
+  const m = String(rawMethod).toLowerCase();
+  if (m.includes('e-commerce') || m.includes('public network') || m.includes('online')) {
+    return 'Compra Online / App (Cartão Virtual)';
+  }
+  if (m.includes('normal presentment') || m.includes('contactless') || m.includes('tap') || m.includes('wallet')) {
+    return 'Presencial / Aproximação (Apple Pay / Contactless)';
+  }
+  if (m.includes('chip')) {
+    return 'Presencial (Chip)';
+  }
+  return rawMethod;
 }
 
 export async function getUserTransactions(rawUserId: string): Promise<any[]> {
@@ -571,6 +739,7 @@ export async function getUserTransactions(rawUserId: string): Promise<any[]> {
   const userId = await resolveInternalUserId(rawUserId);
 
   let legFilter = `ledger_legs.account_id=eq.user_${userId}`;
+  let rainId = '';
   try {
     const resUser = await fetch(`${getSupabaseUrl()}/rest/v1/users?id=eq.${encodeURIComponent(userId)}&select=rain_user_id`, {
       headers: getSupabaseHeaders()
@@ -578,34 +747,401 @@ export async function getUserTransactions(rawUserId: string): Promise<any[]> {
     if (resUser.ok) {
       const uData = await resUser.json();
       if (Array.isArray(uData) && uData.length > 0 && uData[0].rain_user_id) {
-        const rainId = uData[0].rain_user_id;
+        rainId = String(uData[0].rain_user_id).trim();
         legFilter = `ledger_legs.account_id=in.(user_${userId},user_${rainId})`;
         syncRainUserAccounts(rainId, userId).catch(() => {});
       }
     }
   } catch {}
 
-  const res = await fetch(
-    `${getSupabaseUrl()}/rest/v1/journal_entries?select=id,timestamp,description,external_tx_id,ledger_legs!inner(account_id,book,amount)&${legFilter}&order=timestamp.desc`,
-    { headers: getSupabaseHeaders() }
-  );
-  if (res.ok) {
-    const journalEntries = await res.json();
-    return journalEntries.map((je: any) => {
-      let impact = 0;
-      for (const leg of je.ledger_legs || []) {
-        impact -= parseFloat(leg.amount); // <--- Fixed: standard sign impact calculation
+  const rainApiKey = (process.env.RAIN_API_KEY || '').trim();
+  const rainBaseUrl = (process.env.RAIN_API_URL || 'https://api.raincards.xyz/v1').replace(/\/+$/, '');
+  const isValidRainUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rainId);
+
+  const rainHeaders = {
+    'Api-Key': rainApiKey,
+    'X-API-KEY': rainApiKey,
+    'Authorization': `Bearer ${rainApiKey}`,
+    'Accept': 'application/json'
+  };
+
+  const [res, rainTxs, rainCards] = await Promise.all([
+    fetch(
+      `${getSupabaseUrl()}/rest/v1/journal_entries?select=id,timestamp,description,external_tx_id,ledger_legs!inner(account_id,book,amount)&${legFilter}&order=timestamp.desc`,
+      { headers: getSupabaseHeaders() }
+    ),
+    (isValidRainUuid && rainApiKey)
+      ? fetch(`${rainBaseUrl}/issuing/transactions?userId=${encodeURIComponent(rainId)}&limit=60`, {
+          headers: rainHeaders,
+          signal: AbortSignal.timeout(2200)
+        })
+          .then(r => (r.ok ? r.json() : []))
+          .then(d => (Array.isArray(d) ? d : (d?.rows || d?.data || d?.transactions || [])))
+          .catch(() => [])
+      : Promise.resolve([]),
+    (isValidRainUuid && rainApiKey)
+      ? fetch(`${rainBaseUrl}/issuing/cards?userId=${encodeURIComponent(rainId)}`, {
+          headers: rainHeaders,
+          signal: AbortSignal.timeout(2200)
+        })
+          .then(r => (r.ok ? r.json() : []))
+          .then(d => (Array.isArray(d) ? d : (d?.rows || d?.data || d?.cards || [])))
+          .catch(() => [])
+      : Promise.resolve([])
+  ]);
+
+  // Indexa cartões da Rain por ID para exibir o final do cartão (ex: •••• 2837)
+  const rainCardMap = new Map<string, { id: string; last4: string }>();
+  let defaultCardLast4: string | undefined;
+  let defaultCardId: string | undefined;
+  for (const c of rainCards || []) {
+    const cid = c?.id ? String(c.id) : '';
+    const last4 = c?.last4 ? String(c.last4) : '';
+    if (cid && last4) {
+      rainCardMap.set(cid, { id: cid, last4 });
+      if (!defaultCardLast4 || c?.status === 'active') {
+        defaultCardLast4 = last4;
+        defaultCardId = cid;
       }
-      return {
-        id: je.id,
-        timestamp: new Date(je.timestamp).getTime(),
-        description: je.description,
-        impact: Number(impact.toFixed(2)),
-        externalTxId: je.external_tx_id
-      };
-    });
+    }
   }
-  return [];
+
+  // Indexa transações da Rain por ID para enriquecer valor na moeda local (ex: BRL), cartão e estabelecimento
+  const rainTxMap = new Map<string, any>();
+  for (const rtx of rainTxs || []) {
+    const spend = rtx?.spend || rtx;
+    const id = rtx?.id || spend?.id;
+    if (id) rainTxMap.set(String(id), { ...rtx, spend });
+  }
+
+  if (!res.ok) return [];
+  const journalEntries: any[] = await res.json();
+
+  // 1. Mapeia Reversões (rev_<authId>) e Liquidações (clear_<authId>) para conciliar com os Auth Holds originais
+  const reversalsByAuthId = new Set<string>();
+  const clearingsByAuthId = new Map<string, { je: any; settledCharge: number; baseUsd: number; feeUsd: number }>();
+
+  for (const je of journalEntries) {
+    const ext = String(je.external_tx_id || '').trim();
+    const desc = String(je.description || '').trim();
+    const legs: any[] = je.ledger_legs || [];
+
+    if (ext.startsWith('rev_') || /^revers[aã]o/i.test(desc)) {
+      const authId = ext.replace(/^rev_/, '');
+      if (authId) reversalsByAuthId.add(authId);
+    } else if (ext.startsWith('clear_') || /^compra\s+consolidada/i.test(desc)) {
+      const authId = ext.replace(/^clear_/, '');
+      let settledCharge = 0;
+      let baseUsd = 0;
+      let feeUsd = 0;
+      for (const leg of legs) {
+        const amt = parseFloat(leg.amount);
+        if (leg.book === 'card_posted' && amt > 0) {
+          settledCharge += amt;
+          baseUsd += amt;
+        } else if (leg.book === 'fees' && amt > 0) {
+          settledCharge += amt;
+          feeUsd += amt;
+        }
+      }
+      if (authId) {
+        clearingsByAuthId.set(authId, {
+          je,
+          settledCharge: Number(settledCharge.toFixed(2)),
+          baseUsd: Number(baseUsd.toFixed(2)),
+          feeUsd: Number(feeUsd.toFixed(2))
+        });
+      }
+    }
+  }
+
+  const buildCardMeta = (authId: string, finalCharge: number, fallbackFee?: number) => {
+    const rainInfo = authId ? rainTxMap.get(authId) : null;
+    const spend = rainInfo?.spend || rainInfo;
+    const localAmount = typeof spend?.localAmount === 'number' ? Number((spend.localAmount / 100).toFixed(2)) : undefined;
+    const localCurrency = spend?.localCurrency ? String(spend.localCurrency).toUpperCase() : undefined;
+    const rainUsdCents = typeof spend?.amount === 'number'
+      ? Math.abs(spend.amount)
+      : typeof spend?.authorizedAmount === 'number'
+        ? Math.abs(spend.authorizedAmount)
+        : undefined;
+    const baseFromRain = typeof rainUsdCents === 'number' && rainUsdCents > 0
+      ? Number((rainUsdCents / 100).toFixed(2))
+      : undefined;
+
+    const feeUsd = typeof fallbackFee === 'number' && fallbackFee > 0
+      ? Number(fallbackFee.toFixed(2))
+      : baseFromRain && finalCharge >= baseFromRain
+        ? Number((finalCharge - baseFromRain).toFixed(2))
+        : Number((finalCharge - finalCharge / 1.01).toFixed(2));
+    const baseAmountUsd = baseFromRain || Number((finalCharge - feeUsd).toFixed(2));
+    const exchangeRate = (localCurrency === 'BRL' && typeof localAmount === 'number' && localAmount > 0 && baseAmountUsd > 0)
+      ? Number((localAmount / baseAmountUsd).toFixed(4))
+      : undefined;
+
+    const cardId = spend?.cardId || rainInfo?.cardId || defaultCardId;
+    const cardLast4 = (cardId && rainCardMap.get(String(cardId))?.last4) || spend?.cardLast4 || defaultCardLast4;
+
+    return {
+      localAmount,
+      localCurrency,
+      baseAmountUsd,
+      feeUsd,
+      exchangeRate,
+      merchantCity: spend?.merchantCity ? String(spend.merchantCity).trim() : undefined,
+      merchantCountry: spend?.merchantCountry ? String(spend.merchantCountry).trim() : undefined,
+      merchantCategory: formatMerchantCategoryPt(spend?.merchantCategory),
+      authorizationMethod: formatAuthMethodPt(spend?.authorizationMethod),
+      cardLast4,
+      cardId: cardId ? String(cardId) : undefined,
+      authorizedAt: spend?.authorizedAt || undefined,
+      settledAt: spend?.postedAt || undefined
+    };
+  };
+
+  const consumedIds = new Set<string>();
+  const formattedTxs: any[] = [];
+
+  for (const je of journalEntries) {
+    if (consumedIds.has(je.id)) continue;
+
+    const ext = String(je.external_tx_id || '').trim();
+    const desc = String(je.description || '').trim();
+    const legs: any[] = je.ledger_legs || [];
+    const ts = new Date(je.timestamp).getTime();
+
+    // Ignora lançamentos internos de reversão, tentativas recusadas ($0) e probes de diagnóstico
+    // (No painel Admin continuam 100% visíveis no Livro-Razão; para o usuário final mostramos apenas Entrada, Saída e Hold/Despesa)
+    if (
+      ext.startsWith('rev_') ||
+      ext.startsWith('declined_') ||
+      /^revers[aã]o/i.test(desc) ||
+      /recusad|declin/i.test(desc) ||
+      /^(fast test|probe|auth hold:\s*speed test)$/i.test(desc)
+    ) {
+      consumedIds.add(je.id);
+      continue;
+    }
+
+    // Soma padrão de impacto no saldo disponível do usuário
+    let rawImpact = 0;
+    let holdAmount = 0;
+    let settledAmount = 0;
+    let legFeeUsd = 0;
+    let legDueUsd = 0;
+    for (const leg of legs) {
+      const amt = parseFloat(leg.amount);
+      rawImpact -= amt;
+      if (leg.book === 'card_pending' && amt > 0) holdAmount += amt;
+      if (leg.book === 'card_posted' || leg.book === 'fees') settledAmount += amt;
+      if (leg.book === 'fees' && amt > 0) legFeeUsd += amt;
+      if (leg.book === 'due' && amt > 0) legDueUsd += amt;
+    }
+    rawImpact = Number(rawImpact.toFixed(2));
+    holdAmount = Number(holdAmount.toFixed(2));
+    settledAmount = Number(settledAmount.toFixed(2));
+    legFeeUsd = Number(legFeeUsd.toFixed(2));
+    legDueUsd = Number(legDueUsd.toFixed(2));
+
+    // A) Se este lançamento for um `clear_<authId>` que já tem o Auth Hold original na lista,
+    // pulamos a linha avulsa para não duplicar nem mostrar "-$0.00 USD"
+    if (ext.startsWith('clear_')) {
+      const authId = ext.replace(/^clear_/, '');
+      const hasOriginalHold = journalEntries.some(other => String(other.external_tx_id || '').trim() === authId);
+      if (hasOriginalHold) {
+        consumedIds.add(je.id);
+        continue;
+      }
+    }
+
+    // B) Lançamento de Compra no Cartão (`Auth Hold: ...`)
+    if (/^auth hold:/i.test(desc)) {
+      const authId = ext;
+
+      // Se este Auth Hold foi revertido (`rev_<authId>`), o efeito líquido foi $0.00 (ex: pre-auth ou retry da maquininha).
+      // Omitimos do extrato do usuário final para manter a leitura limpa apenas com a compra que de fato passou.
+      if (authId && reversalsByAuthId.has(authId)) {
+        consumedIds.add(je.id);
+        continue;
+      }
+
+      const merchant = cleanMerchantLabel(desc);
+
+      // Caso B1: Compra já liquidada (`clear_<authId>`) -> Despesa consolidada
+      if (authId && clearingsByAuthId.has(authId)) {
+        const clearInfo = clearingsByAuthId.get(authId)!;
+        consumedIds.add(clearInfo.je.id);
+        const finalCharge = clearInfo.settledCharge > 0 ? clearInfo.settledCharge : holdAmount;
+        const cardMeta = buildCardMeta(authId, finalCharge, clearInfo.feeUsd);
+        formattedTxs.push({
+          id: je.id,
+          timestamp: ts,
+          description: merchant,
+          impact: -finalCharge,
+          displayAmount: finalCharge,
+          kind: 'card_expense',
+          status: 'APPROVED',
+          subtitle: 'Cartão Visa',
+          externalTxId: authId,
+          rawDescription: desc,
+          ...cardMeta,
+          authorizedAt: cardMeta.authorizedAt || je.timestamp,
+          settledAt: cardMeta.settledAt || clearInfo.je.timestamp
+        });
+        continue;
+      }
+
+      // Caso B2: Compra aprovada em Hold (aguardando liquidação final da bandeira)
+      const chargeAmt = holdAmount > 0 ? holdAmount : Math.abs(rawImpact);
+      const cardMeta = buildCardMeta(authId, chargeAmt);
+      formattedTxs.push({
+        id: je.id,
+        timestamp: ts,
+        description: merchant,
+        impact: -chargeAmt,
+        displayAmount: chargeAmt,
+        kind: 'card_expense',
+        status: 'HOLD',
+        badge: 'Hold',
+        subtitle: 'Cartão Visa · Hold',
+        externalTxId: authId,
+        rawDescription: desc,
+        ...cardMeta,
+        authorizedAt: cardMeta.authorizedAt || je.timestamp
+      });
+      continue;
+    }
+
+    // C) Compra consolidada avulsa (sem Auth Hold anterior na lista)
+    if (ext.startsWith('clear_') || /^compra\s+(direta\s+)?consolidada/i.test(desc)) {
+      const authId = ext.replace(/^clear_/, '');
+      const merchant = cleanMerchantLabel(desc);
+      const chargeAmt = settledAmount > 0 ? settledAmount : Math.abs(rawImpact);
+      if (chargeAmt === 0) continue;
+      const cardMeta = buildCardMeta(authId, chargeAmt, legFeeUsd);
+
+      formattedTxs.push({
+        id: je.id,
+        timestamp: ts,
+        description: merchant,
+        impact: -chargeAmt,
+        displayAmount: chargeAmt,
+        kind: 'card_expense',
+        status: 'APPROVED',
+        subtitle: 'Cartão Visa',
+        externalTxId: authId || ext,
+        rawDescription: desc,
+        ...cardMeta,
+        authorizedAt: cardMeta.authorizedAt || je.timestamp,
+        settledAt: cardMeta.settledAt || je.timestamp
+      });
+      continue;
+    }
+
+    // D) Saque USDT (Saída)
+    if (/^saque/i.test(desc)) {
+      const isTron = /tron/i.test(desc) || (/^[0-9a-f]{64}$/i.test(ext));
+      const netName = isTron ? 'TRON (TRC-20)' : 'Solana (SPL)';
+      const amt = Math.abs(rawImpact);
+      const destMatch = desc.match(/Destino:\s*([A-Za-z0-9]+)/i);
+      const recipientAddress = destMatch ? destMatch[1] : undefined;
+      const hasRealHash = ext && !ext.startsWith('withdraw_') && ext.length >= 32;
+      const explorerUrl = hasRealHash
+        ? (isTron ? `https://tronscan.org/#/transaction/${ext}` : `https://solscan.io/tx/${ext}`)
+        : undefined;
+
+      formattedTxs.push({
+        id: je.id,
+        timestamp: ts,
+        description: 'Saque USDT',
+        impact: -amt,
+        displayAmount: amt,
+        kind: 'withdraw',
+        status: 'COMPLETED',
+        subtitle: `Saída · ${netName}`,
+        externalTxId: ext,
+        network: netName,
+        recipientAddress,
+        baseAmountUsd: legDueUsd > 0 ? legDueUsd : amt,
+        feeUsd: legFeeUsd > 0 ? legFeeUsd : 0,
+        explorerUrl,
+        rawDescription: desc
+      });
+      continue;
+    }
+
+    // E) Depósito USDT / SOL ou Estorno (Entrada)
+    if (/dep[oó]sito/i.test(desc) || rawImpact > 0) {
+      const isSolConv = /convertido|sol/i.test(ext) || /convertido|\bsol\b/i.test(desc);
+      const isTron = /tron/i.test(desc) || (/^[0-9a-f]{64}$/i.test(ext));
+      const isRefund = /reembolso|estorno|cashback/i.test(desc);
+      const amt = Math.abs(rawImpact);
+
+      if (isRefund) {
+        formattedTxs.push({
+          id: je.id,
+          timestamp: ts,
+          description: cleanMerchantLabel(desc),
+          impact: amt,
+          displayAmount: amt,
+          kind: 'card_refund',
+          status: 'REFUNDED',
+          subtitle: 'Estorno · Cartão Visa',
+          externalTxId: ext,
+          cardLast4: defaultCardLast4,
+          rawDescription: desc
+        });
+      } else {
+        const netLabel = isSolConv
+          ? 'Solana (SOL convertido)'
+          : isTron
+            ? 'TRON (TRC-20)'
+            : 'Solana (SPL)';
+        const cleanHash = ext.replace(/^sol_conv_/, '');
+        const hasRealHash = cleanHash && cleanHash.length >= 32 && !cleanHash.startsWith('dep_');
+        const explorerUrl = hasRealHash
+          ? (isTron ? `https://tronscan.org/#/transaction/${cleanHash}` : `https://solscan.io/tx/${cleanHash}`)
+          : undefined;
+
+        formattedTxs.push({
+          id: je.id,
+          timestamp: ts,
+          description: 'Depósito USDT',
+          impact: amt,
+          displayAmount: amt,
+          kind: 'deposit',
+          status: 'COMPLETED',
+          subtitle: `Entrada · ${netLabel}`,
+          externalTxId: cleanHash || ext,
+          network: netLabel,
+          baseAmountUsd: amt,
+          feeUsd: 0,
+          explorerUrl,
+          rawDescription: desc
+        });
+      }
+      continue;
+    }
+
+    // F) Outros lançamentos com impacto real no saldo
+    if (Math.abs(rawImpact) > 0) {
+      formattedTxs.push({
+        id: je.id,
+        timestamp: ts,
+        description: cleanMerchantLabel(desc),
+        impact: rawImpact,
+        displayAmount: Math.abs(rawImpact),
+        kind: rawImpact > 0 ? 'deposit' : 'card_expense',
+        status: 'COMPLETED',
+        subtitle: rawImpact > 0 ? 'Entrada' : 'Saída',
+        externalTxId: ext,
+        rawDescription: desc
+      });
+    }
+  }
+
+  formattedTxs.sort((a, b) => b.timestamp - a.timestamp);
+  return formattedTxs;
 }
 
 export interface AuthorizationResult {
