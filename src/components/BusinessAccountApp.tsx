@@ -192,7 +192,7 @@ async function callBusinessApi(action: string, payload: Record<string, unknown> 
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data?.error || data?.message || `Erro HTTP ${res.status} na API Sandbox`);
+    throw new Error(data?.error || data?.message || `Sandbox API HTTP error ${res.status}`);
   }
   return data;
 }
@@ -264,7 +264,7 @@ function BusinessBottomDock({ active, onChange }: { active: Tab; onChange: (t: T
     },
     {
       id: 'card',
-      label: 'Cartões',
+      label: 'Cards',
       icon: (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
@@ -279,13 +279,13 @@ function BusinessBottomDock({ active, onChange }: { active: Tab; onChange: (t: T
     },
     {
       id: 'team',
-      label: 'Pessoas',
+      label: 'People',
       icon: <Users size={18} />,
       isActive: active === 'team',
     },
     {
       id: 'account',
-      label: 'Conta',
+      label: 'Account',
       icon: <User size={18} />,
       isActive: active === 'account',
     },
@@ -350,7 +350,7 @@ function BusinessPrivyLoginScreen() {
     const cleanHandle = raw.replace(/^@/, '');
 
     if (!isEmail && !/^[a-z0-9._-]{2,30}$/.test(cleanHandle)) {
-      setAuthError('Digite um e-mail válido ou seu @username KorePay.');
+      setAuthError('Enter a valid email address or your KorePay @username.');
       return;
     }
 
@@ -362,7 +362,7 @@ function BusinessPrivyLoginScreen() {
         const resUser = await fetch(`/api/rain-gateway?action=resolve-username-email&username=${encodeURIComponent(cleanHandle)}`);
         const dataUser = await resUser.json().catch(() => ({}));
         if (!resUser.ok || !dataUser.email) {
-          throw new Error(dataUser.error || 'Não foi possível localizar o e-mail deste @username.');
+          throw new Error(dataUser.error || 'Could not find the email for this @username.');
         }
         targetEmail = dataUser.email;
       }
@@ -376,7 +376,7 @@ function BusinessPrivyLoginScreen() {
       } catch {}
       setAuthView('code');
     } catch (err: any) {
-      setAuthError(err?.message || 'Não foi possível enviar o código agora.');
+      setAuthError(err?.message || 'Unable to send verification code right now.');
     } finally {
       setAuthBusy(false);
     }
@@ -385,7 +385,7 @@ function BusinessPrivyLoginScreen() {
   const submitOtp = async (codeRaw: string) => {
     const cleanCode = codeRaw.replace(/\D/g, '').slice(0, 6);
     if (cleanCode.length !== 6) {
-      setAuthError('Digite os 6 dígitos enviados para o seu e-mail.');
+      setAuthError('Enter the 6-digit code sent to your email.');
       return;
     }
     setAuthError('');
@@ -394,7 +394,7 @@ function BusinessPrivyLoginScreen() {
       await loginWithCode({ code: cleanCode });
       try { sessionStorage.removeItem(BIZ_OTP_SESSION_KEY); } catch {}
     } catch (err: any) {
-      setAuthError(err?.message || 'Código inválido ou expirado. Tente novamente.');
+      setAuthError(err?.message || 'Invalid or expired code. Please try again.');
     } finally {
       setAuthBusy(false);
     }
@@ -406,7 +406,7 @@ function BusinessPrivyLoginScreen() {
     try {
       await initOAuth({ provider: 'google' });
     } catch (err: any) {
-      setAuthError(err?.message || 'Erro ao conectar com o Google.');
+      setAuthError(err?.message || 'Failed to sign in with Google.');
       setAuthBusy(false);
     }
   };
@@ -458,11 +458,11 @@ function BusinessPrivyLoginScreen() {
           {authView === 'landing' && (
             <div style={{ width: '100%', maxWidth: 310, display: 'flex', flexDirection: 'column', gap: 12, textAlign: 'center' }}>
               <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#FAFAFA', letterSpacing: '-0.02em' }}>
-                Conta Global PJ
+                Global Business Account
               </h1>
               <p style={{ margin: '0 0 10px', fontSize: 13, color: '#8C929C', lineHeight: 1.55 }}>
-                Entre com sua conta KorePay ou crie um acesso agora para abrir sua empresa e receber seu{' '}
-                <strong style={{ color: '#E4E4E7' }}>Company ID</strong> exclusivo.
+                Sign in with your KorePay account or create access now to open your company and receive your{' '}
+                <strong style={{ color: '#E4E4E7' }}>Company ID</strong>.
               </p>
 
               <button
@@ -486,7 +486,7 @@ function BusinessPrivyLoginScreen() {
                   gap: 8,
                 }}
               >
-                <span>Entrar ou Criar Conta PJ</span>
+                <span>Sign in or Open Business Account</span>
                 <ArrowRight size={16} />
               </button>
 
@@ -506,7 +506,7 @@ function BusinessPrivyLoginScreen() {
                   cursor: authBusy ? 'wait' : 'pointer',
                 }}
               >
-                Continuar com Google
+                Continue with Google
               </button>
 
               <button
@@ -524,7 +524,7 @@ function BusinessPrivyLoginScreen() {
                   marginTop: 4,
                 }}
               >
-                Outras opções de acesso (Privy)
+                Other sign-in options (Privy)
               </button>
 
               {authError && (
@@ -572,7 +572,7 @@ function BusinessPrivyLoginScreen() {
                   cursor: 'pointer',
                 }}
               >
-                <ArrowLeft size={14} /> Voltar
+                <ArrowLeft size={14} /> Back
               </button>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -593,8 +593,8 @@ function BusinessPrivyLoginScreen() {
                   <Mail size={18} />
                 </div>
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#FAFAFA' }}>E-mail ou @usuário</div>
-                  <div style={{ fontSize: 12, color: '#8C929C', marginTop: 1 }}>Enviaremos um código de 6 dígitos</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: '#FAFAFA' }}>Email or @username</div>
+                  <div style={{ fontSize: 12, color: '#8C929C', marginTop: 1 }}>We&apos;ll send a 6-digit code</div>
                 </div>
               </div>
 
@@ -603,7 +603,7 @@ function BusinessPrivyLoginScreen() {
                 inputMode="email"
                 autoComplete="email"
                 autoFocus
-                placeholder="empresa@dominio.com ou @usuario"
+                placeholder="company@domain.com or @username"
                 value={emailInput}
                 onChange={(e) => {
                   setEmailInput(e.target.value);
@@ -647,7 +647,7 @@ function BusinessPrivyLoginScreen() {
                   gap: 8,
                 }}
               >
-                {authBusy ? <><Loader2 size={16} className="spin" /> Enviando...</> : <>Enviar código <ArrowRight size={16} /></>}
+                {authBusy ? <><Loader2 size={16} className="spin" /> Sending...</> : <>Send code <ArrowRight size={16} /></>}
               </button>
             </form>
           )}
@@ -694,7 +694,7 @@ function BusinessPrivyLoginScreen() {
                   cursor: 'pointer',
                 }}
               >
-                <ArrowLeft size={14} /> Alterar e-mail
+                <ArrowLeft size={14} /> Change email
               </button>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -715,9 +715,9 @@ function BusinessPrivyLoginScreen() {
                   <KeyRound size={18} />
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#FAFAFA' }}>Digite o código</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: '#FAFAFA' }}>Enter verification code</div>
                   <div style={{ fontSize: 12, color: '#8C929C', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    Enviado para <strong style={{ color: '#E4E4E7' }}>{emailInput}</strong>
+                    Sent to <strong style={{ color: '#E4E4E7' }}>{emailInput}</strong>
                   </div>
                 </div>
               </div>
@@ -777,7 +777,7 @@ function BusinessPrivyLoginScreen() {
                   gap: 8,
                 }}
               >
-                {authBusy ? <><Loader2 size={16} className="spin" /> Validando...</> : 'Confirmar e entrar'}
+                {authBusy ? <><Loader2 size={16} className="spin" /> Verifying...</> : 'Confirm & Sign in'}
               </button>
 
               <button
@@ -794,7 +794,7 @@ function BusinessPrivyLoginScreen() {
                   padding: '2px 4px',
                 }}
               >
-                {resendCooldown > 0 ? `Reenviar código em ${resendCooldown}s` : 'Reenviar código'}
+                {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : 'Resend code'}
               </button>
             </form>
           )}
@@ -987,7 +987,7 @@ export const BusinessAccountApp: React.FC = () => {
       }
     } catch (e: unknown) {
       if (seq !== companyReqSeq.current) return;
-      setError(e instanceof Error ? e.message : 'Erro ao carregar empresa');
+      setError(e instanceof Error ? e.message : 'Failed to load company details');
     } finally {
       if (seq === companyReqSeq.current) setLoadingCompany(false);
     }
@@ -1025,7 +1025,7 @@ export const BusinessAccountApp: React.FC = () => {
         setPaymentAccounts([]);
       }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao carregar dados PJ');
+      setError(e instanceof Error ? e.message : 'Failed to load business account data');
     } finally {
       setLoadingInit(false);
     }
@@ -1078,10 +1078,10 @@ export const BusinessAccountApp: React.FC = () => {
       if (res?.id) {
         setIsNewCompanyOpen(false);
         await loadAll(res.id);
-        showToast(`Empresa "${res.name || newCompanyForm.name}" criada e vinculada!`);
+        showToast(`Company "${res.name || newCompanyForm.name}" created and linked!`);
       }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao criar empresa PJ');
+      setError(e instanceof Error ? e.message : 'Failed to create business company');
     } finally {
       setActionBusy(null);
     }
@@ -1091,7 +1091,7 @@ export const BusinessAccountApp: React.FC = () => {
     payload: BusinessOnboardingPayload
   ): Promise<CreatedCorporateApplication> => {
     setOnboardingError(null);
-    const toIso2 = (raw?: string, fallback = 'US') => {
+    const toIso2 = (raw?: string, fallback = 'BR') => {
       const s = String(raw || '').trim();
       if (/^[a-z]{2}$/i.test(s)) return s.toUpperCase();
       if (/brazil|brasil/i.test(s)) return 'BR';
@@ -1101,23 +1101,34 @@ export const BusinessAccountApp: React.FC = () => {
 
     try {
       const { companyInfo, companyAddress, companyContact, officer, autoApproveSandbox } = payload;
-      const addrCountry = toIso2(companyAddress.country, 'US');
+      const addrCountry = toIso2(companyAddress.country, 'BR');
       const entityCountry = toIso2(companyInfo.country, addrCountry);
-      const issueCountry = toIso2(officer.issuingCountry, 'US');
+      const issueCountry = toIso2(officer.issuingCountry, 'BR');
       const addrObj = {
-        line1: companyAddress.line1 || '1209 Orange Street',
-        city: companyAddress.city || 'Wilmington',
-        region: companyAddress.state || 'DE',
-        postalCode: companyAddress.zip || '19801',
+        line1: companyAddress.line1 || 'Av. Paulista, 1374',
+        city: companyAddress.city || 'São Paulo',
+        region: companyAddress.state || 'SP',
+        postalCode: companyAddress.zip || '01310-100',
         countryCode: addrCountry,
       };
-      const phoneDigits = (companyContact.phone || '').replace(/\D/g, '').slice(-10) || '3025550192';
+      const rawPhoneDigits = (companyContact.phone || '').replace(/\D/g, '');
+      const isBrazilPhone =
+        addrCountry === 'BR' ||
+        (companyContact.phone || '').trim().startsWith('+55') ||
+        (rawPhoneDigits.length >= 12 && rawPhoneDigits.startsWith('55'));
+      const phoneCountryCode = isBrazilPhone ? '55' : '1';
+      const phoneDigits = isBrazilPhone
+        ? (rawPhoneDigits.startsWith('55') && rawPhoneDigits.length >= 12
+            ? rawPhoneDigits.slice(2)
+            : rawPhoneDigits.slice(-11)) || '11987654321'
+        : rawPhoneDigits.slice(-10) || '3025550192';
+      const nationalId = issueCountry === 'BR' ? '12345678909' : '123456789';
       const personEmail = companyContact.email?.trim() || userEmail || `biz-${Date.now()}@korepay.com`;
-      const rawCompName = companyInfo.name.trim() || 'Acme Global Corp';
+      const rawCompName = companyInfo.name.trim() || 'KorePay Tecnologia Ltda';
       const rawLastName = officer.lastName.trim() || 'Simoes';
       const safeCompName = autoApproveSandbox
         ? rawCompName
-        : (rawCompName.replace(/\s*approved\b/gi, '').trim() || 'Acme Global Corp');
+        : (rawCompName.replace(/\s*approved\b/gi, '').trim() || 'KorePay Tecnologia Ltda');
       const safeLastName = autoApproveSandbox
         ? rawLastName
         : (rawLastName.replace(/\s*approved\b/gi, '').trim() || 'Simoes');
@@ -1130,7 +1141,7 @@ export const BusinessAccountApp: React.FC = () => {
           name: safeCompName,
           type: 'llc',
           registrationNumber: companyInfo.entityId || `REG-${Date.now().toString().slice(-6)}`,
-          taxId: companyInfo.taxId || '88-4920194',
+          taxId: companyInfo.taxId || '45.123.456/0001-89',
           countryOfIncorporation: entityCountry,
           website: companyInfo.website || 'https://korepay.us.com',
           description: 'Software and financial technology services',
@@ -1139,11 +1150,11 @@ export const BusinessAccountApp: React.FC = () => {
           firstName: officer.firstName || 'Lucas',
           lastName: safeLastName,
           email: personEmail,
-          phoneCountryCode: '1',
+          phoneCountryCode,
           phoneNumber: phoneDigits,
           birthDate: officer.dob || '1992-05-14',
           address: addrObj,
-          nationalId: '123456789',
+          nationalId,
           countryOfIssue: issueCountry,
         },
         representatives: [
@@ -1151,11 +1162,11 @@ export const BusinessAccountApp: React.FC = () => {
             firstName: officer.firstName || 'Lucas',
             lastName: safeLastName,
             email: personEmail,
-            phoneCountryCode: '1',
+            phoneCountryCode,
             phoneNumber: phoneDigits,
             birthDate: officer.dob || '1992-05-14',
             address: addrObj,
-            nationalId: '123456789',
+            nationalId,
             countryOfIssue: issueCountry,
           },
         ],
@@ -1164,23 +1175,23 @@ export const BusinessAccountApp: React.FC = () => {
             firstName: officer.firstName || 'Lucas',
             lastName: safeLastName,
             email: personEmail,
-            phoneCountryCode: '1',
+            phoneCountryCode,
             phoneNumber: phoneDigits,
             birthDate: officer.dob || '1992-05-14',
             address: addrObj,
-            nationalId: '123456789',
+            nationalId,
             countryOfIssue: issueCountry,
           },
         ],
       });
 
       if (!res?.id) {
-        throw new Error(res?.error || res?.message || 'Não foi possível criar a empresa na Rain.');
+        throw new Error(res?.error || res?.message || 'Unable to create company on Rain.');
       }
 
       return res as CreatedCorporateApplication;
     } catch (err: any) {
-      const msg = err?.message || 'Erro ao enviar aplicação corporativa na Sandbox.';
+      const msg = err?.message || 'Failed to submit corporate application to Sandbox.';
       setOnboardingError(msg);
       throw err;
     }
@@ -1191,11 +1202,11 @@ export const BusinessAccountApp: React.FC = () => {
     try {
       const res = await callBusinessApi('business-get-company-application', { companyId });
       if (!res?.id) {
-        throw new Error(res?.error || res?.message || 'Erro ao consultar status da aplicação.');
+        throw new Error(res?.error || res?.message || 'Unable to check application status.');
       }
       return res as CreatedCorporateApplication;
     } catch (err: any) {
-      const msg = err?.message || 'Erro ao atualizar status na Rain.';
+      const msg = err?.message || 'Failed to refresh status from Rain.';
       setOnboardingError(msg);
       throw err;
     }
@@ -1206,9 +1217,9 @@ export const BusinessAccountApp: React.FC = () => {
     setOnboardingError(null);
     try {
       await loadAll(companyId);
-      showToast(`Empresa "${payload.companyInfo.name}" configurada com sucesso!`);
+      showToast(`Company "${payload.companyInfo.name}" configured successfully!`);
     } catch (err: any) {
-      const msg = err?.message || 'Erro ao ativar conta PJ na Sandbox.';
+      const msg = err?.message || 'Failed to activate business account in Sandbox.';
       setOnboardingError(msg);
       throw err;
     } finally {
@@ -1225,13 +1236,13 @@ export const BusinessAccountApp: React.FC = () => {
         companyId: selectedCompanyId,
       });
       if (Number(res?.creditedAmount || 0) > 0) {
-        showToast(`Depósito TRON confirmado: +$${Number(res.creditedAmount).toFixed(2)} USDT!`);
+        showToast(`TRON deposit confirmed: +$${Number(res.creditedAmount).toFixed(2)} USDT!`);
         await fetchCompanyDetails(selectedCompanyId);
       } else {
-        showToast('Nenhum novo depósito TRON encontrado ainda.');
+        showToast('No new TRON deposits found yet.');
       }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao consultar depósitos TRON TRC-20');
+      setError(e instanceof Error ? e.message : 'Failed to check TRON TRC-20 deposits');
     } finally {
       setCheckingTron(false);
     }
@@ -1244,9 +1255,9 @@ export const BusinessAccountApp: React.FC = () => {
     try {
       await callBusinessApi('business-create-company-va', { companyId: selectedCompanyId });
       await fetchCompanyDetails(selectedCompanyId);
-      showToast('Conta Virtual USD (ACH & Wire) ativada!');
+      showToast('USD Virtual Account (ACH & Wire) activated!');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao ativar Conta Virtual USD');
+      setError(e instanceof Error ? e.message : 'Failed to activate USD Virtual Account');
     } finally {
       setActionBusy(null);
     }
@@ -1271,11 +1282,11 @@ export const BusinessAccountApp: React.FC = () => {
       await fetchCompanyDetails(selectedCompanyId);
       showToast(
         direction === 'offramp'
-          ? `Saque USD de $${amount} simulado e debitado do saldo PJ!`
-          : `Depósito ACH de $${amount} simulado e creditado no saldo PJ!`
+          ? `USD withdrawal of $${amount} simulated and debited from business balance!`
+          : `ACH deposit of $${amount} simulated and credited to business balance!`
       );
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao simular transferência');
+      setError(e instanceof Error ? e.message : 'Failed to simulate transfer');
     } finally {
       setActionBusy(null);
     }
@@ -1299,7 +1310,7 @@ export const BusinessAccountApp: React.FC = () => {
         accountNumber: offrampForm.accountNumber.trim(),
         routingNumber: offrampForm.routingNumber.trim(),
       });
-      if (!pa?.id) throw new Error(pa?.message || 'Erro ao cadastrar conta bancária de destino.');
+      if (!pa?.id) throw new Error(pa?.message || 'Failed to register destination bank account.');
 
       await callBusinessApi('business-create-offramp-route', {
         companyId: selectedCompanyId,
@@ -1312,9 +1323,9 @@ export const BusinessAccountApp: React.FC = () => {
       setIsOfframpWizardOpen(false);
       setOfframpStep(0);
       await fetchCompanyDetails(selectedCompanyId);
-      showToast('Conta bancária e rota de saque (Offramp USDC → USD) criadas!');
+      showToast('US bank account and withdrawal route (USDC → USD Offramp) created!');
     } catch (err: any) {
-      setError(err?.message || 'Erro ao configurar saque USD');
+      setError(err?.message || 'Failed to configure USD withdrawal');
     } finally {
       setActionBusy(null);
     }
@@ -1334,9 +1345,9 @@ export const BusinessAccountApp: React.FC = () => {
       setIsAddUserOpen(false);
       setAddUserForm({ firstName: '', lastName: '', email: '' });
       await fetchCompanyDetails(selectedCompanyId);
-      showToast('Authorized User adicionado à empresa!');
+      showToast('Authorized User added to company!');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao adicionar usuário');
+      setError(e instanceof Error ? e.message : 'Failed to add collaborator');
     } finally {
       setActionBusy(null);
     }
@@ -1382,10 +1393,10 @@ export const BusinessAccountApp: React.FC = () => {
           lastName: cardAuthForm.lastName.trim() || 'UserApproved',
           email: cardAuthForm.email.trim(),
         });
-        if (!uRes?.id) throw new Error('Falha ao criar usuário antes da emissão do cartão.');
+        if (!uRes?.id) throw new Error('Failed to create user prior to card issuance.');
         targetUserId = uRes.id;
       }
-      if (!targetUserId) throw new Error('Selecione ou cadastre um usuário.');
+      if (!targetUserId) throw new Error('Please select or add a collaborator.');
 
       const limitCents = Math.max(100, Math.round(Number(cardAuthForm.limitUsd || '500') * 100));
       const cardRes = await callBusinessApi('business-create-company-card', {
@@ -1398,9 +1409,9 @@ export const BusinessAccountApp: React.FC = () => {
       await fetchCompanyDetails(selectedCompanyId);
       setWalletCard(cardRes);
       setCardModalStep('wallet');
-      showToast(`Cartão •••• ${cardRes?.last4 || 'virtual'} emitido!`);
+      showToast(`Card •••• ${cardRes?.last4 || 'virtual'} issued!`);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao emitir cartão');
+      setError(e instanceof Error ? e.message : 'Failed to issue card');
     } finally {
       setActionBusy(null);
     }
@@ -1419,9 +1430,9 @@ export const BusinessAccountApp: React.FC = () => {
       if (walletCard?.id === card.id) {
         setWalletCard({ ...walletCard, status: updated?.status || nextStatus });
       }
-      showToast(nextStatus === 'locked' ? 'Cartão bloqueado.' : 'Cartão desbloqueado!');
+      showToast(nextStatus === 'locked' ? 'Card locked.' : 'Card unlocked!');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao atualizar status do cartão');
+      setError(e instanceof Error ? e.message : 'Failed to update card status');
     } finally {
       setActionBusy(null);
     }
@@ -1441,9 +1452,9 @@ export const BusinessAccountApp: React.FC = () => {
         setWalletCard({ ...walletCard, limit: updated?.limit || { amount: nextCents } });
       }
       setCardSettingsModalOpen(false);
-      showToast(`Limite •••• ${card.last4}: $${(nextCents / 100).toFixed(2)}!`);
+      showToast(`Card •••• ${card.last4} limit updated to $${(nextCents / 100).toFixed(2)}!`);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Erro ao atualizar limite');
+      setError(e instanceof Error ? e.message : 'Failed to update card limit');
     } finally {
       setActionBusy(null);
     }
@@ -1460,7 +1471,7 @@ export const BusinessAccountApp: React.FC = () => {
         }));
       }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Não foi possível descriptografar dados do cartão');
+      setError(e instanceof Error ? e.message : 'Unable to decrypt card details');
     } finally {
       setFetchingSecrets(false);
     }
@@ -1545,7 +1556,7 @@ export const BusinessAccountApp: React.FC = () => {
       ]
         .filter(Boolean)
         .join(' · ')
-    : '1209 Orange Street · Wilmington, DE 19801 · US';
+    : 'Av. Paulista, 1374 · São Paulo, SP 01310-100 · BR';
 
   const getHolderName = (userId?: string) => {
     const found = users.find((u) => u.id === userId);
@@ -1574,11 +1585,11 @@ export const BusinessAccountApp: React.FC = () => {
 
   const tabTitles: Record<Tab, string> = {
     home: '',
-    receive: 'Receber',
-    send: 'Enviar & Sacar',
-    card: 'Cartões PJ',
-    team: 'Pessoas',
-    account: 'Minha empresa',
+    receive: 'Receive',
+    send: 'Send & Withdraw',
+    card: 'Corporate Cards',
+    team: 'People',
+    account: 'My Company',
   };
 
   const renderTxRow = (tx: RainTransaction) => {
@@ -1588,18 +1599,18 @@ export const BusinessAccountApp: React.FC = () => {
       (tx.type === 'transfer'
         ? (tx.transfer?.status || 'ACH / Wire Transfer')
         : tx.type === 'ledger_out'
-          ? (tx.transfer?.status || 'Saída PJ')
+          ? (tx.transfer?.status || 'Business Outflow')
           : tx.type || 'Transaction');
     const rawAmt =
       tx.transfer?.source?.amount ||
       (tx.spend?.amount !== undefined ? (tx.spend.amount / 100).toFixed(2) : undefined) ||
       (tx.collateral?.amount !== undefined ? Math.abs(tx.collateral.amount).toFixed(2) : '0.00');
     const status = tx.id.startsWith('ledger-')
-      ? 'Conta PJ'
+      ? 'Business Account'
       : (tx.transfer?.status || tx.spend?.status || 'posted');
     const dateStr = tx.transfer?.createdAt || tx.collateral?.postedAt || tx.createdAt;
     const timeLabel = dateStr
-      ? new Date(dateStr).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      ? new Date(dateStr).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
       : '';
 
     return (
@@ -1723,10 +1734,10 @@ export const BusinessAccountApp: React.FC = () => {
               <Loader2 size={22} className="spin" />
             </div>
             <div style={{ fontSize: 14, fontWeight: 600, color: '#FAFAFA' }}>
-              Verificando sua Conta PJ...
+              Checking your Business Account...
             </div>
             <div style={{ fontSize: 12, color: '#71717A' }}>
-              Checando empresas vinculadas à sua conta KorePay
+              Verifying companies linked to your KorePay account
             </div>
           </div>
         ) : needsCompanyOnboarding ? (
@@ -1790,7 +1801,7 @@ export const BusinessAccountApp: React.FC = () => {
                   gap: 5,
                 }}
               >
-                <LogOut size={12} /> Sair
+                <LogOut size={12} /> Sign out
               </button>
             </div>
 
@@ -1821,7 +1832,7 @@ export const BusinessAccountApp: React.FC = () => {
                   }}
                 />
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  Conta conectada: <strong style={{ color: '#FAFAFA' }}>{userEmail || 'KorePay PF'}</strong>
+                  Connected account: <strong style={{ color: '#FAFAFA' }}>{userEmail || 'KorePay Personal'}</strong>
                 </span>
               </div>
 
@@ -1836,7 +1847,7 @@ export const BusinessAccountApp: React.FC = () => {
                     lineHeight: 1.2,
                   }}
                 >
-                  Abra sua Conta Global PJ
+                  Open your Global Business Account
                 </h1>
                 <p
                   style={{
@@ -1846,8 +1857,8 @@ export const BusinessAccountApp: React.FC = () => {
                     lineHeight: 1.5,
                   }}
                 >
-                  Sua conta KorePay já está autenticada. Inicie o cadastro empresarial (KYB) para criar e vincular
-                  sua empresa com saldo, carteira TRON e cartões separados da sua conta PF.
+                  Your KorePay account is already signed in. Complete business onboarding (KYB) to create and link
+                  your company with a dedicated balance, TRON wallet, and cards separated from your personal account.
                 </p>
               </div>
 
@@ -1863,18 +1874,18 @@ export const BusinessAccountApp: React.FC = () => {
                 {[
                   {
                     icon: <Landmark size={16} color={EMBER} />,
-                    title: 'Recebimentos TRON (TRC-20) & USD',
-                    desc: 'Carteira USDT exclusiva da empresa e Conta Virtual americana (ACH & Wire).',
+                    title: 'TRON (TRC-20) & USD Receiving',
+                    desc: 'Dedicated company USDT wallet and US Virtual Account (ACH & Wire).',
                   },
                   {
                     icon: <CreditCard size={16} color={EMBER} />,
-                    title: 'Cartões Visa Corporativos',
-                    desc: 'Emissão de cartões virtuais para sócios e colaboradores com limite individual.',
+                    title: 'Corporate Visa Cards',
+                    desc: 'Issue virtual cards for founders and employees with individual limits.',
                   },
                   {
                     icon: <Users size={16} color={EMBER} />,
-                    title: 'Gestão de Pessoas',
-                    desc: 'Authorized Users e extrato corporativo totalmente isolados da conta pessoal.',
+                    title: 'People Management',
+                    desc: 'Authorized Users and corporate statements fully isolated from personal funds.',
                   },
                 ].map((item, idx) => (
                   <div
@@ -1942,7 +1953,7 @@ export const BusinessAccountApp: React.FC = () => {
                       flexShrink: 0,
                     }}
                   >
-                    Tentar novamente
+                    Try again
                   </button>
                 </div>
               )}
@@ -1969,7 +1980,7 @@ export const BusinessAccountApp: React.FC = () => {
                   gap: 8,
                 }}
               >
-                <Sparkles size={16} /> Começar cadastro PJ (KYB)
+                <Sparkles size={16} /> Start Business Onboarding (KYB)
               </button>
 
               {isAdmin && sandboxCompanies.length > 0 && (
@@ -1988,7 +1999,7 @@ export const BusinessAccountApp: React.FC = () => {
                     cursor: 'pointer',
                   }}
                 >
-                  Vincular empresa sandbox ({sandboxCompanies.length})
+                  Link existing sandbox company ({sandboxCompanies.length})
                 </button>
               )}
 
@@ -2016,7 +2027,7 @@ export const BusinessAccountApp: React.FC = () => {
                     textUnderlineOffset: 3,
                   }}
                 >
-                  Voltar para Conta Pessoal (PF)
+                  Back to Personal Account
                 </button>
                 {isAdmin && (
                   <button
@@ -2035,7 +2046,7 @@ export const BusinessAccountApp: React.FC = () => {
                       textUnderlineOffset: 3,
                     }}
                   >
-                    Admin PJ
+                    Business Admin
                   </button>
                 )}
               </div>
@@ -2118,7 +2129,7 @@ export const BusinessAccountApp: React.FC = () => {
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
-                      title="Ajustes do cartão"
+                      title="Card Settings"
                     >
                       <Settings size={15} />
                     </button>
@@ -2138,7 +2149,7 @@ export const BusinessAccountApp: React.FC = () => {
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
-                    title="Novo cartão corporativo"
+                    title="New corporate card"
                   >
                     <Plus size={16} />
                   </button>
@@ -2160,7 +2171,7 @@ export const BusinessAccountApp: React.FC = () => {
                     justifyContent: 'center',
                     flexShrink: 0,
                   }}
-                  title="Atualizar Sandbox"
+                  title="Refresh Sandbox"
                 >
                   <RefreshCw size={14} />
                 </button>
@@ -2188,7 +2199,7 @@ export const BusinessAccountApp: React.FC = () => {
                   marginRight: 8,
                   cursor: 'pointer',
                 }}
-                title="Trocar ou criar empresa PJ"
+                title="Switch or create company"
               >
                 <div style={{ position: 'relative', flexShrink: 0 }}>
                   <div
@@ -2234,7 +2245,7 @@ export const BusinessAccountApp: React.FC = () => {
                       textOverflow: 'ellipsis',
                     }}
                   >
-                    {loadingInit ? 'Carregando...' : companyDisplayName}
+                    {loadingInit ? 'Loading...' : companyDisplayName}
                   </span>
                   <span
                     style={{
@@ -2246,7 +2257,7 @@ export const BusinessAccountApp: React.FC = () => {
                       marginTop: 1,
                     }}
                   >
-                    {selectedCompanyId ? 'Minha empresa' : 'Ativar empresa'} <ChevronDown size={12} />
+                    {selectedCompanyId ? 'My company' : 'Activate company'} <ChevronDown size={12} />
                   </span>
                 </div>
               </div>
@@ -2304,7 +2315,7 @@ export const BusinessAccountApp: React.FC = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
-                  aria-label="Configurações"
+                  aria-label="Settings"
                 >
                   <Settings size={15} />
                 </button>
@@ -2396,12 +2407,11 @@ export const BusinessAccountApp: React.FC = () => {
                   <div style={{ fontSize: 11.5, color: '#71717A', marginTop: 6 }}>
                     {displayCurrency === 'BRL'
                       ? `≈ $${companyBalanceUsd.toFixed(2)} USD · 1 USD = R$ ${usdBrlRate.toFixed(2)}`
-                      : `≈ R$ ${(companyBalanceUsd * usdBrlRate).toFixed(2)} BRL · Saldo da Conta PJ`}
+                      : `≈ R$ ${(companyBalanceUsd * usdBrlRate).toFixed(2)} BRL · Business Account Balance`}
                   </div>
                 )}
               </div>
 
-              {/* Banner / Botão Ativar Conta PJ (Onboarding KYB) quando ainda não possui empresa vinculada */}
               {!loadingInit && !selectedCompanyId && (
                 <div
                   style={{
@@ -2434,13 +2444,13 @@ export const BusinessAccountApp: React.FC = () => {
                       </div>
                       <div style={{ textAlign: 'left', minWidth: 0 }}>
                         <div style={{ fontSize: '12px', fontWeight: 500, color: '#FF6B2B' }}>
-                          Conta Business · KYB
+                          Business Account · KYB
                         </div>
                         <div style={{ fontSize: '15px', fontWeight: 600, color: '#FAFAFA', letterSpacing: '-0.01em', marginTop: '1px' }}>
-                          Ative sua Conta PJ
+                          Activate your Business Account
                         </div>
                         <div style={{ fontSize: '12.5px', color: '#A1A1AA', marginTop: '2px', lineHeight: 1.4 }}>
-                          Conclua o cadastro corporativo para liberar Conta Virtual USD, saques e cartões.
+                          Complete corporate onboarding to unlock USD Virtual Accounts, withdrawals, and cards.
                         </div>
                       </div>
                     </div>
@@ -2466,7 +2476,7 @@ export const BusinessAccountApp: React.FC = () => {
                       gap: 7,
                     }}
                   >
-                    <Sparkles size={15} /> Ativar Conta PJ
+                    <Sparkles size={15} /> Activate Business Account
                   </button>
 
                   {isAdmin && sandboxCompanies.length > 0 && (
@@ -2486,7 +2496,7 @@ export const BusinessAccountApp: React.FC = () => {
                         padding: '4px 0 0',
                       }}
                     >
-                      Ou selecionar empresa Sandbox existente ({sandboxCompanies.length})
+                      Or select an existing Sandbox company ({sandboxCompanies.length})
                     </button>
                   )}
                 </div>
@@ -2564,10 +2574,10 @@ export const BusinessAccountApp: React.FC = () => {
                   </div>
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: '#FAFAFA', letterSpacing: '-0.01em' }}>
-                      Cartão Visa PJ
+                      Corporate Visa Card
                     </div>
                     <div style={{ fontSize: 12, color: '#8C929C', marginTop: 2 }}>
-                      {cards.length > 0 ? `${cards.length} cartão(ões) ativo(s)` : 'Emitir cartão'}
+                      {cards.length > 0 ? `${cards.length} active card${cards.length > 1 ? 's' : ''}` : 'Issue card'}
                     </div>
                   </div>
                 </button>
@@ -2602,7 +2612,7 @@ export const BusinessAccountApp: React.FC = () => {
                   </div>
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: '#FAFAFA', letterSpacing: '-0.01em' }}>
-                      Equipe PJ
+                      People
                     </div>
                     <div style={{ fontSize: 12, color: '#8C929C', marginTop: 2 }}>
                       Authorized Users
@@ -2611,7 +2621,6 @@ export const BusinessAccountApp: React.FC = () => {
                 </button>
               </div>
 
-              {/* Atalho direto na Home para abrir/ativar nova empresa pelo fluxo KYB */}
               {selectedCompanyId && (
                 <div
                   style={{
@@ -2645,10 +2654,10 @@ export const BusinessAccountApp: React.FC = () => {
                     </div>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: 13.5, fontWeight: 700, color: '#FAFAFA' }}>
-                        Onboarding PJ (KYB)
+                        Business Onboarding (KYB)
                       </div>
                       <div style={{ fontSize: 11.5, color: '#8C929C', marginTop: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        Abrir ou ativar empresa corporativa
+                        Open or activate another corporate entity
                       </div>
                     </div>
                   </div>
@@ -2667,7 +2676,7 @@ export const BusinessAccountApp: React.FC = () => {
                       flexShrink: 0,
                     }}
                   >
-                    Ativar
+                    Start
                   </button>
                 </div>
               )}
@@ -2677,7 +2686,7 @@ export const BusinessAccountApp: React.FC = () => {
                 <div className="transactions-header-row" style={{ marginBottom: 10 }}>
                   <span className="transactions-title">Transaction History</span>
                   <span style={{ fontSize: 11.5, fontWeight: 700, color: '#8c929c' }}>
-                    {filteredTxs.length > 0 ? `${filteredTxs.length} registro${filteredTxs.length > 1 ? 's' : ''}` : ''}
+                    {filteredTxs.length > 0 ? `${filteredTxs.length} record${filteredTxs.length > 1 ? 's' : ''}` : ''}
                   </span>
                 </div>
 
@@ -2768,7 +2777,7 @@ export const BusinessAccountApp: React.FC = () => {
 
                 {loadingCompany ? (
                   <div style={{ padding: '24px 0', textAlign: 'center', fontSize: 13, color: '#71717A' }}>
-                    Carregando movimentações de {companyDisplayName}...
+                    Loading transactions for {companyDisplayName}...
                   </div>
                 ) : filteredTxs.length === 0 ? (
                   <div
@@ -2781,7 +2790,7 @@ export const BusinessAccountApp: React.FC = () => {
                     }}
                   >
                     <p style={{ fontSize: 13, color: '#A1A1AA', margin: '0 0 10px' }}>
-                      Nenhuma movimentação encontrada para {companyDisplayName}.
+                      No transactions found for {companyDisplayName}.
                     </p>
                     <button
                       type="button"
@@ -2797,7 +2806,7 @@ export const BusinessAccountApp: React.FC = () => {
                         cursor: 'pointer',
                       }}
                     >
-                      Ver Conta Virtual USD / Simular ACH
+                      Receive USDT or USD
                     </button>
                   </div>
                 ) : (
@@ -2809,7 +2818,7 @@ export const BusinessAccountApp: React.FC = () => {
             </div>
           )}
 
-          {/* ══════════════════════════ RECEIVE (TRON TRC-20 & CONTA VIRTUAL USD) ══════════════════════════ */}
+          {/* ══════════════════════════ RECEIVE (TRON TRC-20 & USD VIRTUAL ACCOUNT) ══════════════════════════ */}
           {tab === 'receive' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 100 }} className="hide-scrollbar">
               {!selectedCompanyId ? (
@@ -2828,10 +2837,10 @@ export const BusinessAccountApp: React.FC = () => {
                 >
                   <Wallet size={28} color={EMBER} />
                   <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA' }}>
-                    Ative ou selecione uma empresa PJ
+                    Activate or select a business company
                   </div>
                   <p style={{ fontSize: 12.5, color: '#8C929C', margin: '0 0 6px', lineHeight: 1.5 }}>
-                    Cada empresa PJ recebe sua própria carteira TRON (TRC-20) e Conta Virtual USD (ACH &amp; Wire) após a ativação.
+                    Each business company receives its own TRON (TRC-20) wallet and USD Virtual Account (ACH &amp; Wire) once activated.
                   </p>
                   <button
                     type="button"
@@ -2850,12 +2859,12 @@ export const BusinessAccountApp: React.FC = () => {
                       gap: 7,
                     }}
                   >
-                    <Sparkles size={15} /> Ativar Conta PJ
+                    <Sparkles size={15} /> Activate Business Account
                   </button>
                 </div>
               ) : (
                 <>
-                  {/* Method Switcher: USDT TRON vs Conta USD (ACH / Wire) */}
+                  {/* Method Switcher: USDT TRON vs USD Account (ACH / Wire) */}
                   <div
                     style={{
                       display: 'grid',
@@ -2899,7 +2908,7 @@ export const BusinessAccountApp: React.FC = () => {
                         transition: 'all 0.15s ease',
                       }}
                     >
-                      Conta USD (ACH / Wire)
+                      USD Account (ACH / Wire)
                     </button>
                   </div>
 
@@ -2917,7 +2926,7 @@ export const BusinessAccountApp: React.FC = () => {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                         <span style={{ fontSize: 13.5, fontWeight: 700, color: '#FAFAFA' }}>
-                          USDT · Rede TRON (TRC-20)
+                          USDT · TRON Network (TRC-20)
                         </span>
                         <span
                           style={{
@@ -2929,7 +2938,7 @@ export const BusinessAccountApp: React.FC = () => {
                             color: '#4ADE80',
                           }}
                         >
-                          Ativa
+                          Active
                         </span>
                       </div>
 
@@ -2948,7 +2957,7 @@ export const BusinessAccountApp: React.FC = () => {
                             >
                               <img
                                 src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(company.tronDepositAddress)}`}
-                                alt="QR Code TRON TRC-20"
+                                alt="TRON TRC-20 QR Code"
                                 width={180}
                                 height={180}
                                 style={{ display: 'block', borderRadius: 6 }}
@@ -2968,7 +2977,7 @@ export const BusinessAccountApp: React.FC = () => {
                             }}
                           >
                             <div style={{ fontSize: 11, color: '#71717A' }}>
-                              Endereço de depósito TRON ({companyDisplayName})
+                              TRON deposit address ({companyDisplayName})
                             </div>
                             <div
                               style={{
@@ -3000,7 +3009,7 @@ export const BusinessAccountApp: React.FC = () => {
                               }}
                             >
                               {copiedKey === 'tron-addr' ? <Check size={13} /> : <Copy size={13} />}
-                              {copiedKey === 'tron-addr' ? 'Copiado' : 'Copiar Endereço'}
+                              {copiedKey === 'tron-addr' ? 'Copied' : 'Copy Address'}
                             </button>
                           </div>
 
@@ -3025,7 +3034,7 @@ export const BusinessAccountApp: React.FC = () => {
                             }}
                           >
                             {checkingTron ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
-                            {checkingTron ? 'Verificando na rede TRON...' : 'Verificar Depósito TRON'}
+                            {checkingTron ? 'Checking TRON network...' : 'Check TRON Deposit'}
                           </button>
 
                           <div
@@ -3039,12 +3048,12 @@ export const BusinessAccountApp: React.FC = () => {
                               lineHeight: 1.45,
                             }}
                           >
-                            Envie apenas USDT na rede TRON (TRC-20). O saldo creditado pertence exclusivamente à conta desta empresa PJ.
+                            Send only USDT on the TRON network (TRC-20). Any credited balance belongs exclusively to this business account.
                           </div>
                         </>
                       ) : (
                         <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: 12.5, color: '#8C929C' }}>
-                          Carregando endereço TRON da empresa...
+                          Loading company TRON address...
                         </div>
                       )}
                     </div>
@@ -3060,10 +3069,10 @@ export const BusinessAccountApp: React.FC = () => {
                     >
                       <Landmark size={28} color={EMBER} style={{ marginBottom: 10 }} />
                       <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA', marginBottom: 6 }}>
-                        Conta Virtual USD não ativada
+                        USD Virtual Account not activated
                       </div>
                       <p style={{ fontSize: 12.5, color: '#8C929C', margin: '0 0 18px', lineHeight: 1.5 }}>
-                        Gere Routing Number e Account Number americanos (ACH &amp; Wire) para{' '}
+                        Generate a US Routing Number and Account Number (ACH &amp; Wire) for{' '}
                         <strong style={{ color: '#FAFAFA' }}>{companyDisplayName}</strong>.
                       </p>
                       <button
@@ -3082,7 +3091,7 @@ export const BusinessAccountApp: React.FC = () => {
                           cursor: 'pointer',
                         }}
                       >
-                        {actionBusy === 'create-va' ? 'Gerando VA...' : 'Ativar Conta Virtual USD'}
+                        {actionBusy === 'create-va' ? 'Generating Virtual Account...' : 'Activate USD Virtual Account'}
                       </button>
                     </div>
                   ) : (
@@ -3100,7 +3109,7 @@ export const BusinessAccountApp: React.FC = () => {
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontSize: 13.5, fontWeight: 700, color: '#FAFAFA' }}>
-                            Dados Bancários EUA (ACH &amp; Wire)
+                            US Bank Details (ACH &amp; Wire)
                           </span>
                           <span
                             style={{
@@ -3174,7 +3183,7 @@ export const BusinessAccountApp: React.FC = () => {
                               }}
                             >
                               {copiedKey === row.label ? <Check size={12} /> : <Copy size={12} />}
-                              {copiedKey === row.label ? 'Copiado' : 'Copiar'}
+                              {copiedKey === row.label ? 'Copied' : 'Copy'}
                             </button>
                           </div>
                         ))}
@@ -3183,7 +3192,7 @@ export const BusinessAccountApp: React.FC = () => {
                       {onrampRoute?.id && (
                         <button
                           type="button"
-                          onClick={() => handleSimulateVaDeposit(onrampRoute.id, '100', 'Depósito ACH ($100.00)', 'onramp')}
+                          onClick={() => handleSimulateVaDeposit(onrampRoute.id, '100', 'ACH Deposit ($100.00)', 'onramp')}
                           disabled={actionBusy === `sim-${onrampRoute.id}`}
                           style={{
                             width: '100%',
@@ -3197,7 +3206,7 @@ export const BusinessAccountApp: React.FC = () => {
                             cursor: 'pointer',
                           }}
                         >
-                          {actionBusy === `sim-${onrampRoute.id}` ? 'Simulando Depósito...' : 'Simular Depósito ACH ($100.00)'}
+                          {actionBusy === `sim-${onrampRoute.id}` ? 'Simulating Deposit...' : 'Simulate ACH Deposit ($100.00)'}
                         </button>
                       )}
                     </>
@@ -3209,7 +3218,7 @@ export const BusinessAccountApp: React.FC = () => {
             </div>
           )}
 
-          {/* ══════════════════════════ SEND / SAQUE USD (OFFRAMP) ══════════════════════════ */}
+          {/* ══════════════════════════ SEND / USD WITHDRAWAL (OFFRAMP) ══════════════════════════ */}
           {tab === 'send' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 100 }} className="hide-scrollbar">
               {/* Isolated Company Balance Summary */}
@@ -3225,7 +3234,7 @@ export const BusinessAccountApp: React.FC = () => {
                 }}
               >
                 <div>
-                  <div style={{ fontSize: 11.5, color: '#8C929C' }}>Saldo Disponível ({companyDisplayName})</div>
+                  <div style={{ fontSize: 11.5, color: '#8C929C' }}>Available Balance ({companyDisplayName})</div>
                   <div style={{ fontSize: 24, fontWeight: 700, color: '#FAFAFA', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
                     ${companyBalanceUsd.toFixed(2)} <span style={{ fontSize: 13, color: '#71717A', fontWeight: 600 }}>USD</span>
                   </div>
@@ -3240,7 +3249,7 @@ export const BusinessAccountApp: React.FC = () => {
                     color: '#FF9E75',
                   }}
                 >
-                  Offramp ACH / Wire
+                  ACH / Wire Offramp
                 </span>
               </div>
 
@@ -3249,10 +3258,10 @@ export const BusinessAccountApp: React.FC = () => {
                 <div style={{ background: '#171717', border: '1px solid #2A2A2A', borderRadius: 18, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span style={{ fontSize: 13.5, fontWeight: 700, color: '#FAFAFA' }}>
-                      Rotas de Saque Ativas (USDC Base → USD)
+                      Active Withdrawal Routes (USDC Base → USD)
                     </span>
                     <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 999, background: 'rgba(34,197,94,0.14)', color: '#4ADE80' }}>
-                      {offrampRoutes.length} ativa(s)
+                      {offrampRoutes.length} active
                     </span>
                   </div>
                   {offrampRoutes.map((rt) => {
@@ -3262,7 +3271,7 @@ export const BusinessAccountApp: React.FC = () => {
                       <div key={rt.id} style={{ background: '#0E0E10', border: '1px solid #242424', borderRadius: 14, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontSize: 12.5, fontWeight: 700, color: '#FAFAFA' }}>
-                            {destPa?.nickname || `Conta ${(rt.destination?.rail || 'ach').toUpperCase()}`}
+                            {destPa?.nickname || `${(rt.destination?.rail || 'ach').toUpperCase()} Account`}
                           </span>
                           <span style={{ fontSize: 11, color: '#8C929C' }}>
                             {String(rt.destination?.rail || 'ach').toUpperCase()}
@@ -3272,7 +3281,7 @@ export const BusinessAccountApp: React.FC = () => {
                         {depAddr && (
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: '#16161A', padding: '8px 10px', borderRadius: 10 }}>
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ fontSize: 10, color: '#71717A' }}>Envie USDC (Base) para:</div>
+                              <div style={{ fontSize: 10, color: '#71717A' }}>Send USDC (Base) to:</div>
                               <div style={{ fontSize: 11.5, fontFamily: 'monospace', color: '#E4E4E7', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 {depAddr}
                               </div>
@@ -3282,7 +3291,7 @@ export const BusinessAccountApp: React.FC = () => {
                               onClick={() => copyText(`off-${rt.id}`, depAddr)}
                               style={{ padding: '5px 8px', borderRadius: 8, background: '#242424', border: 'none', color: copiedKey === `off-${rt.id}` ? '#4ADE80' : '#FAFAFA', fontSize: 11, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
                             >
-                              {copiedKey === `off-${rt.id}` ? 'Copiado' : 'Copiar'}
+                              {copiedKey === `off-${rt.id}` ? 'Copied' : 'Copy'}
                             </button>
                           </div>
                         )}
@@ -3297,11 +3306,11 @@ export const BusinessAccountApp: React.FC = () => {
                           />
                           <button
                             type="button"
-                            onClick={() => handleSimulateVaDeposit(rt.id, offrampSimAmount || '50', 'Saque USD (Offramp ACH/Wire)', 'offramp')}
+                            onClick={() => handleSimulateVaDeposit(rt.id, offrampSimAmount || '50', 'USD Withdrawal (ACH / Wire Offramp)', 'offramp')}
                             disabled={actionBusy === `sim-${rt.id}`}
                             style={{ flex: 1, padding: '9px 12px', borderRadius: 10, background: EMBER, border: 'none', color: '#FFFFFF', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
                           >
-                            {actionBusy === `sim-${rt.id}` ? 'Simulando...' : `Simular Saque ($${offrampSimAmount || '50'})`}
+                            {actionBusy === `sim-${rt.id}` ? 'Simulating...' : `Simulate Withdrawal ($${offrampSimAmount || '50'})`}
                           </button>
                         </div>
                       </div>
@@ -3341,10 +3350,10 @@ export const BusinessAccountApp: React.FC = () => {
                   </div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontSize: 14.5, fontWeight: 700, color: '#FAFAFA' }}>
-                      Cadastrar Conta Bancária EUA
+                      Add US Bank Account
                     </div>
                     <div style={{ fontSize: 12, color: '#8C929C', marginTop: 2, lineHeight: 1.4 }}>
-                      Adicione uma conta ACH ou Wire para sacar USDC (Base) diretamente em USD.
+                      Link an ACH or Wire bank account to withdraw USDC (Base) directly in USD.
                     </div>
                   </div>
                 </div>
@@ -3372,7 +3381,7 @@ export const BusinessAccountApp: React.FC = () => {
                     gap: 8,
                   }}
                 >
-                  <Plus size={16} /> Cadastrar Banco (ACH / Wire)
+                  <Plus size={16} /> Add Bank Account (ACH / Wire)
                 </button>
               </div>
 
@@ -3380,7 +3389,7 @@ export const BusinessAccountApp: React.FC = () => {
             </div>
           )}
 
-          {/* ══════════════════════════ CARTÕES PJ (PARIDADE COM RAINCARDPANEL PF) ══════════════════════════ */}
+          {/* ══════════════════════════ CORPORATE CARDS ══════════════════════════ */}
           {tab === 'card' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 100 }} className="hide-scrollbar">
               {cards.length === 0 ? (
@@ -3395,10 +3404,10 @@ export const BusinessAccountApp: React.FC = () => {
                 >
                   <CreditCard size={30} color={EMBER} style={{ marginBottom: 10 }} />
                   <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA', marginBottom: 6 }}>
-                    Nenhum cartão emitido ainda
+                    No cards issued yet
                   </div>
                   <p style={{ fontSize: 12.5, color: '#8C929C', margin: '0 0 18px', lineHeight: 1.5 }}>
-                    Emita cartões corporativos virtuais para você ou sua equipe da <strong style={{ color: '#FAFAFA' }}>{companyDisplayName}</strong>.
+                    Issue virtual corporate cards for yourself or your team at <strong style={{ color: '#FAFAFA' }}>{companyDisplayName}</strong>.
                   </p>
                   <button
                     type="button"
@@ -3419,12 +3428,12 @@ export const BusinessAccountApp: React.FC = () => {
                       gap: 8,
                     }}
                   >
-                    <Plus size={16} /> Emitir Primeiro Cartão PJ
+                    <Plus size={16} /> Issue First Business Card
                   </button>
                 </div>
               ) : (
                 <>
-                  {/* 1. Card Carousel (Visual igual ao RainCardPanel.tsx PF) */}
+                  {/* 1. Card Carousel */}
                   <div>
                     <div
                       ref={cardCarouselRef}
@@ -3479,7 +3488,7 @@ export const BusinessAccountApp: React.FC = () => {
                                 filter: isLocked ? 'grayscale(0.45) brightness(0.78)' : 'none',
                                 transition: 'filter 0.2s ease, border-color 0.2s ease',
                               }}
-                              title="Toque para ver dados confidenciais do cartão"
+                              title="Tap to view confidential card details"
                             >
                               {/* Top Badges */}
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 20 }}>
@@ -3495,7 +3504,7 @@ export const BusinessAccountApp: React.FC = () => {
                                     letterSpacing: '0.06em',
                                   }}
                                 >
-                                  PJ · ${(Number(c.limit?.amount || 0) / 100).toFixed(0)} LIM
+                                  BIZ · ${(Number(c.limit?.amount || 0) / 100).toFixed(0)} LIM
                                 </span>
                                 {isLocked && (
                                   <span
@@ -3511,7 +3520,7 @@ export const BusinessAccountApp: React.FC = () => {
                                       gap: '4px',
                                     }}
                                   >
-                                    <Lock size={10} /> Bloqueado
+                                    <Lock size={10} /> Locked
                                   </span>
                                 )}
                               </div>
@@ -3535,7 +3544,7 @@ export const BusinessAccountApp: React.FC = () => {
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', textAlign: 'left' }}>
                                   <div style={{ minWidth: 0, paddingRight: 10 }}>
                                     <div style={{ fontSize: '9px', color: 'rgba(255, 255, 255, 0.78)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 2 }}>
-                                      PORTADOR
+                                      CARDHOLDER
                                     </div>
                                     <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#FFFFFF', letterSpacing: '0.03em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textShadow: '0 1px 4px rgba(0,0,0,0.35)' }}>
                                       {c.configuration?.displayName || holder}
@@ -3543,7 +3552,7 @@ export const BusinessAccountApp: React.FC = () => {
                                   </div>
                                   <div style={{ textAlign: 'right', flexShrink: 0 }}>
                                     <div style={{ fontSize: '9px', color: 'rgba(255, 255, 255, 0.78)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 2 }}>
-                                      VALIDADE
+                                      EXPIRES
                                     </div>
                                     <div style={{ fontSize: '12px', fontWeight: 600, color: '#FFFFFF', fontFamily: 'var(--font-mono)', textShadow: '0 1px 4px rgba(0,0,0,0.35)' }}>
                                       {exp}
@@ -3572,7 +3581,7 @@ export const BusinessAccountApp: React.FC = () => {
                       >
                         {cards.map((c, idx) => {
                           const selected = idx === activeCardIndex;
-                          const label = c.configuration?.displayName || getHolderName(c.userId).split(' ')[0] || `Cartão ${idx + 1}`;
+                          const label = c.configuration?.displayName || getHolderName(c.userId).split(' ')[0] || `Card ${idx + 1}`;
                           return (
                             <button
                               key={c.id}
@@ -3617,7 +3626,7 @@ export const BusinessAccountApp: React.FC = () => {
                         transition: 'opacity 0.14s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)',
                       }}
                     >
-                      {/* 4 Circular Quick Actions: Detalhes · Bloquear · Novo · Ajustes */}
+                      {/* 4 Circular Quick Actions: Details · Lock · New · Settings */}
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, width: '100%', padding: '2px 0' }}>
                         <button
                           type="button"
@@ -3631,7 +3640,7 @@ export const BusinessAccountApp: React.FC = () => {
                           <div className="quick-action-circle-btn">
                             <Eye size={20} />
                           </div>
-                          <span className="quick-action-label">Detalhes</span>
+                          <span className="quick-action-label">Details</span>
                         </button>
 
                         <button
@@ -3652,7 +3661,7 @@ export const BusinessAccountApp: React.FC = () => {
                             {activeCard.status === 'locked' ? <Unlock size={20} color="#60A5FA" /> : <Snowflake size={20} />}
                           </div>
                           <span className="quick-action-label">
-                            {actionBusy === `card-${activeCard.id}` ? '...' : activeCard.status === 'locked' ? 'Desbloquear' : 'Bloquear'}
+                            {actionBusy === `card-${activeCard.id}` ? '...' : activeCard.status === 'locked' ? 'Unlock' : 'Lock'}
                           </span>
                         </button>
 
@@ -3668,7 +3677,7 @@ export const BusinessAccountApp: React.FC = () => {
                           >
                             <Plus size={20} />
                           </div>
-                          <span className="quick-action-label">Novo</span>
+                          <span className="quick-action-label">New</span>
                         </button>
 
                         <button
@@ -3685,23 +3694,23 @@ export const BusinessAccountApp: React.FC = () => {
                           <div className="quick-action-circle-btn">
                             <Settings size={20} />
                           </div>
-                          <span className="quick-action-label">Ajustes</span>
+                          <span className="quick-action-label">Settings</span>
                         </button>
                       </div>
 
-                      {/* 3. Extrato do Cartão (full width matching Home) */}
+                      {/* 3. Card Statement */}
                       <div className="transactions-panel">
                         <div className="transactions-header-row" style={{ marginBottom: 12 }}>
                           <span className="transactions-title">
-                            Extrato · •••• {activeCard.last4 || '0000'}
+                            Statement · •••• {activeCard.last4 || '0000'}
                           </span>
                           <span style={{ fontSize: 11.5, fontWeight: 700, color: '#8c929c' }}>
-                            {activeCardTxs.length} registro{activeCardTxs.length === 1 ? '' : 's'}
+                            {activeCardTxs.length} record{activeCardTxs.length === 1 ? '' : 's'}
                           </span>
                         </div>
                         {activeCardTxs.length === 0 ? (
                           <div style={{ padding: '20px 14px', borderRadius: 16, background: '#171717', border: '1px solid #242424', textAlign: 'center', fontSize: 12.5, color: '#8C929C' }}>
-                            Nenhuma compra registrada no cartão •••• {activeCard.last4 || '0000'} ainda.
+                            No purchases recorded on card •••• {activeCard.last4 || '0000'} yet.
                           </div>
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -3716,7 +3725,7 @@ export const BusinessAccountApp: React.FC = () => {
             </div>
           )}
 
-          {/* ══════════════════════════ PESSOAS (COLABORADORES PJ) ══════════════════════════ */}
+          {/* ══════════════════════════ PEOPLE (TEAM & COLLABORATORS) ══════════════════════════ */}
           {tab === 'team' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 100 }} className="hide-scrollbar">
               {!selectedCompanyId ? (
@@ -3750,10 +3759,10 @@ export const BusinessAccountApp: React.FC = () => {
                   </div>
                   <div>
                     <div style={{ fontSize: 14.5, fontWeight: 700, color: '#FAFAFA' }}>
-                      Ative ou selecione uma empresa PJ
+                      Activate or select a business company
                     </div>
                     <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 4, lineHeight: 1.45 }}>
-                      Conclua o cadastro corporativo para cadastrar colaboradores e emitir cartões para sua equipe.
+                      Complete corporate onboarding to add team members and issue cards to your staff.
                     </div>
                   </div>
                   <button
@@ -3774,12 +3783,12 @@ export const BusinessAccountApp: React.FC = () => {
                       gap: 7,
                     }}
                   >
-                    <Sparkles size={15} /> Ativar Conta PJ
+                    <Sparkles size={15} /> Activate Business Account
                   </button>
                 </div>
               ) : (
                 <>
-                  {/* Resumo rápido de colaboradores e cartões */}
+                  {/* Team & Cards Quick Summary */}
                   <div
                     style={{
                       display: 'grid',
@@ -3795,7 +3804,7 @@ export const BusinessAccountApp: React.FC = () => {
                         padding: '11px 14px',
                       }}
                     >
-                      <div style={{ fontSize: 11, color: '#8C929C', fontWeight: 500 }}>Colaboradores</div>
+                      <div style={{ fontSize: 11, color: '#8C929C', fontWeight: 500 }}>Team Members</div>
                       <div
                         style={{
                           fontSize: 19,
@@ -3816,7 +3825,7 @@ export const BusinessAccountApp: React.FC = () => {
                         padding: '11px 14px',
                       }}
                     >
-                      <div style={{ fontSize: 11, color: '#8C929C', fontWeight: 500 }}>Cartões emitidos</div>
+                      <div style={{ fontSize: 11, color: '#8C929C', fontWeight: 500 }}>Cards Issued</div>
                       <div
                         style={{
                           fontSize: 19,
@@ -3854,7 +3863,7 @@ export const BusinessAccountApp: React.FC = () => {
                       gap: 8,
                     }}
                   >
-                    <UserPlus size={16} /> Adicionar Colaborador
+                    <UserPlus size={16} /> Add Team Member
                   </button>
 
                   {users.length === 0 ? (
@@ -3869,7 +3878,7 @@ export const BusinessAccountApp: React.FC = () => {
                         color: '#8C929C',
                       }}
                     >
-                      Nenhum Authorized User cadastrado nesta empresa ainda.
+                      No Authorized Users added to this company yet.
                     </div>
                   ) : (
                     users.map((u) => {
@@ -3880,14 +3889,14 @@ export const BusinessAccountApp: React.FC = () => {
                       const userCardsCount = cards.filter((c) => c.userId === u.id).length;
                       const cardsLabel =
                         userCardsCount === 0
-                          ? 'Sem cartão'
+                          ? 'No card'
                           : userCardsCount === 1
-                            ? '1 cartão'
-                            : `${userCardsCount} cartões`;
+                            ? '1 card'
+                            : `${userCardsCount} cards`;
                       const rawStatus = String(u.applicationStatus || '').toLowerCase();
                       const statusLabel =
-                        !rawStatus || rawStatus === 'approved' ? 'Ativo' : String(u.applicationStatus);
-                      const isActiveUser = statusLabel === 'Ativo';
+                        !rawStatus || rawStatus === 'approved' ? 'Active' : String(u.applicationStatus);
+                      const isActiveUser = statusLabel === 'Active';
 
                       return (
                         <div
@@ -3992,7 +4001,7 @@ export const BusinessAccountApp: React.FC = () => {
                               flexShrink: 0,
                             }}
                           >
-                            + Cartão
+                            + Card
                           </button>
                         </div>
                       );
@@ -4003,7 +4012,7 @@ export const BusinessAccountApp: React.FC = () => {
             </div>
           )}
 
-          {/* ══════════════════════════ MINHA EMPRESA (ACCOUNT) ══════════════════════════ */}
+          {/* ══════════════════════════ ACCOUNT ══════════════════════════ */}
           {tab === 'account' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingBottom: 100 }} className="hide-scrollbar">
               <div
@@ -4057,7 +4066,7 @@ export const BusinessAccountApp: React.FC = () => {
                       onClick={() => copyText('cid', selectedCompanyId)}
                       style={{ padding: '5px 9px', borderRadius: 8, background: '#242424', border: 'none', color: copiedKey === 'cid' ? '#4ADE80' : '#FAFAFA', fontSize: 11, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}
                     >
-                      {copiedKey === 'cid' ? 'Copiado' : 'Copiar'}
+                      {copiedKey === 'cid' ? 'Copied' : 'Copy'}
                     </button>
                   </div>
                 )}
@@ -4065,14 +4074,14 @@ export const BusinessAccountApp: React.FC = () => {
 
               {[
                 {
-                  title: 'Trocar ou Vincular Empresa PJ',
-                  subtitle: `${allSelectableCompanies.length} empresa(s) disponível(is)`,
+                  title: 'Switch or Link Business Company',
+                  subtitle: `${allSelectableCompanies.length} available compan${allSelectableCompanies.length === 1 ? 'y' : 'ies'}`,
                   icon: <Building2 size={17} color={EMBER} />,
                   onClick: () => setIsCompanySheetOpen(true),
                 },
                 {
-                  title: 'Criar Nova Empresa PJ',
-                  subtitle: 'Registrar empresa aprovada e vincular ao seu login',
+                  title: 'Create New Company',
+                  subtitle: 'Register an approved company and link it to your login',
                   icon: <Plus size={17} color={EMBER} />,
                   onClick: () => {
                     setNewCompanyStep(0);
@@ -4081,14 +4090,14 @@ export const BusinessAccountApp: React.FC = () => {
                   },
                 },
                 {
-                  title: 'Equipe & Authorized Users',
-                  subtitle: `${users.length} colaborador(es) vinculados`,
+                  title: 'People & Authorized Users',
+                  subtitle: `${users.length} linked team member${users.length === 1 ? '' : 's'}`,
                   icon: <Users size={17} color={EMBER} />,
                   onClick: () => setTab('team'),
                 },
                 {
-                  title: 'Onboarding KYB (Rain / Sumsub)',
-                  subtitle: 'Fluxo de verificação corporativa + 4 termos',
+                  title: 'KYB Onboarding (Rain / Sumsub)',
+                  subtitle: 'Corporate verification flow & 4 card terms consents',
                   icon: <Sparkles size={17} color={EMBER} />,
                   onClick: () => {
                     setOnboardingError(null);
@@ -4096,14 +4105,14 @@ export const BusinessAccountApp: React.FC = () => {
                   },
                 },
                 {
-                  title: 'Atualizar Dados Sandbox',
-                  subtitle: 'Recarregar empresa, VAs, contas e cartões da Rain',
+                  title: 'Refresh Sandbox Data',
+                  subtitle: 'Reload company, virtual accounts, payment accounts & cards from Rain',
                   icon: <RefreshCw size={17} color={EMBER} />,
                   onClick: () => loadAll(selectedCompanyId),
                 },
                 {
-                  title: 'Ir para Conta Pessoal (PF)',
-                  subtitle: 'Voltar para o app KorePay Pessoa Física',
+                  title: 'Go to Personal Account',
+                  subtitle: 'Return to the KorePay Personal app',
                   icon: <Wallet size={17} color={EMBER} />,
                   onClick: () => {
                     window.location.href = '/';
@@ -4112,8 +4121,8 @@ export const BusinessAccountApp: React.FC = () => {
                 ...(isAdmin
                   ? [
                       {
-                        title: 'Admin Contas PJ & Colateral',
-                        subtitle: 'Gerenciar saldo por empresa e colateral Base Sepolia',
+                        title: 'Business Admin & Collateral',
+                        subtitle: 'Manage per-company balances and Base Sepolia collateral',
                         icon: <Landmark size={17} color={EMBER} />,
                         onClick: () => {
                           window.location.href = '/admin/business/accounts';
@@ -4181,7 +4190,7 @@ export const BusinessAccountApp: React.FC = () => {
                   cursor: 'pointer',
                 }}
               >
-                <LogOut size={15} /> Sair da Conta
+                <LogOut size={15} /> Sign Out
               </button>
 
               <RainShortDisclosure includeStablecoinNote />
@@ -4189,7 +4198,7 @@ export const BusinessAccountApp: React.FC = () => {
           )}
         </div>
 
-        {/* Bottom Dock (identical to Dashboard.tsx) */}
+        {/* Bottom Dock */}
         <BusinessBottomDock active={tab} onChange={setTab} />
           </>
         )}
@@ -4226,7 +4235,7 @@ export const BusinessAccountApp: React.FC = () => {
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                 <span style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA' }}>
-                  Selecionar Empresa PJ
+                  Select Business Company
                 </span>
                 <button
                   type="button"
@@ -4290,7 +4299,7 @@ export const BusinessAccountApp: React.FC = () => {
                   cursor: 'pointer',
                 }}
               >
-                + Criar Nova Empresa PJ
+                + Create New Company
               </button>
             </div>
           </div>
@@ -4309,7 +4318,7 @@ export const BusinessAccountApp: React.FC = () => {
         onFinalize={handleKybFinalize}
       />
 
-      {/* Modal Centered: Dados do Cartão (Secrets PAN/CVV + Billing Address) */}
+      {/* Modal Centered: Corporate Card Details (Secrets PAN/CVV + Billing Address) */}
       {secretsModalOpen && activeCard && (
         <div
           onClick={() => setSecretsModalOpen(false)}
@@ -4347,8 +4356,8 @@ export const BusinessAccountApp: React.FC = () => {
                   <CreditCard size={18} color="#ff7a29" />
                 </div>
                 <div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: '#FFFFFF' }}>Dados do Cartão PJ</div>
-                  <div style={{ fontSize: 12, color: '#7c828f' }}>Toque para copiar cada campo</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: '#FFFFFF' }}>Corporate Card Details</div>
+                  <div style={{ fontSize: 12, color: '#7c828f' }}>Tap to copy each field</div>
                 </div>
               </div>
               <button
@@ -4362,7 +4371,7 @@ export const BusinessAccountApp: React.FC = () => {
 
             {fetchingSecrets && !cardSecretsById[activeCard.id] ? (
               <div style={{ padding: '36px 0', textAlign: 'center', color: '#8b919e', fontSize: 13 }}>
-                Descriptografando dados confidenciais na Rain Sandbox...
+                Decrypting confidential card data on Rain Sandbox...
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -4375,7 +4384,7 @@ export const BusinessAccountApp: React.FC = () => {
                     <>
                       <div style={{ background: 'rgba(255,255,255,0.035)', padding: '12px 14px', borderRadius: 14 }}>
                         <div style={{ fontSize: 10.5, color: '#7c828f', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginBottom: 5 }}>
-                          Número do Cartão
+                          Card Number
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: 14.5, fontWeight: 700, fontFamily: 'var(--font-mono)', letterSpacing: '0.06em' }}>{panDisplay}</span>
@@ -4384,14 +4393,14 @@ export const BusinessAccountApp: React.FC = () => {
                             onClick={() => copyText('pan', sec?.pan || activeCard.last4 || '')}
                             style={{ background: copiedKey === 'pan' ? 'rgba(34,197,94,0.16)' : 'rgba(255,255,255,0.07)', border: 'none', color: copiedKey === 'pan' ? '#4ade80' : '#e4e6eb', borderRadius: 8, padding: '6px 10px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
                           >
-                            {copiedKey === 'pan' ? 'Copiado' : 'Copiar'}
+                            {copiedKey === 'pan' ? 'Copied' : 'Copy'}
                           </button>
                         </div>
                       </div>
 
                       <div style={{ background: 'rgba(255,255,255,0.035)', padding: '12px 14px', borderRadius: 14 }}>
                         <div style={{ fontSize: 10.5, color: '#7c828f', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginBottom: 5 }}>
-                          Portador
+                          Cardholder
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: 13.5, fontWeight: 700 }}>{holder}</span>
@@ -4400,18 +4409,18 @@ export const BusinessAccountApp: React.FC = () => {
                             onClick={() => copyText('holder', holder)}
                             style={{ background: copiedKey === 'holder' ? 'rgba(34,197,94,0.16)' : 'rgba(255,255,255,0.07)', border: 'none', color: copiedKey === 'holder' ? '#4ade80' : '#e4e6eb', borderRadius: 8, padding: '6px 10px', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}
                           >
-                            {copiedKey === 'holder' ? 'Copiado' : 'Copiar'}
+                            {copiedKey === 'holder' ? 'Copied' : 'Copy'}
                           </button>
                         </div>
                       </div>
 
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                         <div style={{ background: 'rgba(255,255,255,0.035)', padding: '12px 14px', borderRadius: 14 }}>
-                          <div style={{ fontSize: 10.5, color: '#7c828f', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginBottom: 5 }}>Validade</div>
+                          <div style={{ fontSize: 10.5, color: '#7c828f', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginBottom: 5 }}>Expires</div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ fontSize: 15, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{exp}</span>
                             <button type="button" onClick={() => copyText('exp', exp)} style={{ background: 'rgba(255,255,255,0.07)', border: 'none', color: copiedKey === 'exp' ? '#4ade80' : '#e4e6eb', borderRadius: 8, padding: '5px 9px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                              {copiedKey === 'exp' ? 'OK' : 'Copiar'}
+                              {copiedKey === 'exp' ? 'Copied' : 'Copy'}
                             </button>
                           </div>
                         </div>
@@ -4420,7 +4429,7 @@ export const BusinessAccountApp: React.FC = () => {
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ fontSize: 15, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>{sec?.cvc || '•••'}</span>
                             <button type="button" onClick={() => copyText('cvc', sec?.cvc || '')} style={{ background: 'rgba(255,255,255,0.07)', border: 'none', color: copiedKey === 'cvc' ? '#4ade80' : '#e4e6eb', borderRadius: 8, padding: '5px 9px', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>
-                              {copiedKey === 'cvc' ? 'OK' : 'Copiar'}
+                              {copiedKey === 'cvc' ? 'Copied' : 'Copy'}
                             </button>
                           </div>
                         </div>
@@ -4428,12 +4437,12 @@ export const BusinessAccountApp: React.FC = () => {
 
                       <div style={{ background: 'rgba(255,255,255,0.035)', padding: '12px 14px', borderRadius: 14 }}>
                         <div style={{ fontSize: 10.5, color: '#7c828f', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginBottom: 5 }}>
-                          Endereço de Cobrança (Billing)
+                          Billing Address
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                           <span style={{ fontSize: 12, color: '#D4D4D8', lineHeight: 1.4 }}>{companyBillingAddress}</span>
                           <button type="button" onClick={() => copyText('addr', companyBillingAddress)} style={{ background: 'rgba(255,255,255,0.07)', border: 'none', color: copiedKey === 'addr' ? '#4ade80' : '#e4e6eb', borderRadius: 8, padding: '5px 9px', fontSize: 11, fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}>
-                            {copiedKey === 'addr' ? 'OK' : 'Copiar'}
+                            {copiedKey === 'addr' ? 'Copied' : 'Copy'}
                           </button>
                         </div>
                       </div>
@@ -4446,21 +4455,21 @@ export const BusinessAccountApp: React.FC = () => {
         </div>
       )}
 
-      {/* Wizard Modal (2 passos): Ajustes do Cartão (Limite Mensal) */}
+      {/* Wizard Modal (2 steps): Card Settings (Monthly Limit) */}
       {activeCard && (() => {
         const currentLimitUsd = Math.round(Number(activeCard.limit?.amount || 50000) / 100);
         const draftLimitNum = Number(cardLimitDraft || 0);
         const stepMeta = cardLimitStep === 0
           ? {
               icon: <Wallet size={22} />,
-              title: 'Novo limite mensal (USD)',
-              subtitle: `Ajuste o teto de gastos do cartão •••• ${activeCard.last4 || '0000'}.`,
+              title: 'New monthly limit (USD)',
+              subtitle: `Adjust the spending limit for card •••• ${activeCard.last4 || '0000'}.`,
               canProceed: Number.isFinite(draftLimitNum) && draftLimitNum >= 10,
             }
           : {
               icon: <ShieldCheck size={22} />,
-              title: 'Confirmar novo limite',
-              subtitle: 'Verifique a alteração antes de aplicar no cartão.',
+              title: 'Confirm new limit',
+              subtitle: 'Review the change before updating the card.',
               canProceed: Number.isFinite(draftLimitNum) && draftLimitNum >= 10,
             };
 
@@ -4481,8 +4490,8 @@ export const BusinessAccountApp: React.FC = () => {
               if (cardLimitStep === 0) setCardLimitStep(1);
               else handleCardSetLimit(activeCard, draftLimitNum);
             }}
-            submitLabel="Confirmar Limite"
-            busyLabel="Salvando limite..."
+            submitLabel="Confirm Limit"
+            busyLabel="Saving limit..."
           >
             {cardLimitStep === 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -4490,7 +4499,7 @@ export const BusinessAccountApp: React.FC = () => {
                   type="number"
                   min={10}
                   autoFocus
-                  placeholder="Ex: 500"
+                  placeholder="e.g. 500"
                   value={cardLimitDraft}
                   onChange={(e) => setCardLimitDraft(e.target.value)}
                   style={{ ...wizardInputStyle, fontFamily: 'var(--font-mono)', fontSize: 18, fontWeight: 700 }}
@@ -4534,21 +4543,21 @@ export const BusinessAccountApp: React.FC = () => {
                     padding: '4px 0 0',
                   }}
                 >
-                  Gerenciar Equipe PJ
+                  Manage People &amp; Team
                 </button>
               </div>
             ) : (
               <div style={{ background: '#0B0C10', border: '1px solid #252730', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                  <span style={{ color: '#8C929C' }}>Portador</span>
+                  <span style={{ color: '#8C929C' }}>Cardholder</span>
                   <span style={{ color: '#FAFAFA', fontWeight: 600 }}>{getHolderName(activeCard.userId)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                  <span style={{ color: '#8C929C' }}>Cartão</span>
+                  <span style={{ color: '#8C929C' }}>Card</span>
                   <span style={{ color: '#FAFAFA', fontFamily: 'var(--font-mono)' }}>•••• {activeCard.last4 || '0000'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, paddingTop: 6, borderTop: '1px solid #1E2028' }}>
-                  <span style={{ color: '#8C929C' }}>Alteração</span>
+                  <span style={{ color: '#8C929C' }}>Limit change</span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: '#FAFAFA' }}>
                     ${currentLimitUsd.toLocaleString('en-US')} → <span style={{ color: EMBER }}>${draftLimitNum.toLocaleString('en-US')}</span>
                   </span>
@@ -4559,31 +4568,31 @@ export const BusinessAccountApp: React.FC = () => {
         );
       })()}
 
-      {/* Wizard Modal (4 passos): Nova Empresa PJ (Sandbox) */}
+      {/* Wizard Modal (4 steps): Create New Business Company (Sandbox) */}
       {(() => {
         const stepsMeta = [
           {
             icon: <Building2 size={22} />,
-            title: 'Qual é o nome da empresa?',
-            subtitle: 'Razão social ou nome comercial da conta PJ na Sandbox.',
+            title: 'What is the company name?',
+            subtitle: 'Legal or trade name for the Sandbox business account.',
             canProceed: Boolean(newCompanyForm.name.trim()),
           },
           {
             icon: <User size={22} />,
-            title: 'Nome do responsável',
-            subtitle: 'Primeiro nome do representante legal da empresa.',
+            title: "Representative's first name",
+            subtitle: 'First name of the legal representative of the company.',
             canProceed: Boolean(newCompanyForm.firstName.trim()),
           },
           {
             icon: <ShieldCheck size={22} />,
-            title: 'Sobrenome do responsável',
-            subtitle: 'Sobrenome completo do representante (Approved na Sandbox).',
+            title: "Representative's last name",
+            subtitle: 'Full last name (include Approved for instant Sandbox approval).',
             canProceed: Boolean(newCompanyForm.lastName.trim()),
           },
           {
             icon: <Mail size={22} />,
-            title: 'E-mail do representante',
-            subtitle: 'E-mail vinculado ao usuário inicial desta empresa.',
+            title: "Representative's email",
+            subtitle: 'Email linked to the initial user for this company.',
             canProceed: !newCompanyForm.email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(newCompanyForm.email.trim()),
           },
         ];
@@ -4606,13 +4615,13 @@ export const BusinessAccountApp: React.FC = () => {
               if (newCompanyStep < 3) setNewCompanyStep((s) => s + 1);
               else handleCreateCompany();
             }}
-            submitLabel="Criar Empresa na Sandbox"
-            busyLabel="Criando empresa..."
+            submitLabel="Create Company in Sandbox"
+            busyLabel="Creating company..."
           >
             {newCompanyStep === 0 && (
               <input
                 autoFocus
-                placeholder="Ex: KorePay Corp Approved"
+                placeholder="e.g. KorePay Corp Approved"
                 value={newCompanyForm.name}
                 onChange={(e) => setNewCompanyForm({ ...newCompanyForm, name: e.target.value })}
                 style={wizardInputStyle}
@@ -4621,7 +4630,7 @@ export const BusinessAccountApp: React.FC = () => {
             {newCompanyStep === 1 && (
               <input
                 autoFocus
-                placeholder="Primeiro nome"
+                placeholder="First name"
                 value={newCompanyForm.firstName}
                 onChange={(e) => setNewCompanyForm({ ...newCompanyForm, firstName: e.target.value })}
                 style={wizardInputStyle}
@@ -4630,7 +4639,7 @@ export const BusinessAccountApp: React.FC = () => {
             {newCompanyStep === 2 && (
               <input
                 autoFocus
-                placeholder="Sobrenome (ex: SimoesApproved)"
+                placeholder="Last name (e.g. SimoesApproved)"
                 value={newCompanyForm.lastName}
                 onChange={(e) => setNewCompanyForm({ ...newCompanyForm, lastName: e.target.value })}
                 style={wizardInputStyle}
@@ -4641,13 +4650,13 @@ export const BusinessAccountApp: React.FC = () => {
                 <input
                   type="email"
                   autoFocus
-                  placeholder="representante@empresa.com"
+                  placeholder="representative@company.com"
                   value={newCompanyForm.email}
                   onChange={(e) => setNewCompanyForm({ ...newCompanyForm, email: e.target.value })}
                   style={wizardInputStyle}
                 />
                 <div style={{ fontSize: 12, color: '#8C929C', background: '#0B0C10', border: '1px solid #24262E', borderRadius: 12, padding: '9px 12px' }}>
-                  Empresa: <strong style={{ color: '#FAFAFA' }}>{newCompanyForm.name}</strong> · Resp.:{' '}
+                  Company: <strong style={{ color: '#FAFAFA' }}>{newCompanyForm.name}</strong> · Rep:{' '}
                   <strong style={{ color: '#FAFAFA' }}>{newCompanyForm.firstName} {newCompanyForm.lastName}</strong>
                 </div>
               </div>
@@ -4656,25 +4665,25 @@ export const BusinessAccountApp: React.FC = () => {
         );
       })()}
 
-      {/* Wizard Modal (3 passos): Adicionar Funcionário */}
+      {/* Wizard Modal (3 steps): Add Team Member */}
       {(() => {
         const stepsMeta = [
           {
             icon: <User size={22} />,
-            title: 'Qual é o primeiro nome?',
-            subtitle: 'Informe o nome do colaborador que fará parte da equipe PJ.',
+            title: 'What is their first name?',
+            subtitle: 'Enter the first name of the team member joining your company.',
             canProceed: Boolean(addUserForm.firstName.trim()),
           },
           {
             icon: <UserPlus size={22} />,
-            title: 'Qual é o sobrenome?',
-            subtitle: 'Sobrenome completo do colaborador (na Sandbox é aprovado automaticamente).',
+            title: 'What is their last name?',
+            subtitle: 'Full last name (automatically approved in Sandbox).',
             canProceed: Boolean(addUserForm.lastName.trim()),
           },
           {
             icon: <Mail size={22} />,
-            title: 'Qual é o e-mail corporativo?',
-            subtitle: 'Usado para identificar o portador na emissão dos cartões.',
+            title: 'What is their work email?',
+            subtitle: 'Used to identify the cardholder when issuing corporate cards.',
             canProceed: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(addUserForm.email.trim()),
           },
         ];
@@ -4697,13 +4706,13 @@ export const BusinessAccountApp: React.FC = () => {
               if (addUserStep < 2) setAddUserStep((s) => s + 1);
               else handleAddUserOnly();
             }}
-            submitLabel="Adicionar Funcionário"
-            busyLabel="Adicionando..."
+            submitLabel="Add Team Member"
+            busyLabel="Adding..."
           >
             {addUserStep === 0 && (
               <input
                 autoFocus
-                placeholder="Ex: Maria"
+                placeholder="e.g. Maria"
                 value={addUserForm.firstName}
                 onChange={(e) => setAddUserForm({ ...addUserForm, firstName: e.target.value })}
                 style={wizardInputStyle}
@@ -4712,7 +4721,7 @@ export const BusinessAccountApp: React.FC = () => {
             {addUserStep === 1 && (
               <input
                 autoFocus
-                placeholder="Ex: SilvaApproved"
+                placeholder="e.g. SilvaApproved"
                 value={addUserForm.lastName}
                 onChange={(e) => setAddUserForm({ ...addUserForm, lastName: e.target.value })}
                 style={wizardInputStyle}
@@ -4723,13 +4732,13 @@ export const BusinessAccountApp: React.FC = () => {
                 <input
                   type="email"
                   autoFocus
-                  placeholder="colaborador@empresa.com"
+                  placeholder="member@company.com"
                   value={addUserForm.email}
                   onChange={(e) => setAddUserForm({ ...addUserForm, email: e.target.value })}
                   style={wizardInputStyle}
                 />
                 <div style={{ fontSize: 12, color: '#8C929C', background: '#0B0C10', border: '1px solid #24262E', borderRadius: 12, padding: '9px 12px' }}>
-                  Colaborador: <strong style={{ color: '#FAFAFA' }}>{addUserForm.firstName} {addUserForm.lastName}</strong>
+                  Team member: <strong style={{ color: '#FAFAFA' }}>{addUserForm.firstName} {addUserForm.lastName}</strong>
                 </div>
               </div>
             )}
@@ -4737,7 +4746,7 @@ export const BusinessAccountApp: React.FC = () => {
         );
       })()}
 
-      {/* Wizard Modal (7 passos): Cadastrar Banco EUA / Offramp USD */}
+      {/* Wizard Modal (7 steps): Add US Bank / USD Offramp */}
       {(() => {
         const routingDigits = offrampForm.routingNumber.replace(/\D/g, '');
         const accountDigits = offrampForm.accountNumber.replace(/\D/g, '');
@@ -4746,44 +4755,44 @@ export const BusinessAccountApp: React.FC = () => {
         const stepsMeta = [
           {
             icon: <Landmark size={22} />,
-            title: 'Apelido da conta',
-            subtitle: 'Ex: Mercury Checking, Chase Business.',
+            title: 'Account nickname',
+            subtitle: 'e.g. Mercury Checking, Chase Business.',
             canProceed: Boolean(offrampForm.nickname.trim()),
           },
           {
             icon: <ArrowUpRight size={22} />,
-            title: 'Trilho de transferência',
-            subtitle: 'Escolha como deseja receber os dólares nos EUA.',
+            title: 'Payment rail',
+            subtitle: 'Choose how you want to receive USD in the US.',
             canProceed: true,
           },
           {
             icon: <Building2 size={22} />,
-            title: 'Tipo da conta bancária',
-            subtitle: 'Selecione o tipo da conta americana de destino.',
+            title: 'Bank account type',
+            subtitle: 'Select the destination US bank account type.',
             canProceed: true,
           },
           {
             icon: <User size={22} />,
-            title: 'Nome do beneficiário',
-            subtitle: 'Razão social da empresa ou nome completo do titular.',
+            title: 'Beneficiary name',
+            subtitle: 'Company legal name or full account holder name.',
             canProceed: Boolean(offrampForm.beneficiaryName.trim()),
           },
           {
             icon: <KeyRound size={22} />,
             title: 'Routing Number (ABA)',
-            subtitle: 'Código bancário americano com exatamente 9 dígitos.',
+            subtitle: '9-digit US bank routing number.',
             canProceed: /^\d{9}$/.test(routingDigits),
           },
           {
             icon: <CreditCard size={22} />,
             title: 'Account Number',
-            subtitle: 'Número da conta bancária americana (4 a 17 dígitos).',
+            subtitle: 'US bank account number (4 to 17 digits).',
             canProceed: /^\d{4,17}$/.test(accountDigits),
           },
           {
             icon: <Wallet size={22} />,
-            title: 'Carteira de devolução (Refund)',
-            subtitle: 'Endereço EVM na rede Base (0x...) para retorno caso o saque seja devolvido.',
+            title: 'Refund wallet address',
+            subtitle: 'EVM address on Base (0x...) in case a withdrawal is returned.',
             canProceed: validRefund,
           },
         ];
@@ -4806,13 +4815,13 @@ export const BusinessAccountApp: React.FC = () => {
               if (offrampStep < 6) setOfframpStep((s) => s + 1);
               else handleCreateOfframpSetup();
             }}
-            submitLabel="Salvar Conta e Criar Rota"
-            busyLabel="Criando rota..."
+            submitLabel="Save Account & Create Route"
+            busyLabel="Creating route..."
           >
             {offrampStep === 0 && (
               <input
                 autoFocus
-                placeholder="Ex: Mercury Checking"
+                placeholder="e.g. Mercury Checking"
                 value={offrampForm.nickname}
                 onChange={(e) => setOfframpForm({ ...offrampForm, nickname: e.target.value })}
                 style={wizardInputStyle}
@@ -4821,8 +4830,8 @@ export const BusinessAccountApp: React.FC = () => {
             {offrampStep === 1 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {[
-                  { id: 'ach' as const, label: 'ACH (Doméstico EUA)', desc: 'Liquidação padrão bancária americana sem tarifa de wire' },
-                  { id: 'wire' as const, label: 'Wire (Doméstico EUA)', desc: 'Transferência interbancária americana para valores maiores' },
+                  { id: 'ach' as const, label: 'ACH (US Domestic)', desc: 'Standard US bank settlement with no wire fee' },
+                  { id: 'wire' as const, label: 'Wire (US Domestic)', desc: 'US interbank transfer for larger amounts' },
                 ].map((opt) => {
                   const sel = offrampForm.rail === opt.id;
                   return (
@@ -4845,8 +4854,8 @@ export const BusinessAccountApp: React.FC = () => {
             {offrampStep === 2 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {[
-                  { id: 'checking' as const, label: 'Checking (Conta Corrente)', desc: 'Conta operacional padrão para empresas e recebimentos' },
-                  { id: 'savings' as const, label: 'Savings (Poupança)', desc: 'Conta bancária de reserva nos Estados Unidos' },
+                  { id: 'checking' as const, label: 'Checking Account', desc: 'Standard operating account for businesses and payouts' },
+                  { id: 'savings' as const, label: 'Savings Account', desc: 'US reserve bank account' },
                 ].map((opt) => {
                   const sel = offrampForm.bankAccountType === opt.id;
                   return (
@@ -4869,7 +4878,7 @@ export const BusinessAccountApp: React.FC = () => {
             {offrampStep === 3 && (
               <input
                 autoFocus
-                placeholder="Nome da empresa ou beneficiário"
+                placeholder="Company or beneficiary name"
                 value={offrampForm.beneficiaryName}
                 onChange={(e) => setOfframpForm({ ...offrampForm, beneficiaryName: e.target.value })}
                 style={wizardInputStyle}
@@ -4908,7 +4917,7 @@ export const BusinessAccountApp: React.FC = () => {
                 />
                 <div style={{ fontSize: 11.5, color: '#8C929C', background: '#0B0C10', border: '1px solid #24262E', borderRadius: 12, padding: '10px 12px', lineHeight: 1.5 }}>
                   <div><strong style={{ color: '#FAFAFA' }}>{offrampForm.nickname}</strong> · {offrampForm.rail.toUpperCase()} ({offrampForm.bankAccountType})</div>
-                  <div>Routing: <span style={{ fontFamily: 'var(--font-mono)', color: '#D4D4D8' }}>{routingDigits}</span> · Conta: <span style={{ fontFamily: 'var(--font-mono)', color: '#D4D4D8' }}>••••{accountDigits.slice(-4)}</span></div>
+                  <div>Routing: <span style={{ fontFamily: 'var(--font-mono)', color: '#D4D4D8' }}>{routingDigits}</span> · Account: <span style={{ fontFamily: 'var(--font-mono)', color: '#D4D4D8' }}>••••{accountDigits.slice(-4)}</span></div>
                 </div>
               </div>
             )}
@@ -4916,7 +4925,7 @@ export const BusinessAccountApp: React.FC = () => {
         );
       })()}
 
-      {/* Wizard Modal (Multi-passo) + Card Wallet: Emitir Cartão Corporativo */}
+      {/* Wizard Modal (Multi-step) + Card Wallet: Issue Corporate Card */}
       {isCardModalOpen && cardModalStep === 'form' && (() => {
         type CardStepKey = 'holder_select' | 'first_name' | 'last_name' | 'email' | 'display_name' | 'limit' | 'confirm';
         const stepKeys: CardStepKey[] = [
@@ -4931,49 +4940,49 @@ export const BusinessAccountApp: React.FC = () => {
 
         const holderDisplay = cardMode === 'existing'
           ? getHolderName(selectedUserIdForCard)
-          : `${cardAuthForm.firstName} ${cardAuthForm.lastName}`.trim() || 'Novo Colaborador';
+          : `${cardAuthForm.firstName} ${cardAuthForm.lastName}`.trim() || 'New Team Member';
 
         const metaByKey: Record<CardStepKey, { icon: React.ReactNode; title: string; subtitle: string; canProceed: boolean }> = {
           holder_select: {
             icon: <Users size={22} />,
-            title: 'Quem será o portador?',
-            subtitle: 'Selecione um colaborador existente ou cadastre um novo.',
+            title: 'Who will hold this card?',
+            subtitle: 'Select an existing team member or add a new one.',
             canProceed: cardMode === 'new' || Boolean(selectedUserIdForCard),
           },
           first_name: {
             icon: <User size={22} />,
-            title: 'Primeiro nome do portador',
-            subtitle: 'Nome do colaborador autorizado a usar este cartão.',
+            title: "Cardholder's first name",
+            subtitle: 'First name of the authorized user for this card.',
             canProceed: Boolean(cardAuthForm.firstName.trim()),
           },
           last_name: {
             icon: <UserPlus size={22} />,
-            title: 'Sobrenome do portador',
-            subtitle: 'Sobrenome completo (na Sandbox é aprovado automaticamente).',
+            title: "Cardholder's last name",
+            subtitle: 'Full last name (automatically approved in Sandbox).',
             canProceed: Boolean(cardAuthForm.lastName.trim()),
           },
           email: {
             icon: <Mail size={22} />,
-            title: 'E-mail do portador',
-            subtitle: 'Endereço corporativo vinculado ao usuário do cartão.',
+            title: "Cardholder's email",
+            subtitle: 'Corporate email linked to the card user.',
             canProceed: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cardAuthForm.email.trim()),
           },
           display_name: {
             icon: <CreditCard size={22} />,
-            title: 'Nome exibido no cartão',
-            subtitle: 'Como este cartão aparecerá identificado no app.',
+            title: 'Card label',
+            subtitle: 'How this card will be labeled in the app.',
             canProceed: Boolean(cardAuthForm.displayName.trim()),
           },
           limit: {
             icon: <Wallet size={22} />,
-            title: 'Limite mensal do cartão',
-            subtitle: 'Teto de gastos renovado a cada 30 dias (USD).',
+            title: 'Monthly card limit',
+            subtitle: 'Spending limit renewed every 30 days (USD).',
             canProceed: Number(cardAuthForm.limitUsd) >= 10,
           },
           confirm: {
             icon: <ShieldCheck size={22} />,
-            title: 'Revise e confirme',
-            subtitle: 'Aceite o acordo para emitir o cartão corporativo imediatamente.',
+            title: 'Review and confirm',
+            subtitle: 'Accept the agreement to issue the corporate card immediately.',
             canProceed: cardAuthForm.acceptedAgreement && (cardMode === 'existing' ? Boolean(selectedUserIdForCard) : Boolean(cardAuthForm.firstName.trim() && cardAuthForm.email.trim())),
           },
         };
@@ -4998,8 +5007,8 @@ export const BusinessAccountApp: React.FC = () => {
               if (!isLast) setCardWizardStep((s) => s + 1);
               else handleIssueCardSubmit();
             }}
-            submitLabel="Emitir Cartão"
-            busyLabel="Emitindo cartão..."
+            submitLabel="Issue Card"
+            busyLabel="Issuing card..."
           >
             {curKey === 'holder_select' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -5019,7 +5028,7 @@ export const BusinessAccountApp: React.FC = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    Colaborador Existente
+                    Existing Member
                   </button>
                   <button
                     type="button"
@@ -5036,7 +5045,7 @@ export const BusinessAccountApp: React.FC = () => {
                       cursor: 'pointer',
                     }}
                   >
-                    Novo Colaborador
+                    New Member
                   </button>
                 </div>
 
@@ -5062,7 +5071,7 @@ export const BusinessAccountApp: React.FC = () => {
                   </div>
                 ) : (
                   <div style={{ fontSize: 12.5, color: '#8C929C', background: '#0B0C10', border: '1px solid #24262E', borderRadius: 12, padding: '11px 13px' }}>
-                    Nos próximos passos você informará o nome, sobrenome e e-mail do novo portador.
+                    In the next steps you will enter the new cardholder's first name, last name, and email.
                   </div>
                 )}
               </div>
@@ -5071,7 +5080,7 @@ export const BusinessAccountApp: React.FC = () => {
             {curKey === 'first_name' && (
               <input
                 autoFocus
-                placeholder="Ex: João"
+                placeholder="e.g. John"
                 value={cardAuthForm.firstName}
                 onChange={(e) => setCardAuthForm({ ...cardAuthForm, firstName: e.target.value })}
                 style={wizardInputStyle}
@@ -5081,7 +5090,7 @@ export const BusinessAccountApp: React.FC = () => {
             {curKey === 'last_name' && (
               <input
                 autoFocus
-                placeholder="Ex: PereiraApproved"
+                placeholder="e.g. SilvaApproved"
                 value={cardAuthForm.lastName}
                 onChange={(e) => setCardAuthForm({ ...cardAuthForm, lastName: e.target.value })}
                 style={wizardInputStyle}
@@ -5092,7 +5101,7 @@ export const BusinessAccountApp: React.FC = () => {
               <input
                 type="email"
                 autoFocus
-                placeholder="portador@empresa.com"
+                placeholder="cardholder@company.com"
                 value={cardAuthForm.email}
                 onChange={(e) => setCardAuthForm({ ...cardAuthForm, email: e.target.value })}
                 style={wizardInputStyle}
@@ -5102,7 +5111,7 @@ export const BusinessAccountApp: React.FC = () => {
             {curKey === 'display_name' && (
               <input
                 autoFocus
-                placeholder="Ex: KorePay Marketing"
+                placeholder="e.g. KorePay Marketing"
                 value={cardAuthForm.displayName}
                 onChange={(e) => setCardAuthForm({ ...cardAuthForm, displayName: e.target.value })}
                 style={wizardInputStyle}
@@ -5148,15 +5157,15 @@ export const BusinessAccountApp: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div style={{ background: '#0B0C10', border: '1px solid #24262E', borderRadius: 14, padding: 13, display: 'flex', flexDirection: 'column', gap: 7, fontSize: 12.5 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8C929C' }}>Portador</span>
+                    <span style={{ color: '#8C929C' }}>Cardholder</span>
                     <span style={{ color: '#FAFAFA', fontWeight: 600 }}>{holderDisplay}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8C929C' }}>Nome no cartão</span>
+                    <span style={{ color: '#8C929C' }}>Card label</span>
                     <span style={{ color: '#FAFAFA', fontWeight: 600 }}>{cardAuthForm.displayName}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8C929C' }}>Limite mensal</span>
+                    <span style={{ color: '#8C929C' }}>Monthly limit</span>
                     <span style={{ color: EMBER, fontFamily: 'var(--font-mono)', fontWeight: 700 }}>${Number(cardAuthForm.limitUsd || 0).toLocaleString('en-US')} USD</span>
                   </div>
                 </div>
@@ -5213,7 +5222,7 @@ export const BusinessAccountApp: React.FC = () => {
         );
       })()}
 
-      {/* Modal Centered: Card Wallet (Resultado após emissão) */}
+      {/* Modal Centered: Card Wallet (Post-issuance result) */}
       {isCardModalOpen && cardModalStep === 'wallet' && walletCard && (
         <div
           onClick={() => setIsCardModalOpen(false)}
@@ -5267,7 +5276,7 @@ export const BusinessAccountApp: React.FC = () => {
                   <span style={{ fontSize: 11, fontWeight: 700, color: '#FF9E75' }}>CARD WALLET</span>
                   <span style={{ fontSize: 12, fontFamily: 'monospace' }}>•••• {walletCard.last4 || '0000'}</span>
                 </div>
-                <div style={{ fontSize: 11, color: '#A1A1AA' }}>Limite Mensal</div>
+                <div style={{ fontSize: 11, color: '#A1A1AA' }}>Monthly Limit</div>
                 <div style={{ fontSize: 28, fontWeight: 700, marginTop: 2 }}>
                   ${(Number(walletCard.limit?.amount || 0) / 100).toFixed(2)}
                 </div>
@@ -5313,7 +5322,7 @@ export const BusinessAccountApp: React.FC = () => {
                   }}
                 >
                   <Snowflake size={14} color="#38BDF8" />
-                  {walletCard.status === 'locked' ? 'Desbloquear' : 'Bloquear'}
+                  {walletCard.status === 'locked' ? 'Unlock' : 'Lock'}
                 </button>
               </div>
             </div>

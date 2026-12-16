@@ -195,26 +195,26 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
   const [step, setStep] = useState<Step>('welcome');
 
   const [companyInfo, setCompanyInfo] = useState({
-    country: 'United States',
-    state: 'Delaware',
-    name: 'Acme Global Corp',
-    entityId: 'DE-9482710',
-    taxId: '88-4920194',
-    website: 'https://acmeglobal.io',
+    country: 'Brazil',
+    state: 'São Paulo',
+    name: 'KorePay Tecnologia Ltda',
+    entityId: '35240819283',
+    taxId: '45.123.456/0001-89',
+    website: 'https://korepay.us.com',
   });
 
   const [companyAddress, setCompanyAddress] = useState({
-    country: 'United States',
-    line1: '1209 Orange Street',
-    line2: 'Suite 400',
-    state: 'DE',
-    city: 'Wilmington',
-    zip: '19801',
+    country: 'Brazil',
+    line1: 'Av. Paulista, 1374',
+    line2: 'Suite 1100',
+    state: 'SP',
+    city: 'São Paulo',
+    zip: '01310-100',
   });
 
   const [companyContact, setCompanyContact] = useState({
-    phone: '+1 (302) 555-0192',
-    email: 'finance@acmeglobal.io',
+    phone: '+55 11 98765-4321',
+    email: 'finance@korepay.us.com',
   });
 
   const [autoApproveSandbox, setAutoApproveSandbox] = useState(false);
@@ -276,7 +276,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
       setCreatedApp(app);
       setStep('documents');
     } catch (err: any) {
-      setLocalError(err?.message || 'Erro ao enviar aplicação corporativa na Rain.');
+      setLocalError(err?.message || 'Failed to submit corporate application to Rain.');
     } finally {
       setCreatingApp(false);
     }
@@ -290,7 +290,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
       const updated = await onRefreshApplication(createdApp.id);
       setCreatedApp((prev) => (prev ? { ...prev, ...updated } : updated));
     } catch (err: any) {
-      setLocalError(err?.message || 'Erro ao consultar status na Rain.');
+      setLocalError(err?.message || 'Failed to fetch application status from Rain.');
     } finally {
       setRefreshingStatus(false);
     }
@@ -372,7 +372,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
           marginBottom: '8px',
         }}
       >
-        Modo Sandbox Rain
+        Rain Sandbox Mode
       </div>
       <div
         className="biz-kyb-mode-grid"
@@ -401,10 +401,10 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
           }}
         >
           <div style={{ fontSize: '12px', fontWeight: 700, color: !autoApproveSandbox ? '#FF9E75' : '#E4E4E7' }}>
-            Fluxo Real Rain / Sumsub
+            Live Rain / Sumsub Flow
           </div>
           <div style={{ fontSize: '11px', color: '#8C929C', marginTop: '2px', lineHeight: 1.35 }}>
-            Sem &quot;Approved&quot; — gera links reais (/kyb + UBO)
+            No &quot;Approved&quot; suffix — generates real (/kyb + UBO) links
           </div>
         </button>
 
@@ -427,10 +427,10 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
           }}
         >
           <div style={{ fontSize: '12px', fontWeight: 700, color: autoApproveSandbox ? '#6EE7B7' : '#E4E4E7' }}>
-            Aprovação Instantânea
+            Instant Sandbox Approval
           </div>
           <div style={{ fontSize: '11px', color: '#8C929C', marginTop: '2px', lineHeight: 1.35 }}>
-            Com &quot;Approved&quot; — aprova na hora p/ testar VA/cartão
+            Appends &quot;Approved&quot; — instant approval for VA &amp; card testing
           </div>
         </button>
       </div>
@@ -538,7 +538,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
           </div>
           <button
             onClick={onClose}
-            aria-label="Fechar modal"
+            aria-label="Close modal"
             style={{
               background: 'rgba(255,255,255,0.05)',
               border: '1px solid rgba(255,255,255,0.08)',
@@ -642,7 +642,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
             <div className="biz-kyb-mobile-stepper">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#FF9E75' }}>
-                  Passo {currentSidebarIndex + 1} de {SIDEBAR_STEPS.length}
+                  Step {currentSidebarIndex + 1} of {SIDEBAR_STEPS.length}
                 </span>
                 <span style={{ fontSize: '12px', color: '#E4E4E7', fontWeight: 600 }}>
                   {SIDEBAR_STEPS[currentSidebarIndex]?.label}
@@ -800,7 +800,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                         />
                       </div>
                       <div>
-                        <label style={labelStyle}>Entity ID</label>
+                        <label style={labelStyle}>Registration Number (NIRE / Entity ID)</label>
                         <input
                           className="biz-kyb-input"
                           style={inputStyle}
@@ -809,7 +809,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                         />
                       </div>
                       <div>
-                        <label style={labelStyle}>Tax ID / EIN</label>
+                        <label style={labelStyle}>Tax ID (CNPJ / EIN)</label>
                         <input
                           className="biz-kyb-input"
                           style={inputStyle}
@@ -886,7 +886,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                           />
                         </div>
                         <div>
-                          <label style={labelStyle}>Zip Code</label>
+                          <label style={labelStyle}>Postal Code (CEP)</label>
                           <input
                             className="biz-kyb-input"
                             style={inputStyle}
@@ -987,11 +987,11 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                         >
                           <option value="Passport">Passport</option>
                           <option value="Driver License">Driver License</option>
-                          <option value="National ID">National ID (RG / CNH)</option>
+                          <option value="National ID">National ID</option>
                         </select>
                       </div>
                       <div>
-                        <label style={labelStyle}>Modo de Criação</label>
+                        <label style={labelStyle}>Creation Mode</label>
                         <div
                           style={{
                             ...inputStyle,
@@ -1001,7 +1001,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                             color: autoApproveSandbox ? '#6EE7B7' : '#FF9E75',
                           }}
                         >
-                          <span>{autoApproveSandbox ? 'Sandbox Instantâneo' : 'Links Reais Rain/Sumsub'}</span>
+                          <span>{autoApproveSandbox ? 'Instant Sandbox' : 'Live Rain / Sumsub Links'}</span>
                           <UserCheck size={16} color={autoApproveSandbox ? '#34D399' : '#FF854F'} />
                         </div>
                       </div>
@@ -1027,7 +1027,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                           Rain / Sumsub Verification
                         </h3>
                         <p style={{ fontSize: '12px', color: '#A1A1AA', marginTop: '4px', lineHeight: 1.45, marginBottom: 0 }}>
-                          Links assinados ao vivo retornados por <code style={{ color: '#FF9E75' }}>POST /issuing/applications/company</code>.
+                          Live signed links returned by <code style={{ color: '#FF9E75' }}>POST /issuing/applications/company</code>.
                         </p>
                       </div>
                       <button
@@ -1051,7 +1051,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                         }}
                       >
                         <RefreshCw size={13} className={refreshingStatus ? 'spin' : undefined} />
-                        Atualizar Status
+                        Refresh Status
                       </button>
                     </div>
 
@@ -1116,14 +1116,14 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                           }}
                         >
                           {companyAppStatus === 'approved'
-                            ? 'Aprovado'
+                            ? 'Approved'
                             : companyKybUrl
-                            ? 'Link real pronto'
+                            ? 'Live link ready'
                             : companyStatusBadge.label}
                         </span>
                       </div>
                       <p style={{ fontSize: '12px', color: '#A1A1AA', margin: 0, lineHeight: 1.45 }}>
-                        Abre o fluxo hospedado da Rain/Sumsub (/kyb) para envio dos documentos societários da empresa.
+                        Opens the hosted Rain/Sumsub flow (/kyb) to upload corporate formation documents.
                       </p>
 
                       {companyAppStatus === 'approved' ? (
@@ -1137,7 +1137,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                             color: '#6EE7B7',
                           }}
                         >
-                          <Check size={14} /> Company KYB aprovado automaticamente no Sandbox
+                          <Check size={14} /> Company KYB automatically approved in Sandbox
                         </div>
                       ) : companyKybUrl ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1163,7 +1163,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                             }}
                           >
                             <ExternalLink size={13} />
-                            {openedLinks.company ? 'Reabrir Link KYB (/kyb)' : 'Abrir Link KYB da Empresa (/kyb)'}
+                            {openedLinks.company ? 'Reopen KYB Link (/kyb)' : 'Open Company KYB Link (/kyb)'}
                           </button>
                           <button
                             type="button"
@@ -1184,12 +1184,12 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                             }}
                           >
                             {copiedUrlKey === 'company-kyb' ? <Check size={13} /> : <Copy size={13} />}
-                            {copiedUrlKey === 'company-kyb' ? 'Copiado' : 'Copiar URL'}
+                            {copiedUrlKey === 'company-kyb' ? 'Copied' : 'Copy URL'}
                           </button>
                         </div>
                       ) : (
                         <div style={{ fontSize: '12px', color: '#FBBF24', lineHeight: 1.45 }}>
-                          Status atual na Rain: <strong>{companyStatusBadge.label}</strong>. Caso o link ainda esteja sendo gerado pela Rain, clique em <strong>Atualizar Status</strong> acima.
+                          Current Rain status: <strong>{companyStatusBadge.label}</strong>. If the link is still being provisioned by Rain, click <strong>Refresh Status</strong> above.
                         </div>
                       )}
                     </div>
@@ -1224,7 +1224,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                             </span>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                               <span style={{ fontSize: '11px', color: '#34D399', fontWeight: 600 }}>
-                                Sem selfie obrigatória
+                                No selfie required
                               </span>
                               <span
                                 style={{
@@ -1242,8 +1242,8 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                             </div>
                           </div>
                           <p style={{ fontSize: '12px', color: '#A1A1AA', margin: 0, lineHeight: 1.45 }}>
-                            Cada UBO envia seu documento de identidade pelo seu{' '}
-                            <code style={{ color: '#FF9E75' }}>applicationCompletionLink</code> individual.
+                            Each UBO submits their identity document via their individual{' '}
+                            <code style={{ color: '#FF9E75' }}>applicationCompletionLink</code>.
                           </p>
 
                           {uboStatusLower === 'approved' ? (
@@ -1257,7 +1257,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                                 color: '#6EE7B7',
                               }}
                             >
-                              <Check size={14} /> UBO aprovado
+                              <Check size={14} /> UBO approved
                             </div>
                           ) : uboUrl ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1288,7 +1288,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                                 }}
                               >
                                 <ExternalLink size={13} />
-                                {wasOpened ? 'Reabrir Verificação do UBO' : 'Abrir Verificação do UBO'}
+                                {wasOpened ? 'Reopen UBO Verification' : 'Open UBO Verification'}
                               </button>
                               <button
                                 type="button"
@@ -1309,12 +1309,12 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                                 }}
                               >
                                 {copiedUrlKey === `ubo-${uboId}` ? <Check size={13} /> : <Copy size={13} />}
-                                {copiedUrlKey === `ubo-${uboId}` ? 'Copiado' : 'Copiar URL'}
+                                {copiedUrlKey === `ubo-${uboId}` ? 'Copied' : 'Copy URL'}
                               </button>
                             </div>
                           ) : (
                             <div style={{ fontSize: '12px', color: '#A1A1AA' }}>
-                              Status do UBO: <strong>{ubo.applicationStatus || 'pending'}</strong> (sem link pendente).
+                              UBO status: <strong>{ubo.applicationStatus || 'pending'}</strong> (no pending link).
                             </div>
                           )}
                         </div>
@@ -1408,15 +1408,15 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                 >
                   {creatingApp ? (
                     <>
-                      <Loader2 size={15} className="spin" /> Enviando para Rain...
+                      <Loader2 size={15} className="spin" /> Submitting to Rain...
                     </>
                   ) : step === 'officer' ? (
                     <>
-                      {createdApp ? 'Ver Links Rain / Sumsub' : 'Enviar & Gerar Links'} <ArrowRight size={15} />
+                      {createdApp ? 'View Rain / Sumsub Links' : 'Submit & Generate Links'} <ArrowRight size={15} />
                     </>
                   ) : currentSidebarIndex === SIDEBAR_STEPS.length - 1 ? (
                     <>
-                      Continuar para Termos <ArrowRight size={15} />
+                      Continue to Terms <ArrowRight size={15} />
                     </>
                   ) : (
                     <>
@@ -1586,7 +1586,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                   await onFinalize(targetId, fullPayload);
                   setStep('congratulations');
                 } catch (err: any) {
-                  setLocalError(err?.message || 'Erro ao ativar conta PJ.');
+                  setLocalError(err?.message || 'Failed to activate business account.');
                 }
               }}
               className="biz-kyb-btn"
@@ -1602,7 +1602,7 @@ export const BusinessOnboardingModal: React.FC<BusinessOnboardingModalProps> = (
                 cursor: allTermsChecked && !submitting ? 'pointer' : 'not-allowed',
               }}
             >
-              {submitting ? 'Ativando conta...' : 'Accept & Activate Account'}
+              {submitting ? 'Activating account...' : 'Accept & Activate Account'}
             </button>
           </div>
         )}

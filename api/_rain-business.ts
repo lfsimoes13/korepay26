@@ -100,7 +100,7 @@ function decryptRainSecret(encData: string, encIv: string, hbytes: Buffer): stri
 
 async function ensureBusinessUserRow(userId: string, email: string): Promise<SupabaseUserRow> {
   if (!SUPABASE_URL || !SUPABASE_KEY) {
-    throw new Error('Supabase não configurado no servidor.');
+    throw new Error('Supabase is not configured on the server.');
   }
   const cleanId = String(userId || '').trim();
   const cleanEmail = String(email || '').trim().toLowerCase();
@@ -159,7 +159,7 @@ async function ensureBusinessUserRow(userId: string, email: string): Promise<Sup
   });
   if (!insRes.ok) {
     const errText = await insRes.text().catch(() => '');
-    throw new Error(`Falha ao criar conta do usuário no banco: ${errText || insRes.status}`);
+    throw new Error(`Failed to create user account in database: ${errText || insRes.status}`);
   }
   const inserted = await insRes.json().catch(() => []);
   const row = Array.isArray(inserted) && inserted[0] ? inserted[0] : insertPayload;
@@ -183,14 +183,14 @@ async function linkCompanyToUser(
         .filter((c: any) => c && typeof c.id === 'string' && c.id.trim())
         .map((c: any) => ({
           id: String(c.id).trim(),
-          name: String(c.name || `Empresa ${String(c.id).slice(0, 6)}`),
+          name: String(c.name || `Company ${String(c.id).slice(0, 6)}`),
           linkedAt: String(c.linkedAt || new Date().toISOString()),
         }))
     : [];
 
   const cleanCompanyId = String(companyId).trim();
   const prevEntry = existingList.find((c) => c.id === cleanCompanyId);
-  const cleanName = String(companyName || prevEntry?.name || `Empresa ${cleanCompanyId.slice(0, 6)}`).trim();
+  const cleanName = String(companyName || prevEntry?.name || `Company ${cleanCompanyId.slice(0, 6)}`).trim();
   const nextEntry: LinkedBusinessEntry = {
     id: cleanCompanyId,
     name: cleanName,
@@ -214,7 +214,7 @@ async function linkCompanyToUser(
   );
   if (!patchRes.ok) {
     const errText = await patchRes.text().catch(() => '');
-    throw new Error(`Falha ao vincular Company ID: ${errText || patchRes.status}`);
+    throw new Error(`Failed to link Company ID: ${errText || patchRes.status}`);
   }
 
   return { primaryCompanyId: cleanCompanyId, companies };
@@ -415,7 +415,7 @@ export async function scanBusinessTronDeposits() {
                 companyId: cid,
                 type: 'tron_deposit',
                 amountUsd: Number(tx.amount.toFixed(2)),
-                note: 'Depósito USDT (TRON TRC-20)',
+                note: 'USDT Deposit (TRON TRC-20)',
                 refId: tx.txId,
                 actor: 'cron-sweeper',
               },
@@ -519,7 +519,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   if (!RAIN_SBX_KEY) {
-    return res.status(500).json({ error: 'RAIN_VA_API_KEY não configurada.' });
+    return res.status(500).json({ error: 'RAIN_VA_API_KEY is not configured.' });
   }
 
   const action = String(req.query.action || req.body?.action || '').trim();
@@ -543,7 +543,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               const cid = String(c.id).trim();
               return {
                 id: cid,
-                name: String(c.name || `Empresa ${cid.slice(0, 6)}`),
+                name: String(c.name || `Company ${cid.slice(0, 6)}`),
                 linkedAt: String(c.linkedAt || new Date().toISOString()),
                 tronDepositAddress: getCompanyTronWallet(cid).address,
               };
@@ -554,7 +554,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         companies = [
           {
             id: primaryFromField,
-            name: `Empresa ${primaryFromField.slice(0, 6)}`,
+            name: `Company ${primaryFromField.slice(0, 6)}`,
             linkedAt: new Date().toISOString(),
             tronDepositAddress: getCompanyTronWallet(primaryFromField).address,
           },
@@ -574,7 +574,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               const cid = String(c.id).trim();
               return {
                 id: cid,
-                name: c.name || `Empresa ${cid.slice(0, 6)}`,
+                name: c.name || `Company ${cid.slice(0, 6)}`,
                 status: c.applicationStatus || 'approved',
                 tronDepositAddress: getCompanyTronWallet(cid).address,
               };
@@ -598,19 +598,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const cleanCompanyId = String(req.body?.companyId || '').trim();
       if (!cleanCompanyId) {
-        return res.status(400).json({ error: 'companyId é obrigatório.' });
+        return res.status(400).json({ error: 'companyId is required.' });
       }
       const archivedIds = await fetchArchivedBizCompanyIds();
       if (archivedIds.has(cleanCompanyId)) {
-        return res.status(404).json({ error: 'Empresa removida/arquivada do sandbox.' });
+        return res.status(404).json({ error: 'Company has been removed/archived from sandbox.' });
       }
       let cleanCompanyName = String(req.body?.companyName || '').trim();
       if (!cleanCompanyName) {
         const compRes = await rainFetch(`/issuing/companies/${encodeURIComponent(cleanCompanyId)}`);
         if (!compRes.ok) {
-          return res.status(compRes.status).json(compRes.data || { error: 'Empresa não encontrada na Rain.' });
+          return res.status(compRes.status).json(compRes.data || { error: 'Company not found on Rain.' });
         }
-        cleanCompanyName = compRes.data?.name || `Empresa ${cleanCompanyId.slice(0, 6)}`;
+        cleanCompanyName = compRes.data?.name || `Company ${cleanCompanyId.slice(0, 6)}`;
       }
 
       const linked = await linkCompanyToUser(auth.userId, auth.email, cleanCompanyId, cleanCompanyName);
@@ -755,7 +755,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           companyId: cleanCompanyId,
           type: isDebit ? 'admin_debit' : 'admin_credit',
           amountUsd: Number(signedAmount.toFixed(2)),
-          note: String(note || (isDebit ? 'Ajuste admin (débito)' : 'Crédito administrativo PJ')).trim(),
+          note: String(note || (isDebit ? 'Admin adjustment (debit)' : 'Business admin credit')).trim(),
           actor: admin.email || admin.userId,
         },
         `biz_adj_${cleanCompanyId}_${Date.now()}`
@@ -925,10 +925,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'get-company-application') {
       const companyId = String(req.query.companyId || req.body?.companyId || '').trim();
-      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      if (!companyId) return res.status(400).json({ error: 'companyId is required.' });
       const archivedIds = await fetchArchivedBizCompanyIds();
       if (archivedIds.has(companyId)) {
-        return res.status(404).json({ error: 'Empresa removida/arquivada do sandbox.' });
+        return res.status(404).json({ error: 'Company has been removed/archived from sandbox.' });
       }
       const r = await rainFetch(`/issuing/applications/company/${encodeURIComponent(companyId)}`);
       return res.status(r.status).json(r.data);
@@ -953,10 +953,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'get-company') {
       const companyId = String(req.query.companyId || req.body?.companyId || '').trim();
-      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      if (!companyId) return res.status(400).json({ error: 'companyId is required.' });
       const archivedIds = await fetchArchivedBizCompanyIds();
       if (archivedIds.has(companyId)) {
-        return res.status(404).json({ error: 'Empresa removida/arquivada do sandbox.' });
+        return res.status(404).json({ error: 'Company has been removed/archived from sandbox.' });
       }
       const [compRes, routesRes, usersRes, cardsRes, txsRes, ledgerRecords] = await Promise.all([
         rainFetch(`/issuing/companies/${encodeURIComponent(companyId)}`),
@@ -995,7 +995,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'add-company-user') {
       const { companyId, firstName = 'Auth', lastName = 'UserApproved', email } = req.body || {};
-      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      if (!companyId) return res.status(400).json({ error: 'companyId is required.' });
       const safeLast = ensureApprovedSuffix(lastName, 'UserApproved');
       const r = await rainFetch(`/issuing/companies/${encodeURIComponent(companyId)}/users`, {
         method: 'POST',
@@ -1022,7 +1022,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'create-company-va') {
       const { companyId, destinationAddress = '0x1234567890abcdef1234567890abcdef12345678' } = req.body || {};
-      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      if (!companyId) return res.status(400).json({ error: 'companyId is required.' });
       const r = await rainFetch('/payment-routes', {
         method: 'POST',
         body: JSON.stringify({
@@ -1040,7 +1040,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'list-payment-accounts') {
       const companyId = String(req.query.companyId || req.body?.companyId || '').trim();
-      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      if (!companyId) return res.status(400).json({ error: 'companyId is required.' });
       const r = await rainFetch(`/payment-accounts?companyId=${encodeURIComponent(companyId)}`);
       if (!r.ok) return res.status(r.status).json(r.data);
       const list = Array.isArray(r.data) ? r.data : (Array.isArray(r.data?.paymentAccounts) ? r.data.paymentAccounts : []);
@@ -1050,7 +1050,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'create-payment-account') {
       const {
         companyId,
-        nickname = 'Conta Bancária EUA',
+        nickname = 'US Bank Account',
         rail = 'ach',
         bankAccountType = 'checking',
         beneficiaryType = 'business',
@@ -1062,9 +1062,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         beneficiaryAddress,
         thirdParty = false,
       } = req.body || {};
-      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      if (!companyId) return res.status(400).json({ error: 'companyId is required.' });
       if (!accountNumber || !routingNumber) {
-        return res.status(400).json({ error: 'accountNumber e routingNumber (9 dígitos) são obrigatórios.' });
+        return res.status(400).json({ error: 'accountNumber and routingNumber (9 digits) are required.' });
       }
 
       const addr = beneficiaryAddress || {
@@ -1119,10 +1119,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         refundAddress = '0x1234567890abcdef1234567890abcdef12345678',
       } = req.body || {};
       if (!companyId || !paymentAccountId) {
-        return res.status(400).json({ error: 'companyId e paymentAccountId são obrigatórios.' });
+        return res.status(400).json({ error: 'companyId and paymentAccountId are required.' });
       }
       if (!/^0x[a-fA-F0-9]{40}$/.test(String(refundAddress || '').trim())) {
-        return res.status(400).json({ error: 'refundAddress deve ser um endereço EVM válido (0x...).' });
+        return res.status(400).json({ error: 'refundAddress must be a valid EVM address (0x...).' });
       }
       const r = await rainFetch('/payment-routes', {
         method: 'POST',
@@ -1150,7 +1150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       let targetUserId = String(userId || '').trim();
       if (!targetUserId) {
         if (!companyId) {
-          return res.status(400).json({ error: 'userId ou companyId é obrigatório.' });
+          return res.status(400).json({ error: 'userId or companyId is required.' });
         }
         const uRes = await rainFetch(`/issuing/users?companyId=${encodeURIComponent(companyId)}&limit=10`);
         const list = Array.isArray(uRes.data) ? uRes.data : [];
@@ -1161,7 +1161,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         targetUserId = (approved || list[0])?.id || '';
       }
       if (!targetUserId) {
-        return res.status(404).json({ error: 'Nenhum usuário aprovado encontrado nesta empresa.' });
+        return res.status(404).json({ error: 'No approved user found in this company.' });
       }
       const r = await rainFetch(`/issuing/users/${encodeURIComponent(targetUserId)}/cards`, {
         method: 'POST',
@@ -1177,7 +1177,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'get-card-secrets') {
       const cardId = String(req.query.cardId || req.body?.cardId || '').trim();
-      if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
+      if (!cardId) return res.status(400).json({ error: 'cardId is required.' });
 
       const { hbytes, encryptedSessionId } = createRainSandboxSession();
       const secretsRes = await fetch(`${RAIN_SBX_URL}/issuing/cards/${encodeURIComponent(cardId)}/secrets`, {
@@ -1194,13 +1194,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const secretsData = await secretsRes.json().catch(() => ({}));
       if (!secretsRes.ok) {
         return res.status(secretsRes.status).json({
-          error: secretsData?.message || 'Erro ao consultar secrets na Rain Sandbox',
+          error: secretsData?.message || 'Error fetching card secrets on Rain Sandbox',
           details: secretsData,
         });
       }
 
       if (!secretsData?.encryptedPan?.data || !secretsData?.encryptedCvc?.data) {
-        return res.status(502).json({ error: 'Resposta de secrets incompleta da Rain.' });
+        return res.status(502).json({ error: 'Incomplete secrets response from Rain.' });
       }
 
       const pan = decryptRainSecret(secretsData.encryptedPan.data, secretsData.encryptedPan.iv, hbytes);
@@ -1211,7 +1211,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'update-card') {
       const { cardId, status, limitAmount } = req.body || {};
       const cleanCardId = String(cardId || '').trim();
-      if (!cleanCardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
+      if (!cleanCardId) return res.status(400).json({ error: 'cardId is required.' });
       const patchBody: Record<string, unknown> = {};
       if (status === 'active' || status === 'locked') {
         patchBody.status = status;
@@ -1220,7 +1220,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         patchBody.limit = { amount: Number(limitAmount), frequency: 'per30DayPeriod' };
       }
       if (Object.keys(patchBody).length === 0) {
-        return res.status(400).json({ error: 'Informe status (active/locked) ou limitAmount > 0.' });
+        return res.status(400).json({ error: 'Provide status (active/locked) or limitAmount > 0.' });
       }
       const r = await rainFetch(`/issuing/cards/${encodeURIComponent(cleanCardId)}`, {
         method: 'PATCH',
@@ -1232,7 +1232,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (action === 'simulate-va-deposit') {
       const { paymentRouteId, companyId, direction = 'onramp', amount = '100', memo } = req.body || {};
       const cleanRouteId = String(paymentRouteId || '').trim();
-      if (!cleanRouteId) return res.status(400).json({ error: 'paymentRouteId é obrigatório.' });
+      if (!cleanRouteId) return res.status(400).json({ error: 'paymentRouteId is required.' });
       const r = await rainFetch('/simulate/payment-routes', {
         method: 'POST',
         body: JSON.stringify({
@@ -1254,8 +1254,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               note: memo
                 ? String(memo)
                 : isOfframp
-                  ? 'Saque USD (Offramp ACH/Wire)'
-                  : 'Depósito USD via Virtual Account',
+                  ? 'USD Withdrawal (ACH / Wire Offramp)'
+                  : 'USD Deposit via Virtual Account',
               refId: `sim_${cleanRouteId}_${Date.now()}`,
             },
             `biz_sim_${cleanCompanyId}_${Date.now()}`
@@ -1272,11 +1272,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!auth) return;
 
       const companyId = String(req.body?.companyId || req.query.companyId || '').trim();
-      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      if (!companyId) return res.status(400).json({ error: 'companyId is required.' });
 
       const archivedIds = await fetchArchivedBizCompanyIds();
       if (archivedIds.has(companyId)) {
-        return res.status(404).json({ error: 'Empresa removida/arquivada do sandbox.' });
+        return res.status(404).json({ error: 'Company has been removed/archived from sandbox.' });
       }
 
       const { address, privateKeyHex } = getCompanyTronWallet(companyId);
@@ -1293,7 +1293,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               companyId,
               type: 'tron_deposit',
               amountUsd: Number(tx.amount.toFixed(2)),
-              note: 'Depósito USDT (TRON TRC-20)',
+              note: 'USDT Deposit (TRON TRC-20)',
               refId: tx.txId,
               actor: auth.email || auth.userId,
             },
@@ -1338,8 +1338,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    return res.status(400).json({ error: 'Ação inválida.' });
+    return res.status(400).json({ error: 'Invalid action.' });
   } catch (err: any) {
-    return res.status(500).json({ error: err?.message || 'Erro interno.' });
+    return res.status(500).json({ error: err?.message || 'Internal server error.' });
   }
 }
