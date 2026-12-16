@@ -864,19 +864,74 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         body: JSON.stringify(payload),
       });
 
-      const tronDepositAddress = r.ok && r.data?.id ? getCompanyTronWallet(String(r.data.id)).address : undefined;
-
-      if (r.ok && r.data?.id && auth?.userId) {
+      let responseData = r.data;
+      if (
+        r.ok &&
+        r.data?.id &&
+        !r.data.applicationCompletionLink &&
+        !r.data.applicationExternalVerificationLink &&
+        b.autoApproveSandbox === false
+      ) {
         try {
-          await linkCompanyToUser(auth.userId, auth.email || fallbackEmail, r.data.id, r.data.name || companyTitle);
-          return res.status(r.status).json({ ...r.data, tronDepositAddress, linkedToUser: true });
-        } catch (linkErr: any) {
-          console.error('[business-create-company] Link warning:', linkErr?.message);
-          return res.status(r.status).json({ ...r.data, tronDepositAddress, linkedToUser: false, linkError: linkErr?.message });
+          const appStatusRes = await rainFetch(`/issuing/applications/company/${encodeURIComponent(String(r.data.id))}`);
+          if (appStatusRes.ok && appStatusRes.data && typeof appStatusRes.data === 'object') {
+            responseData = {
+              ...r.data,
+              applicationStatus: appStatusRes.data.applicationStatus ?? r.data.applicationStatus,
+              applicationReason: appStatusRes.data.applicationReason ?? r.data.applicationReason,
+              applicationCompletionLink:
+                appStatusRes.data.applicationCompletionLink || r.data.applicationCompletionLink,
+              applicationExternalVerificationLink:
+                appStatusRes.data.applicationExternalVerificationLink || r.data.applicationExternalVerificationLink,
+              ultimateBeneficialOwners:
+                Array.isArray(appStatusRes.data.ultimateBeneficialOwners) &&
+                appStatusRes.data.ultimateBeneficialOwners.length > 0
+                  ? appStatusRes.data.ultimateBeneficialOwners
+                  : r.data.ultimateBeneficialOwners,
+            };
+          }
+        } catch (appFetchErr: any) {
+          console.warn('[business-create-company] Application link fetch warning:', appFetchErr?.message);
         }
       }
 
-      return res.status(r.status).json(tronDepositAddress ? { ...r.data, tronDepositAddress } : r.data);
+      const tronDepositAddress =
+        r.ok && responseData?.id ? getCompanyTronWallet(String(responseData.id)).address : undefined;
+
+      if (r.ok && responseData?.id && auth?.userId) {
+        try {
+          await linkCompanyToUser(
+            auth.userId,
+            auth.email || fallbackEmail,
+            responseData.id,
+            responseData.name || companyTitle
+          );
+          return res.status(r.status).json({ ...responseData, tronDepositAddress, linkedToUser: true });
+        } catch (linkErr: any) {
+          console.error('[business-create-company] Link warning:', linkErr?.message);
+          return res.status(r.status).json({
+            ...responseData,
+            tronDepositAddress,
+            linkedToUser: false,
+            linkError: linkErr?.message,
+          });
+        }
+      }
+
+      return res
+        .status(r.status)
+        .json(tronDepositAddress ? { ...responseData, tronDepositAddress } : responseData);
+    }
+
+    if (action === 'get-company-application') {
+      const companyId = String(req.query.companyId || req.body?.companyId || '').trim();
+      if (!companyId) return res.status(400).json({ error: 'companyId é obrigatório.' });
+      const archivedIds = await fetchArchivedBizCompanyIds();
+      if (archivedIds.has(companyId)) {
+        return res.status(404).json({ error: 'Empresa removida/arquivada do sandbox.' });
+      }
+      const r = await rainFetch(`/issuing/applications/company/${encodeURIComponent(companyId)}`);
+      return res.status(r.status).json(r.data);
     }
 
     if (action === 'list-companies') {

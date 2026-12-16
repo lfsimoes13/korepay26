@@ -38,7 +38,11 @@ import {
   X,
 } from 'lucide-react';
 import { RainShortDisclosure } from './RainDisclosures';
-import { BusinessOnboardingModal, type BusinessOnboardingPayload } from './BusinessOnboardingModal';
+import {
+  BusinessOnboardingModal,
+  type BusinessOnboardingPayload,
+  type CreatedCorporateApplication,
+} from './BusinessOnboardingModal';
 import { BusinessStepWizardModal, wizardInputStyle, wizardOptionCardStyle } from './BusinessStepWizardModal';
 import { LEGAL_DOCUMENTS, type LegalDocument } from '../constants/legalAgreements';
 
@@ -1083,68 +1087,89 @@ export const BusinessAccountApp: React.FC = () => {
     }
   };
 
-  const handleKybOnboardingComplete = async (payload: BusinessOnboardingPayload) => {
-    setOnboardingSubmitting(true);
+  const handleKybSubmitApplication = async (
+    payload: BusinessOnboardingPayload
+  ): Promise<CreatedCorporateApplication> => {
     setOnboardingError(null);
+    const toIso2 = (raw?: string, fallback = 'US') => {
+      const s = String(raw || '').trim();
+      if (/^[a-z]{2}$/i.test(s)) return s.toUpperCase();
+      if (/brazil|brasil/i.test(s)) return 'BR';
+      if (/united states|usa|eua/i.test(s)) return 'US';
+      return fallback;
+    };
+
     try {
-      const { companyInfo, companyAddress, companyContact, officer } = payload;
+      const { companyInfo, companyAddress, companyContact, officer, autoApproveSandbox } = payload;
+      const addrCountry = toIso2(companyAddress.country, 'US');
+      const entityCountry = toIso2(companyInfo.country, addrCountry);
+      const issueCountry = toIso2(officer.issuingCountry, 'US');
       const addrObj = {
         line1: companyAddress.line1 || '1209 Orange Street',
         city: companyAddress.city || 'Wilmington',
         region: companyAddress.state || 'DE',
         postalCode: companyAddress.zip || '19801',
-        countryCode: 'US',
+        countryCode: addrCountry,
       };
       const phoneDigits = (companyContact.phone || '').replace(/\D/g, '').slice(-10) || '3025550192';
       const personEmail = companyContact.email?.trim() || userEmail || `biz-${Date.now()}@korepay.com`;
+      const rawCompName = companyInfo.name.trim() || 'Acme Global Corp';
+      const rawLastName = officer.lastName.trim() || 'Simoes';
+      const safeCompName = autoApproveSandbox
+        ? rawCompName
+        : (rawCompName.replace(/\s*approved\b/gi, '').trim() || 'Acme Global Corp');
+      const safeLastName = autoApproveSandbox
+        ? rawLastName
+        : (rawLastName.replace(/\s*approved\b/gi, '').trim() || 'Simoes');
 
       const res = await callBusinessApi('business-create-company', {
-        name: companyInfo.name.trim() || 'KorePay Business Approved',
+        name: safeCompName,
+        autoApproveSandbox,
         address: addrObj,
         entity: {
-          name: companyInfo.name.trim() || 'KorePay Business Approved',
+          name: safeCompName,
           type: 'llc',
           registrationNumber: companyInfo.entityId || `REG-${Date.now().toString().slice(-6)}`,
           taxId: companyInfo.taxId || '88-4920194',
-          countryOfIncorporation: 'US',
+          countryOfIncorporation: entityCountry,
           website: companyInfo.website || 'https://korepay.us.com',
           description: 'Software and financial technology services',
         },
         initialUser: {
           firstName: officer.firstName || 'Lucas',
-          lastName: officer.lastName || 'SimoesApproved',
+          lastName: safeLastName,
           email: personEmail,
           phoneCountryCode: '1',
           phoneNumber: phoneDigits,
           birthDate: officer.dob || '1992-05-14',
           address: addrObj,
           nationalId: '123456789',
-          countryOfIssue: 'US',
+          countryOfIssue: issueCountry,
         },
         representatives: [
           {
             firstName: officer.firstName || 'Lucas',
-            lastName: officer.lastName || 'SimoesApproved',
+            lastName: safeLastName,
             email: personEmail,
             phoneCountryCode: '1',
             phoneNumber: phoneDigits,
             birthDate: officer.dob || '1992-05-14',
             address: addrObj,
             nationalId: '123456789',
-            countryOfIssue: 'US',
+            countryOfIssue: issueCountry,
           },
         ],
         ultimateBeneficialOwners: [
           {
             firstName: officer.firstName || 'Lucas',
-            lastName: officer.lastName || 'SimoesApproved',
+            lastName: safeLastName,
             email: personEmail,
             phoneCountryCode: '1',
             phoneNumber: phoneDigits,
             birthDate: officer.dob || '1992-05-14',
             address: addrObj,
             nationalId: '123456789',
-            countryOfIssue: 'US',
+            countryOfIssue: issueCountry,
           },
         ],
       });
@@ -1153,8 +1178,35 @@ export const BusinessAccountApp: React.FC = () => {
         throw new Error(res?.error || res?.message || 'Não foi possível criar a empresa na Rain.');
       }
 
-      await loadAll(res.id);
-      showToast(`Empresa "${res.name || companyInfo.name}" ativada!`);
+      return res as CreatedCorporateApplication;
+    } catch (err: any) {
+      const msg = err?.message || 'Erro ao enviar aplicação corporativa na Sandbox.';
+      setOnboardingError(msg);
+      throw err;
+    }
+  };
+
+  const handleKybRefreshApplication = async (companyId: string): Promise<CreatedCorporateApplication> => {
+    setOnboardingError(null);
+    try {
+      const res = await callBusinessApi('business-get-company-application', { companyId });
+      if (!res?.id) {
+        throw new Error(res?.error || res?.message || 'Erro ao consultar status da aplicação.');
+      }
+      return res as CreatedCorporateApplication;
+    } catch (err: any) {
+      const msg = err?.message || 'Erro ao atualizar status na Rain.';
+      setOnboardingError(msg);
+      throw err;
+    }
+  };
+
+  const handleKybFinalize = async (companyId: string, payload: BusinessOnboardingPayload) => {
+    setOnboardingSubmitting(true);
+    setOnboardingError(null);
+    try {
+      await loadAll(companyId);
+      showToast(`Empresa "${payload.companyInfo.name}" configurada com sucesso!`);
     } catch (err: any) {
       const msg = err?.message || 'Erro ao ativar conta PJ na Sandbox.';
       setOnboardingError(msg);
@@ -3896,7 +3948,9 @@ export const BusinessAccountApp: React.FC = () => {
         defaultEmail={userEmail}
         submitting={onboardingSubmitting}
         submitError={onboardingError}
-        onComplete={handleKybOnboardingComplete}
+        onSubmitApplication={handleKybSubmitApplication}
+        onRefreshApplication={handleKybRefreshApplication}
+        onFinalize={handleKybFinalize}
       />
 
       {/* Modal Centered: Dados do Cartão (Secrets PAN/CVV + Billing Address) */}
