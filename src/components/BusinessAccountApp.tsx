@@ -1485,11 +1485,6 @@ export const BusinessAccountApp: React.FC = () => {
     }, 110);
   };
 
-  // Gate 1: Require Privy login before anything
-  if (ready && !authenticated) {
-    return <BusinessPrivyLoginScreen />;
-  }
-
   // Saldo isolado exclusivo desta conta PJ (nunca exibe o colateral global da plataforma)
   const companyBalanceUsd = Number(company?.companyBalance?.availableUsd ?? 0);
 
@@ -1684,17 +1679,376 @@ export const BusinessAccountApp: React.FC = () => {
     setTab(nextTab);
   };
 
+  // Gate 1: Require Privy login before anything (placed after all hooks)
+  if (ready && !authenticated) {
+    return <BusinessPrivyLoginScreen />;
+  }
+
+  const isBootstrapping = !ready || loadingInit;
+  const needsCompanyOnboarding = !isBootstrapping && !selectedCompanyId;
+
   return (
     <div className="kast-backdrop">
       <div className="kast-phone-frame" style={{ background: '#090909' }}>
         <div className="kast-dynamic-island" style={{ zIndex: 10 }} />
 
-        {tab === 'home' && <div className="kp-home-ambient-glow" aria-hidden="true" />}
+        {(tab === 'home' || needsCompanyOnboarding) && <div className="kp-home-ambient-glow" aria-hidden="true" />}
 
-        <div
-          className="kast-screen tab-slide-fade"
-          style={{ zIndex: 2, display: 'flex', flexDirection: 'column' }}
-        >
+        {isBootstrapping ? (
+          <div
+            className="kast-screen"
+            style={{
+              zIndex: 2,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 14,
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 14,
+                background: 'rgba(255, 107, 43, 0.14)',
+                border: '1px solid rgba(255, 107, 43, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: EMBER,
+              }}
+            >
+              <Loader2 size={22} className="spin" />
+            </div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: '#FAFAFA' }}>
+              Verificando sua Conta PJ...
+            </div>
+            <div style={{ fontSize: 12, color: '#71717A' }}>
+              Checando empresas vinculadas à sua conta KorePay
+            </div>
+          </div>
+        ) : needsCompanyOnboarding ? (
+          <div
+            className="kast-screen tab-slide-fade hide-scrollbar"
+            style={{
+              zIndex: 2,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 18,
+              paddingBottom: 28,
+            }}
+          >
+            {/* Top Bar */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                paddingTop: 6,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 11,
+                    background: 'rgba(255, 107, 43, 0.16)',
+                    border: '1px solid rgba(255, 107, 43, 0.36)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: EMBER,
+                    flexShrink: 0,
+                  }}
+                >
+                  <Building2 size={17} />
+                </div>
+                <span style={{ fontSize: 14.5, fontWeight: 700, color: '#FAFAFA', letterSpacing: '-0.01em' }}>
+                  KorePay Business
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => logout()}
+                style={{
+                  padding: '6px 11px',
+                  borderRadius: 999,
+                  background: '#171717',
+                  border: '1px solid #2A2A2A',
+                  color: '#A1A1AA',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+              >
+                <LogOut size={12} /> Sair
+              </button>
+            </div>
+
+            {/* Middle Content: Connected Badge + Hero + 3-Row Info Surface */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div
+                style={{
+                  alignSelf: 'flex-start',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  padding: '5px 11px',
+                  borderRadius: 999,
+                  background: '#141518',
+                  border: '1px solid #26282D',
+                  fontSize: 11.5,
+                  color: '#D4D4D8',
+                  maxWidth: '100%',
+                }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: '#22C55E',
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  Conta conectada: <strong style={{ color: '#FAFAFA' }}>{userEmail || 'KorePay PF'}</strong>
+                </span>
+              </div>
+
+              <div>
+                <h1
+                  style={{
+                    margin: 0,
+                    fontSize: 23,
+                    fontWeight: 700,
+                    color: '#FAFAFA',
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1.2,
+                  }}
+                >
+                  Abra sua Conta Global PJ
+                </h1>
+                <p
+                  style={{
+                    margin: '8px 0 0',
+                    fontSize: 13,
+                    color: '#9CA3AF',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  Sua conta KorePay já está autenticada. Inicie o cadastro empresarial (KYB) para criar e vincular
+                  sua empresa com saldo, carteira TRON e cartões separados da sua conta PF.
+                </p>
+              </div>
+
+              {/* Compact 3-Row Info Surface (zero cards-inside-cards) */}
+              <div
+                style={{
+                  background: '#141518',
+                  border: '1px solid #242428',
+                  borderRadius: 16,
+                  overflow: 'hidden',
+                }}
+              >
+                {[
+                  {
+                    icon: <Landmark size={16} color={EMBER} />,
+                    title: 'Recebimentos TRON (TRC-20) & USD',
+                    desc: 'Carteira USDT exclusiva da empresa e Conta Virtual americana (ACH & Wire).',
+                  },
+                  {
+                    icon: <CreditCard size={16} color={EMBER} />,
+                    title: 'Cartões Visa Corporativos',
+                    desc: 'Emissão de cartões virtuais para sócios e colaboradores com limite individual.',
+                  },
+                  {
+                    icon: <Users size={16} color={EMBER} />,
+                    title: 'Gestão de Pessoas',
+                    desc: 'Authorized Users e extrato corporativo totalmente isolados da conta pessoal.',
+                  },
+                ].map((item, idx) => (
+                  <div
+                    key={item.title}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 12,
+                      padding: '13px 15px',
+                      borderBottom: idx < 2 ? '1px solid #202126' : 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 9,
+                        background: 'rgba(255, 107, 43, 0.12)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        marginTop: 1,
+                      }}
+                    >
+                      {item.icon}
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: '#FAFAFA' }}>{item.title}</div>
+                      <div style={{ fontSize: 11.5, color: '#8C929C', marginTop: 2, lineHeight: 1.4 }}>
+                        {item.desc}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {error && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    background: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.3)',
+                    color: '#FCA5A5',
+                    fontSize: 12,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}
+                >
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    onClick={() => loadAll()}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#FAFAFA',
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                      flexShrink: 0,
+                    }}
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom CTAs */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                type="button"
+                onClick={openKybFlow}
+                style={{
+                  width: '100%',
+                  height: 48,
+                  borderRadius: 14,
+                  background: EMBER,
+                  border: 'none',
+                  color: '#FFFFFF',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                }}
+              >
+                <Sparkles size={16} /> Começar cadastro PJ (KYB)
+              </button>
+
+              {isAdmin && sandboxCompanies.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setIsCompanySheetOpen(true)}
+                  style={{
+                    width: '100%',
+                    height: 40,
+                    borderRadius: 12,
+                    background: '#171717',
+                    border: '1px solid #2A2A2A',
+                    color: '#E4E4E7',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Vincular empresa sandbox ({sandboxCompanies.length})
+                </button>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 16,
+                  paddingTop: 2,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.location.href = '/';
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#8C929C',
+                    fontSize: 12,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    textUnderlineOffset: 3,
+                  }}
+                >
+                  Voltar para Conta Pessoal (PF)
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.location.href = '/admin/business/accounts';
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#FF9E75',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                      textUnderlineOffset: 3,
+                    }}
+                  >
+                    Admin PJ
+                  </button>
+                )}
+              </div>
+
+              <RainShortDisclosure includeStablecoinNote />
+            </div>
+          </div>
+        ) : (
+          <>
+            <div
+              className="kast-screen tab-slide-fade"
+              style={{ zIndex: 2, display: 'flex', flexDirection: 'column' }}
+            >
           {/* ── Header: Non-Home vs Home (mirrors Dashboard.tsx) ── */}
           {tab !== 'home' ? (
             <div
@@ -3837,6 +4191,8 @@ export const BusinessAccountApp: React.FC = () => {
 
         {/* Bottom Dock (identical to Dashboard.tsx) */}
         <BusinessBottomDock active={tab} onChange={setTab} />
+          </>
+        )}
 
         {/* Company Switcher Bottom Sheet inside Phone Frame */}
         {isCompanySheetOpen && (
