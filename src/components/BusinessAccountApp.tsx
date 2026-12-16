@@ -131,6 +131,7 @@ interface CompanyDetails {
   name: string;
   status?: string;
   applicationStatus?: string;
+  tronDepositAddress?: string;
   address?: {
     line1?: string;
     line2?: string;
@@ -171,6 +172,7 @@ interface CompanySummary {
   id: string;
   name: string;
   status?: string;
+  tronDepositAddress?: string;
 }
 
 const EMBER = '#FF6B2B';
@@ -832,6 +834,8 @@ export const BusinessAccountApp: React.FC = () => {
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [company, setCompany] = useState<CompanyDetails | null>(null);
   const [paymentAccounts, setPaymentAccounts] = useState<RainPaymentAccount[]>([]);
+  const [receiveMethod, setReceiveMethod] = useState<'tron' | 'va'>('tron');
+  const [checkingTron, setCheckingTron] = useState(false);
 
   // Card Carousel & Secrets & Settings (PF Parity)
   const [activeCardIndex, setActiveCardIndex] = useState(0);
@@ -1010,7 +1014,11 @@ export const BusinessAccountApp: React.FC = () => {
         localStorage.setItem(STORAGE_COMPANY_KEY, targetId);
         await fetchCompanyDetails(targetId);
       } else {
+        try {
+          localStorage.removeItem(STORAGE_COMPANY_KEY);
+        } catch {}
         setCompany(null);
+        setPaymentAccounts([]);
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Erro ao carregar dados PJ');
@@ -1153,6 +1161,27 @@ export const BusinessAccountApp: React.FC = () => {
       throw err;
     } finally {
       setOnboardingSubmitting(false);
+    }
+  };
+
+  const handleCheckTronDeposit = async () => {
+    if (!selectedCompanyId) return;
+    setCheckingTron(true);
+    setError(null);
+    try {
+      const res = await callBusinessApi('business-check-tron-deposit', {
+        companyId: selectedCompanyId,
+      });
+      if (Number(res?.creditedAmount || 0) > 0) {
+        showToast(`Depósito TRON confirmado: +$${Number(res.creditedAmount).toFixed(2)} USDT!`);
+        await fetchCompanyDetails(selectedCompanyId);
+      } else {
+        showToast('Nenhum novo depósito TRON encontrado ainda.');
+      }
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Erro ao consultar depósitos TRON TRC-20');
+    } finally {
+      setCheckingTron(false);
     }
   };
 
@@ -1498,7 +1527,7 @@ export const BusinessAccountApp: React.FC = () => {
 
   const tabTitles: Record<Tab, string> = {
     home: '',
-    receive: 'Receber USD',
+    receive: 'Receber',
     send: 'Enviar & Sacar',
     card: 'Cartões PJ',
     team: 'Pessoas',
@@ -2374,10 +2403,10 @@ export const BusinessAccountApp: React.FC = () => {
             </div>
           )}
 
-          {/* ══════════════════════════ RECEIVE (CONTA VIRTUAL USD) ══════════════════════════ */}
+          {/* ══════════════════════════ RECEIVE (TRON TRC-20 & CONTA VIRTUAL USD) ══════════════════════════ */}
           {tab === 'receive' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 100 }} className="hide-scrollbar">
-              {!vaAddress ? (
+              {!selectedCompanyId ? (
                 <div
                   style={{
                     background: '#171717',
@@ -2385,154 +2414,392 @@ export const BusinessAccountApp: React.FC = () => {
                     borderRadius: 18,
                     padding: '24px 18px',
                     textAlign: 'center',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 10,
                   }}
                 >
-                  <Landmark size={28} color={EMBER} style={{ marginBottom: 10 }} />
-                  <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA', marginBottom: 6 }}>
-                    Conta Virtual USD não ativada
+                  <Wallet size={28} color={EMBER} />
+                  <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA' }}>
+                    Ative ou selecione uma empresa PJ
                   </div>
-                  <p style={{ fontSize: 12.5, color: '#8C929C', margin: '0 0 18px', lineHeight: 1.5 }}>
-                    Gere Routing Number e Account Number americanos (ACH &amp; Wire) para{' '}
-                    <strong style={{ color: '#FAFAFA' }}>{companyDisplayName}</strong>.
+                  <p style={{ fontSize: 12.5, color: '#8C929C', margin: '0 0 6px', lineHeight: 1.5 }}>
+                    Cada empresa PJ recebe sua própria carteira TRON (TRC-20) e Conta Virtual USD (ACH &amp; Wire) após a ativação.
                   </p>
                   <button
                     type="button"
-                    onClick={handleCreateVA}
-                    disabled={actionBusy === 'create-va' || !selectedCompanyId}
+                    onClick={() => setIsOnboardingOpen(true)}
                     style={{
-                      width: '100%',
-                      padding: '13px',
-                      borderRadius: 14,
+                      padding: '12px 18px',
+                      borderRadius: 12,
                       background: EMBER,
                       border: 'none',
                       color: '#FFFFFF',
-                      fontSize: 14,
+                      fontSize: 13.5,
                       fontWeight: 700,
                       cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
                     }}
                   >
-                    {actionBusy === 'create-va' ? 'Gerando VA...' : 'Ativar Conta Virtual USD'}
+                    <Sparkles size={15} /> Ativar Conta PJ
                   </button>
                 </div>
               ) : (
                 <>
+                  {/* Method Switcher: USDT TRON vs Conta USD (ACH / Wire) */}
                   <div
                     style={{
-                      background: '#171717',
-                      border: '1px solid #2A2A2A',
-                      borderRadius: 18,
-                      padding: 16,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: 6,
+                      background: '#141416',
+                      border: '1px solid #262629',
+                      borderRadius: 14,
+                      padding: 4,
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: 13.5, fontWeight: 700, color: '#FAFAFA' }}>
-                        Dados Bancários EUA (ACH &amp; Wire)
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: '3px 9px',
-                          borderRadius: 999,
-                          background: 'rgba(34, 197, 94, 0.14)',
-                          color: '#4ADE80',
-                        }}
-                      >
-                        {onrampRoute?.status || 'active'}
-                      </span>
-                    </div>
-
-                    {[
-                      { label: 'Beneficiary Name', value: vaAddress.beneficiaryName || companyDisplayName },
-                      { label: 'Bank Name', value: vaAddress.beneficiaryBankName || 'SSB BANK' },
-                      { label: 'Routing Number (ABA)', value: vaAddress.routingNumber || '—' },
-                      { label: 'Account Number', value: vaAddress.accountNumber || '—' },
-                      {
-                        label: 'USDC Destination (Base)',
-                        value: onrampRoute?.destination?.address?.address || '0x1234567890abcdef1234567890abcdef12345678',
-                      },
-                    ].map((row) => (
-                      <div
-                        key={row.label}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: 10,
-                          padding: '11px 12px',
-                          borderRadius: 12,
-                          background: '#0E0E10',
-                          border: '1px solid #242424',
-                        }}
-                      >
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 11, color: '#71717A' }}>{row.label}</div>
-                          <div
-                            style={{
-                              fontSize: 13,
-                              fontWeight: 600,
-                              color: '#FAFAFA',
-                              marginTop: 2,
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                            }}
-                          >
-                            {row.value}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => copyText(row.label, row.value)}
-                          style={{
-                            padding: '6px 10px',
-                            borderRadius: 9,
-                            background: '#242424',
-                            border: 'none',
-                            color: copiedKey === row.label ? '#4ADE80' : '#FAFAFA',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            flexShrink: 0,
-                          }}
-                        >
-                          {copiedKey === row.label ? <Check size={12} /> : <Copy size={12} />}
-                          {copiedKey === row.label ? 'Copiado' : 'Copiar'}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  {onrampRoute?.id && (
                     <button
                       type="button"
-                      onClick={() => handleSimulateVaDeposit(onrampRoute.id, '100', 'Depósito ACH ($100.00)', 'onramp')}
-                      disabled={actionBusy === `sim-${onrampRoute.id}`}
+                      onClick={() => setReceiveMethod('tron')}
                       style={{
-                        width: '100%',
-                        padding: '14px',
-                        borderRadius: 14,
-                        background: EMBER,
+                        padding: '10px 8px',
+                        borderRadius: 10,
                         border: 'none',
-                        color: '#FFFFFF',
-                        fontSize: 14,
+                        background: receiveMethod === 'tron' ? EMBER : 'transparent',
+                        color: receiveMethod === 'tron' ? '#FFFFFF' : '#8C929C',
+                        fontSize: 12.5,
                         fontWeight: 700,
                         cursor: 'pointer',
+                        transition: 'all 0.15s ease',
                       }}
                     >
-                      {actionBusy === `sim-${onrampRoute.id}` ? 'Simulando Depósito...' : 'Simular Depósito ACH ($100.00)'}
+                      USDT (TRON TRC-20)
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setReceiveMethod('va')}
+                      style={{
+                        padding: '10px 8px',
+                        borderRadius: 10,
+                        border: 'none',
+                        background: receiveMethod === 'va' ? EMBER : 'transparent',
+                        color: receiveMethod === 'va' ? '#FFFFFF' : '#8C929C',
+                        fontSize: 12.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      Conta USD (ACH / Wire)
+                    </button>
+                  </div>
+
+                  {receiveMethod === 'tron' ? (
+                    <div
+                      style={{
+                        background: '#171717',
+                        border: '1px solid #2A2A2A',
+                        borderRadius: 18,
+                        padding: 18,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 14,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 13.5, fontWeight: 700, color: '#FAFAFA' }}>
+                          USDT · Rede TRON (TRC-20)
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            padding: '3px 9px',
+                            borderRadius: 999,
+                            background: 'rgba(34, 197, 94, 0.14)',
+                            color: '#4ADE80',
+                          }}
+                        >
+                          Ativa
+                        </span>
+                      </div>
+
+                      {company?.tronDepositAddress ? (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
+                            <div
+                              style={{
+                                background: '#FFFFFF',
+                                borderRadius: 16,
+                                padding: 12,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              <img
+                                src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(company.tronDepositAddress)}`}
+                                alt="QR Code TRON TRC-20"
+                                width={180}
+                                height={180}
+                                style={{ display: 'block', borderRadius: 6 }}
+                              />
+                            </div>
+                          </div>
+
+                          <div
+                            style={{
+                              background: '#0E0E10',
+                              border: '1px solid #242424',
+                              borderRadius: 14,
+                              padding: '12px 14px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 8,
+                            }}
+                          >
+                            <div style={{ fontSize: 11, color: '#71717A' }}>
+                              Endereço de depósito TRON ({companyDisplayName})
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12.5,
+                                fontFamily: 'var(--font-mono)',
+                                color: '#FAFAFA',
+                                wordBreak: 'break-all',
+                                lineHeight: 1.45,
+                              }}
+                            >
+                              {company.tronDepositAddress}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copyText('tron-addr', company.tronDepositAddress)}
+                              style={{
+                                alignSelf: 'flex-start',
+                                padding: '7px 12px',
+                                borderRadius: 9,
+                                background: '#242424',
+                                border: 'none',
+                                color: copiedKey === 'tron-addr' ? '#4ADE80' : '#FAFAFA',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 5,
+                              }}
+                            >
+                              {copiedKey === 'tron-addr' ? <Check size={13} /> : <Copy size={13} />}
+                              {copiedKey === 'tron-addr' ? 'Copiado' : 'Copiar Endereço'}
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleCheckTronDeposit}
+                            disabled={checkingTron}
+                            style={{
+                              width: '100%',
+                              padding: '14px',
+                              borderRadius: 14,
+                              background: EMBER,
+                              border: 'none',
+                              color: '#FFFFFF',
+                              fontSize: 14,
+                              fontWeight: 700,
+                              cursor: checkingTron ? 'wait' : 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 8,
+                            }}
+                          >
+                            {checkingTron ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}
+                            {checkingTron ? 'Verificando na rede TRON...' : 'Verificar Depósito TRON'}
+                          </button>
+
+                          <div
+                            style={{
+                              padding: '10px 12px',
+                              borderRadius: 12,
+                              background: 'rgba(255,255,255,0.03)',
+                              border: '1px solid #242424',
+                              fontSize: 11.5,
+                              color: '#8C929C',
+                              lineHeight: 1.45,
+                            }}
+                          >
+                            Envie apenas USDT na rede TRON (TRC-20). O saldo creditado pertence exclusivamente à conta desta empresa PJ.
+                          </div>
+                        </>
+                      ) : (
+                        <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: 12.5, color: '#8C929C' }}>
+                          Carregando endereço TRON da empresa...
+                        </div>
+                      )}
+                    </div>
+                  ) : !vaAddress ? (
+                    <div
+                      style={{
+                        background: '#171717',
+                        border: '1px solid #2A2A2A',
+                        borderRadius: 18,
+                        padding: '24px 18px',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <Landmark size={28} color={EMBER} style={{ marginBottom: 10 }} />
+                      <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA', marginBottom: 6 }}>
+                        Conta Virtual USD não ativada
+                      </div>
+                      <p style={{ fontSize: 12.5, color: '#8C929C', margin: '0 0 18px', lineHeight: 1.5 }}>
+                        Gere Routing Number e Account Number americanos (ACH &amp; Wire) para{' '}
+                        <strong style={{ color: '#FAFAFA' }}>{companyDisplayName}</strong>.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleCreateVA}
+                        disabled={actionBusy === 'create-va' || !selectedCompanyId}
+                        style={{
+                          width: '100%',
+                          padding: '13px',
+                          borderRadius: 14,
+                          background: EMBER,
+                          border: 'none',
+                          color: '#FFFFFF',
+                          fontSize: 14,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {actionBusy === 'create-va' ? 'Gerando VA...' : 'Ativar Conta Virtual USD'}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          background: '#171717',
+                          border: '1px solid #2A2A2A',
+                          borderRadius: 18,
+                          padding: 16,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 10,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontSize: 13.5, fontWeight: 700, color: '#FAFAFA' }}>
+                            Dados Bancários EUA (ACH &amp; Wire)
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 600,
+                              padding: '3px 9px',
+                              borderRadius: 999,
+                              background: 'rgba(34, 197, 94, 0.14)',
+                              color: '#4ADE80',
+                            }}
+                          >
+                            {onrampRoute?.status || 'active'}
+                          </span>
+                        </div>
+
+                        {[
+                          { label: 'Beneficiary Name', value: vaAddress.beneficiaryName || companyDisplayName },
+                          { label: 'Bank Name', value: vaAddress.beneficiaryBankName || 'SSB BANK' },
+                          { label: 'Routing Number (ABA)', value: vaAddress.routingNumber || '—' },
+                          { label: 'Account Number', value: vaAddress.accountNumber || '—' },
+                          {
+                            label: 'USDC Destination (Base)',
+                            value: onrampRoute?.destination?.address?.address || '0x1234567890abcdef1234567890abcdef12345678',
+                          },
+                        ].map((row) => (
+                          <div
+                            key={row.label}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              padding: '11px 12px',
+                              borderRadius: 12,
+                              background: '#0E0E10',
+                              border: '1px solid #242424',
+                            }}
+                          >
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 11, color: '#71717A' }}>{row.label}</div>
+                              <div
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: 600,
+                                  color: '#FAFAFA',
+                                  marginTop: 2,
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                              >
+                                {row.value}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copyText(row.label, row.value)}
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: 9,
+                                background: '#242424',
+                                border: 'none',
+                                color: copiedKey === row.label ? '#4ADE80' : '#FAFAFA',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                flexShrink: 0,
+                              }}
+                            >
+                              {copiedKey === row.label ? <Check size={12} /> : <Copy size={12} />}
+                              {copiedKey === row.label ? 'Copiado' : 'Copiar'}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      {onrampRoute?.id && (
+                        <button
+                          type="button"
+                          onClick={() => handleSimulateVaDeposit(onrampRoute.id, '100', 'Depósito ACH ($100.00)', 'onramp')}
+                          disabled={actionBusy === `sim-${onrampRoute.id}`}
+                          style={{
+                            width: '100%',
+                            padding: '14px',
+                            borderRadius: 14,
+                            background: EMBER,
+                            border: 'none',
+                            color: '#FFFFFF',
+                            fontSize: 14,
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {actionBusy === `sim-${onrampRoute.id}` ? 'Simulando Depósito...' : 'Simular Depósito ACH ($100.00)'}
+                        </button>
+                      )}
+                    </>
                   )}
+
+                  <RainShortDisclosure includeStablecoinNote />
                 </>
               )}
-
-              <RainShortDisclosure includeStablecoinNote />
             </div>
           )}
 

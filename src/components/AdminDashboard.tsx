@@ -5,6 +5,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { exportAffiliateReportAsPdf } from '../utils/receiptExport';
 import { AdminUserCombobox } from './AdminUserCombobox';
 import { AdminOnRampTester } from './AdminOnRampTester';
+import { AdminEarnVaultPanel } from './AdminEarnVaultPanel';
 import {
   LogOut,
   LayoutDashboard,
@@ -23,8 +24,13 @@ import {
   Wallet,
   ArrowUpRight,
   ArrowDownLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  Fuel,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  Calendar,
   ShieldCheck,
   TriangleAlert,
   Info,
@@ -42,13 +48,26 @@ import {
   KeyRound,
   MessageCircle,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  TrendingUp
 } from 'lucide-react';
 import {
   computeLedgerSummary,
   computeTreasuryReconciliation,
   GAS_THRESHOLDS
 } from '../utils/treasuryReconciliation';
+import {
+  type MetricsPeriodMode,
+  getCurrentYearMonth,
+  getLocalDateStr,
+  shiftYearMonth,
+  formatYearMonthPtBr,
+  formatYearMonthShortPtBr,
+  toLocalYearMonth,
+  resolveMetricsDateWindow,
+  isTimestampInWindow,
+  downloadCsv
+} from '../utils/metricsPeriod';
 import {
   isPlatformPasskeySupported,
   getStoredPasskeyId,
@@ -92,7 +111,7 @@ interface AdminDashboardProps {
   onTransfer?: (recipient: string, amount: number, token: 'USDT' | 'TRX' | 'SOL' | 'ETH', chain: 'TRON' | 'SOLANA' | 'BASE' | 'ETHEREUM') => Promise<{ success: boolean; error?: string; txHash?: string }>;
 }
 
-type Tab = 'overview' | 'metrics' | 'users' | 'kyc' | 'invites' | 'partners' | 'cards' | 'consumption' | 'ledger' | 'support' | 'treasury' | 'refill' | 'refill-history' | 'settings';
+type Tab = 'overview' | 'metrics' | 'users' | 'kyc' | 'invites' | 'partners' | 'cards' | 'global_accounts' | 'earn_vault' | 'consumption' | 'ledger' | 'support' | 'treasury' | 'refill' | 'refill-history' | 'settings';
 type TreasuryPolicyState = { snapshot: LiquiditySnapshot; policy: LiquidityPolicy; analysis: ReturnType<typeof calculateLiquidity>; policySource?: string; solPriceUsd?: number; trxPriceUsd?: number; pendingExecution?: boolean };
 type TreasuryQuotePolicy = TreasuryPolicyState & { operation: TreasuryOperation; quotedAt: number; nativeGasSufficient: boolean };
 type EntryKind = 'all' | 'deposit' | 'withdraw' | 'internal' | 'card' | 'fee' | 'adjust' | 'collateral';
@@ -239,6 +258,28 @@ const ADMIN_CSS = `
 .adm-icon-btn{width:34px;padding:0}
 .adm-spin{animation:adm-spin 1s linear infinite}
 @keyframes adm-spin{to{transform:rotate(360deg)}}
+@keyframes kpSwapBeam{0%{transform:translateX(-110%);opacity:.15}50%{opacity:1}100%{transform:translateX(210%);opacity:.15}}
+@keyframes kpPulseDot{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(34,197,94,.45)}50%{transform:scale(1.15);box-shadow:0 0 0 6px rgba(34,197,94,0)}}
+@keyframes kpShimmer{0%{background-position:-200% 0}100%{background-position:200% 0}}
+@keyframes kpFlipPop{0%{transform:rotate(0deg) scale(1)}50%{transform:rotate(180deg) scale(1.14)}100%{transform:rotate(360deg) scale(1)}}
+
+.kp-live-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;animation:kpPulseDot 2s ease-in-out infinite;flex-shrink:0}
+.kp-swap-studio{background:radial-gradient(120% 90% at 50% 0%,rgba(255,94,0,.07) 0%,rgba(16,18,22,.96) 55%),var(--panel);border:1px solid var(--line-2);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:18px;position:relative;overflow:hidden}
+.kp-swap-grid{display:grid;grid-template-columns:1fr 84px 1fr;gap:14px;align-items:stretch}
+.kp-swap-box{background:#0b0d11;border:1px solid rgba(255,255,255,.07);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.kp-asset-tile{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);color:#e4e4e7;cursor:pointer;text-align:left;transition:all .18s cubic-bezier(.22,1,.36,1);position:relative}
+.kp-asset-tile:hover:not(:disabled){border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.045);transform:translateY(-1px)}
+.kp-asset-tile.active{border-color:rgba(255,94,0,.75);background:linear-gradient(135deg,rgba(255,94,0,.14),rgba(255,94,0,.04));box-shadow:0 0 0 1px rgba(255,94,0,.25),0 8px 20px rgba(255,94,0,.1)}
+.kp-asset-tile:disabled{opacity:.48;cursor:not-allowed}
+.kp-flow-col{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;position:relative}
+.kp-flow-track{width:100%;height:3px;border-radius:999px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}
+.kp-flow-beam{position:absolute;top:0;left:0;width:48%;height:100%;border-radius:999px;background:linear-gradient(90deg,transparent,#ff5e00,#34d399,transparent);animation:kpSwapBeam 1.65s ease-in-out infinite}
+.kp-flow-badge{width:46px;height:46px;border-radius:14px;background:linear-gradient(145deg,#1d212b,#12141a);border:1px solid rgba(255,94,0,.45);display:flex;align-items:center;justify-content:center;color:#ff853d;box-shadow:0 6px 20px rgba(0,0,0,.45),0 0 18px rgba(255,94,0,.18);transition:all .2s ease;z-index:2}
+.kp-flip-btn{cursor:pointer}
+.kp-flip-btn:hover{border-color:#ff5e00;background:#232836;transform:scale(1.08);color:#fff}
+.kp-flip-btn.flipping{animation:kpFlipPop .45s ease}
+.kp-quote-shimmer{height:24px;width:180px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(255,255,255,.11) 50%,rgba(255,255,255,.04) 75%);background-size:200% 100%;animation:kpShimmer 1.2s infinite}
+@media (max-width:960px){.kp-swap-grid{grid-template-columns:1fr}.kp-flow-col{flex-direction:row;padding:4px 0}.kp-flow-track{height:2px;flex:1}}
 
 /* Bento Cards (surface depth > borders) */
 .adm-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
@@ -595,7 +636,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     },
     clientFeeOverrides: {}
   });
-  const [metricsPeriod, setMetricsPeriod] = useState<'today' | '7d' | '30d' | 'month' | 'all'>('30d');
+  const [metricsPeriod, setMetricsPeriod] = useState<MetricsPeriodMode>('30d');
+  const [metricsSelectedMonth, setMetricsSelectedMonth] = useState<string>(() => getCurrentYearMonth());
+  const [metricsCustomStart, setMetricsCustomStart] = useState<string>(() => {
+    const n = new Date();
+    return getLocalDateStr(new Date(n.getFullYear(), n.getMonth(), 1));
+  });
+  const [metricsCustomEnd, setMetricsCustomEnd] = useState<string>(() => getLocalDateStr(new Date()));
   const [showMetricsConfig, setShowMetricsConfig] = useState(false);
   const [includeInterchange, setIncludeInterchange] = useState<boolean>(() => {
     try {
@@ -848,16 +895,122 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     explorerDebridge: string | null;
   } | null>(null);
 
-  // Abastecimento direto (Colateral Base + Gás Solana + Gás TRON)
-  const [bundleBaseSource, setBundleBaseSource] = useState<'solana' | 'tron'>('tron');
-  const [bundleBaseAmount, setBundleBaseAmount] = useState('50');
-  const [bundleSolAmount, setBundleSolAmount] = useState('10');
-  const [bundleTronAmount, setBundleTronAmount] = useState('15');
-  const [bundleBaseQuote, setBundleBaseQuote] = useState<{ sourceNetwork?: string; amountInUsdt: number; estimatedOutUsdc: number } | null>(null);
-  const [bundleSolQuote, setBundleSolQuote] = useState<{ amountInUsdt: number; estimatedOutSol: number } | null>(null);
-  const [bundleTronQuote, setBundleTronQuote] = useState<{ amountInUsdt: number; estimatedOutTrx: number } | null>(null);
+  // Central Visual de Swaps & Abastecimento Multi-Rede (sem travas)
+  type SwapOriginNet = 'tron' | 'solana';
+  type SwapDestTarget = 'visa_base' | 'sol_usdt' | 'tron_usdt' | 'sol_gas' | 'trx_gas';
+  const [swapFrom, setSwapFrom] = useState<SwapOriginNet>('tron');
+  const [swapTo, setSwapTo] = useState<SwapDestTarget>('visa_base');
+  const [swapAmount, setSwapAmount] = useState('50');
+  const [swapQuote, setSwapQuote] = useState<{
+    key: string;
+    estimatedOut: number;
+    outSymbol: string;
+    minAmount: number;
+    provider: string;
+    error?: string;
+  } | null>(null);
+  const [swapQuoting, setSwapQuoting] = useState(false);
+  const [swapFlipAnim, setSwapFlipAnim] = useState(false);
   const [bundleExecuting, setBundleExecuting] = useState(false);
   const [bundleLogs, setBundleLogs] = useState<Array<{ step: string; ok: boolean; detail: string; link?: string }>>([]);
+
+  useEffect(() => {
+    if (activeTab !== 'refill') return;
+    const amt = Number(swapAmount);
+    const minNeeded =
+      swapFrom === 'solana' && swapTo === 'visa_base'
+        ? 5
+        : swapFrom === 'solana' && swapTo === 'sol_gas'
+          ? 2
+          : 12;
+
+    if (!Number.isFinite(amt) || amt < minNeeded) {
+      setSwapQuote(null);
+      setSwapQuoting(false);
+      return;
+    }
+
+    const qKey = `${swapFrom}_${swapTo}_${amt}`;
+    let cancelled = false;
+    setSwapQuoting(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        let url = '';
+        let provider = 'SimpleSwap';
+        let outSym = 'USDC';
+
+        if (swapTo === 'visa_base') {
+          url = `/api/rain-gateway?action=quote-rebalance-base&sourceNetwork=${swapFrom}&amountUsdt=${encodeURIComponent(amt)}`;
+          provider = swapFrom === 'tron' ? 'SimpleSwap · ~3 min' : 'deBridge DLN · ~1 min';
+          outSym = 'USDC (Base)';
+        } else if (swapFrom === 'solana' && swapTo === 'sol_gas') {
+          url = `/api/rain-gateway?action=quote-swap-sol-gas&amountUsdt=${encodeURIComponent(amt)}`;
+          provider = 'Jupiter · Instantâneo';
+          outSym = 'SOL';
+        } else if (swapFrom === 'tron' && swapTo === 'trx_gas') {
+          url = `/api/rain-gateway?action=quote-swap-tron-gas&amountUsdt=${encodeURIComponent(amt)}`;
+          provider = 'SimpleSwap · ~2 min';
+          outSym = 'TRX';
+        } else {
+          const bridgeRoute =
+            swapFrom === 'tron' && swapTo === 'sol_usdt'
+              ? 'tron_to_sol_usdt'
+              : swapFrom === 'solana' && swapTo === 'tron_usdt'
+                ? 'sol_to_tron_usdt'
+                : swapFrom === 'tron' && swapTo === 'sol_gas'
+                  ? 'tron_to_sol_gas'
+                  : 'sol_to_tron_gas';
+          url = `/api/rain-gateway?action=quote-treasury-bridge&route=${bridgeRoute}&amountUsdt=${encodeURIComponent(amt)}`;
+          provider = 'SimpleSwap · ~3 min';
+          outSym = swapTo === 'sol_gas' ? 'SOL' : swapTo === 'trx_gas' ? 'TRX' : swapTo === 'sol_usdt' ? 'USDT (Solana)' : 'USDT (TRON)';
+        }
+
+        const r = await fetch(url);
+        const d = await r.json().catch(() => ({}));
+        if (cancelled) return;
+
+        if (!r.ok) {
+          setSwapQuote({
+            key: qKey,
+            estimatedOut: 0,
+            outSymbol: outSym,
+            minAmount: minNeeded,
+            provider,
+            error: d?.error || 'Cotação indisponível',
+          });
+          return;
+        }
+
+        const outVal = Number(d.estimatedOutUsdc ?? d.estimatedOutSol ?? d.estimatedOutTrx ?? d.estimatedOut ?? 0);
+        setSwapQuote({
+          key: qKey,
+          estimatedOut: outVal,
+          outSymbol: d.outSymbol || outSym,
+          minAmount: Number(d.minAmount || minNeeded),
+          provider,
+        });
+      } catch (err: any) {
+        if (!cancelled) {
+          setSwapQuote({
+            key: qKey,
+            estimatedOut: 0,
+            outSymbol: '',
+            minAmount: minNeeded,
+            provider: 'SimpleSwap',
+            error: err?.message || 'Erro ao cotar',
+          });
+        }
+      } finally {
+        if (!cancelled) setSwapQuoting(false);
+      }
+    }, 420);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activeTab, swapFrom, swapTo, swapAmount]);
 
   // Consumo & Inteligência IA
   const [consumptionSegment, setConsumptionSegment] = useState<'all' | 'whales' | 'recurring' | 'explorers'>('all');
@@ -1700,6 +1853,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const desc = String(je.description || '');
       if (
         desc.startsWith('[PLATFORM_SETTINGS_JSON]') ||
+        desc.startsWith('[BIZ_LEDGER_JSON]') ||
+        desc.startsWith('[BIZ_ARCHIVE_JSON]') ||
         desc.startsWith('[ABASTECIMENTO]') ||
         desc.startsWith('[AUTOPILOT]') ||
         desc.startsWith('[BACKUP_KEY_ACCESS]')
@@ -2014,6 +2169,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     invites: { section: 'Operação', title: 'Afiliados & Convites' },
     partners: { section: 'Operação', title: 'Representantes Comerciais' },
     cards: { section: 'Operação', title: 'Cartões Visa' },
+    global_accounts: { section: 'Operação', title: 'Contas Globais (USD)' },
+    earn_vault: { section: 'Tesouraria', title: 'Cofre USD' },
     consumption: { section: 'Operação', title: 'Consumo · Inteligência' },
     ledger: { section: 'Operação', title: 'Livro-razão' },
     support: { section: 'Operação', title: 'Atendimento 24/7' },
@@ -2549,6 +2706,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <NavBtn tab="partners" icon={<ShieldCheck size={15} />} label="Representantes" count={partnersList.length > 0 ? partnersList.length : undefined} />
           </div>
           <NavBtn tab="cards" icon={<CreditCard size={17} />} label="Cartões" count={allCards.filter(c => (c.status || '').toLowerCase() === 'active').length} />
+          <NavBtn tab="global_accounts" icon={<CreditCard size={17} />} label="Contas Globais" count={users.filter((u: any) => u.kyc_data?.va_enabled || (u.email || '').toLowerCase() === 'lucas@simoes.tec.br').length} />
+          <button
+            type="button"
+            className="adm-nav-btn"
+            onClick={() => {
+              window.location.href = '/admin/business/accounts';
+            }}
+          >
+            <Landmark size={17} />
+            <span style={{ flex: 1, textAlign: 'left' }}>Contas PJ & Colateral</span>
+            <ArrowUpRight size={13} style={{ opacity: 0.55 }} />
+          </button>
+          <NavBtn tab="earn_vault" icon={<TrendingUp size={17} />} label="Cofre USD" count={users.filter((u: any) => u.kyc_data?.earn_enabled || (u.email || '').toLowerCase() === 'lucas@simoes.tec.br').length} />
           <NavBtn tab="consumption" icon={<Sparkles size={17} />} label="Consumo" />
           <NavBtn tab="ledger" icon={<BookOpen size={17} />} label="Livro-razão" count={entries.length} />
           <NavBtn tab="support" icon={<MessageCircle size={17} />} label="Atendimento 24/7" />
@@ -3537,20 +3707,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             const monthlyGoalUsd = Number(mc.monthlyFixedCostUsd || 15000);
 
             const now = new Date();
-            const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-            const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-            const cutoffMs =
-              metricsPeriod === 'today' ? startOfToday :
-              metricsPeriod === '7d' ? now.getTime() - 7 * 86400_000 :
-              metricsPeriod === '30d' ? now.getTime() - 30 * 86400_000 :
-              metricsPeriod === 'month' ? startOfMonth :
-              0;
-
-            const inPeriod = (ts?: string) => {
-              if (!cutoffMs) return true;
-              const t = ts ? new Date(ts).getTime() : 0;
-              return Number.isFinite(t) && t >= cutoffMs;
-            };
+            const dateWin = resolveMetricsDateWindow(
+              metricsPeriod,
+              metricsSelectedMonth,
+              metricsCustomStart,
+              metricsCustomEnd,
+              now
+            );
+            const inPeriod = (ts?: string) => isTimestampInWindow(ts, dateWin);
 
             // 1. Transações de cartão (aprovadas/hold e recusadas) no período
             const allCardTxs: any[] = [];
@@ -3579,6 +3743,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               const desc = String(je.description || '');
               if (
                 desc.startsWith('[PLATFORM_SETTINGS_JSON]') ||
+                desc.startsWith('[BIZ_LEDGER_JSON]') ||
+                desc.startsWith('[BIZ_ARCHIVE_JSON]') ||
                 desc.startsWith('[ABASTECIMENTO]') ||
                 desc.startsWith('[AUTOPILOT]') ||
                 desc.startsWith('[BACKUP_KEY_ACCESS]') ||
@@ -3684,10 +3850,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               : 0;
 
             // % média que cada cliente transfere e consome no cartão do seu saldo total (baseado no volume creditado)
+            const isClosedHistoricalRange = metricsPeriod === 'calendar_month' || metricsPeriod === 'custom';
             const pctTransferList: number[] = [];
             const pctCardList: number[] = [];
             for (const u of users) {
-              const totalDeposited = (clientDepositMap.get(u.id) || 0) || Number(u.balance?.due || 0);
+              const depositedInPeriod = clientDepositMap.get(u.id) || 0;
+              const totalDeposited = isClosedHistoricalRange
+                ? depositedInPeriod
+                : (depositedInPeriod || Number(u.balance?.due || 0));
               if (totalDeposited <= 0) continue;
               const tVol = clientTransferMap.get(u.id) || 0;
               const cVol = (clientCardSpendMap.get(u.id) || 0) + (clientCardSpendMap.get(u.rain_user_id) || 0);
@@ -3718,17 +3888,290 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             const totalMovedVolumeUsd = depositVolume + transferVolume + cardVolumeUsd;
             const totalTxCount = allCardTxs.length + depositCount + withdrawalCount;
+            const newUsersInPeriod = users.filter((u: any) => inPeriod(u.created_at)).length;
+            const activeCardClientsInPeriod = new Set(
+              allCardTxs
+                .map((tx) => canonicalUid(tx.card?.owner?.id || tx.card?.userId || ''))
+                .filter(Boolean)
+            ).size;
+            const dailyAvgMovedUsd = dateWin.daysCount && dateWin.daysCount > 0 ? totalMovedVolumeUsd / dateWin.daysCount : null;
+            const dailyAvgRevenueUsd = dateWin.daysCount && dateWin.daysCount > 0 ? totalRevenueUsd / dateWin.daysCount : null;
+
+            // Agrupamento concreto Mês a Mês (YYYY-MM) com as mesmas regras de negócio do painel
+            type MonthlyBucket = {
+              ym: string;
+              depositVolume: number;
+              depositCount: number;
+              transferVolume: number;
+              withdrawalCount: number;
+              cardVolumeUsd: number;
+              cardTxCount: number;
+              declinedCount: number;
+              cardFeeRevenue: number;
+              transferFeeRevenue: number;
+              cardsIssued: number;
+              newUsers: number;
+              kycsApproved: number;
+            };
+            const monthMap = new Map<string, MonthlyBucket>();
+            const ensureMonth = (ym: string): MonthlyBucket => {
+              let bucket = monthMap.get(ym);
+              if (!bucket) {
+                bucket = {
+                  ym,
+                  depositVolume: 0,
+                  depositCount: 0,
+                  transferVolume: 0,
+                  withdrawalCount: 0,
+                  cardVolumeUsd: 0,
+                  cardTxCount: 0,
+                  declinedCount: 0,
+                  cardFeeRevenue: 0,
+                  transferFeeRevenue: 0,
+                  cardsIssued: 0,
+                  newUsers: 0,
+                  kycsApproved: 0
+                };
+                monthMap.set(ym, bucket);
+              }
+              return bucket;
+            };
+
+            for (const je of entries) {
+              const desc = String(je.description || '');
+              if (
+                desc.startsWith('[PLATFORM_SETTINGS_JSON]') ||
+                desc.startsWith('[BIZ_LEDGER_JSON]') ||
+                desc.startsWith('[BIZ_ARCHIVE_JSON]') ||
+                desc.startsWith('[ABASTECIMENTO]') ||
+                desc.startsWith('[AUTOPILOT]') ||
+                desc.startsWith('[BACKUP_KEY_ACCESS]') ||
+                desc.startsWith('[PROFIT_WITHDRAWAL]')
+              ) continue;
+              const ym = toLocalYearMonth(je.timestamp);
+              if (!ym) continue;
+              const b = ensureMonth(ym);
+              const kind = classifyEntry(desc);
+              const legs = Array.isArray(je.entries) ? je.entries : [];
+              const feeAmt = legs
+                .filter((l: any) => l.book === 'fees' && l.accountId !== 'user_' && !String(l.accountId || '').startsWith('user_'))
+                .reduce((s: number, l: any) => s + (-Number(l.amount || 0)), 0);
+
+              if (kind === 'deposit') {
+                b.depositVolume += entryAmount(je);
+                b.depositCount += 1;
+              } else if (kind === 'withdraw' || kind === 'internal') {
+                b.transferVolume += entryAmount(je);
+                b.withdrawalCount += 1;
+                b.transferFeeRevenue += feeAmt;
+              } else if (kind === 'card' || kind === 'fee') {
+                b.cardFeeRevenue += feeAmt;
+              }
+            }
+
+            for (const c of allCards) {
+              const issueYm = toLocalYearMonth(c.createdAt || c.issuedAt);
+              if (issueYm) ensureMonth(issueYm).cardsIssued += 1;
+
+              const txs = Array.isArray(c.transactions) ? c.transactions : [];
+              for (const tx of txs) {
+                const ym = toLocalYearMonth(tx.authorizedAt || tx.postedAt || tx.createdAt || tx.timestamp);
+                if (!ym) continue;
+                const b = ensureMonth(ym);
+                const st = String(tx.status || '').toLowerCase();
+                if (st === 'declined' || st === 'reversed') {
+                  if (st === 'declined') b.declinedCount += 1;
+                } else {
+                  b.cardVolumeUsd += Math.abs(Number(tx.amountUsd || 0));
+                  b.cardTxCount += 1;
+                }
+              }
+            }
+
+            for (const u of users) {
+              const uYm = toLocalYearMonth(u.created_at);
+              if (!uYm) continue;
+              const b = ensureMonth(uYm);
+              b.newUsers += 1;
+              if (u.kyc_status === 'APPROVED') b.kycsApproved += 1;
+            }
+
+            const varGasPct = Number(mc.variableGasCostPct || 0);
+            const cardIssueCostUsd = Number(mc.costPerCardIssuedUsd || 5);
+            const kycUnitCostUsd = Number(mc.costPerKycUsd || 2);
+
+            const monthlyRows = Array.from(monthMap.values())
+              .sort((a, b) => b.ym.localeCompare(a.ym))
+              .map((b) => {
+                const totalMoved = b.depositVolume + b.transferVolume + b.cardVolumeUsd;
+                const cashFees = b.cardFeeRevenue + b.transferFeeRevenue;
+                const interchangeUsd = b.cardVolumeUsd * (interchangePct / 100);
+                const totalRevenue = cashFees + (includeInterchange ? interchangeUsd : 0);
+                const variableCosts = (b.cardVolumeUsd + b.transferVolume) * (varGasPct / 100);
+                const fixedCosts = b.cardsIssued * cardIssueCostUsd + b.kycsApproved * kycUnitCostUsd;
+                const netProfit = totalRevenue - variableCosts - fixedCosts;
+                return {
+                  ...b,
+                  totalMoved,
+                  cashFees,
+                  interchangeUsd,
+                  totalRevenue,
+                  variableCosts,
+                  fixedCosts,
+                  netProfit
+                };
+              });
+
+            const monthlyTotals = monthlyRows.reduce(
+              (acc, r) => ({
+                depositVolume: acc.depositVolume + r.depositVolume,
+                depositCount: acc.depositCount + r.depositCount,
+                transferVolume: acc.transferVolume + r.transferVolume,
+                withdrawalCount: acc.withdrawalCount + r.withdrawalCount,
+                cardVolumeUsd: acc.cardVolumeUsd + r.cardVolumeUsd,
+                cardTxCount: acc.cardTxCount + r.cardTxCount,
+                totalMoved: acc.totalMoved + r.totalMoved,
+                cashFees: acc.cashFees + r.cashFees,
+                interchangeUsd: acc.interchangeUsd + r.interchangeUsd,
+                totalRevenue: acc.totalRevenue + r.totalRevenue,
+                newUsers: acc.newUsers + r.newUsers,
+                kycsApproved: acc.kycsApproved + r.kycsApproved,
+                cardsIssued: acc.cardsIssued + r.cardsIssued,
+                netProfit: acc.netProfit + r.netProfit
+              }),
+              {
+                depositVolume: 0,
+                depositCount: 0,
+                transferVolume: 0,
+                withdrawalCount: 0,
+                cardVolumeUsd: 0,
+                cardTxCount: 0,
+                totalMoved: 0,
+                cashFees: 0,
+                interchangeUsd: 0,
+                totalRevenue: 0,
+                newUsers: 0,
+                kycsApproved: 0,
+                cardsIssued: 0,
+                netProfit: 0
+              }
+            );
+
+            const availableMonths = monthlyRows.map((r) => r.ym).slice(0, 6);
+
+            const handleExportPeriodCsv = () => {
+              const slug = metricsPeriod === 'calendar_month'
+                ? metricsSelectedMonth
+                : metricsPeriod === 'custom'
+                  ? `${metricsCustomStart}_a_${metricsCustomEnd}`
+                  : metricsPeriod;
+              const rows: Array<Array<string | number>> = [
+                ['Período', dateWin.label, dateWin.rangeText],
+                ['Dias no período', dateWin.daysCount ?? 'Histórico completo', ''],
+                ['Depósitos (Volume USDT)', depositVolume.toFixed(2), `${depositCount} operações`],
+                ['Saques / P2P (Volume USDT)', transferVolume.toFixed(2), `${withdrawalCount} operações`],
+                ['Compras no Cartão (Volume USD)', cardVolumeUsd.toFixed(2), `${allCardTxs.length} compras (${declinedCardTxs.length} recusadas)`],
+                ['Montante Geral Movimentado (USD)', totalMovedVolumeUsd.toFixed(2), `${totalTxCount} transações`],
+                ['Receita Taxas Cartão (USDT)', cardFeeRevenue.toFixed(2), ''],
+                ['Receita Taxas Transferência (USDT)', transferFeeRevenue.toFixed(2), ''],
+                ['Interchange Esperado (USD)', expectedInterchangeUsd.toFixed(2), includeInterchange ? 'Somado na receita' : 'Oculto na receita'],
+                ['Receita Total no Período (USD)', totalRevenueUsd.toFixed(2), ''],
+                ['Custos Variáveis Gás/Bridge (USD)', variableCostsUsd.toFixed(2), `${varGasPct}%`],
+                ['Custos Fixos Cartões + KYC (USD)', fixedCostsPeriodUsd.toFixed(2), `${cardsInPeriod} cartões · ${kycsInPeriod} KYCs`],
+                ['Resultado Líquido Estimado (USD)', netEstimatedProfitUsd.toFixed(2), ''],
+                ['Novos Cadastros no Período', newUsersInPeriod, `${activeCardClientsInPeriod} ativos no cartão`],
+                ['Ticket Médio / Compra Cartão (USD)', avgTicketPurchase.toFixed(2), `Aprovação: ${approvalRatePct.toFixed(1)}%`],
+                ['Ticket Médio / Cliente Dep.+Transf. (USD)', avgTicketPerClientDepTransf.toFixed(2), `${activeMoneyClients.size} clientes`],
+                ['', '', ''],
+                ['TOP CLIENTES POR LUCRO', 'Receita Total (USD)', 'Volume Cartão (USD)']
+              ];
+              for (const row of profitRanking) {
+                rows.push([
+                  row.user?.fullName || row.user?.username || row.user?.email || row.userId,
+                  row.totalProfit.toFixed(2),
+                  row.volume.toFixed(2)
+                ]);
+              }
+              rows.push(['', '', '']);
+              rows.push(['CATEGORIAS DE CONSUMO', 'Volume (USD)', '% do Cartão']);
+              for (const [cat, val] of topCategories) {
+                rows.push([cat, val.toFixed(2), cardVolumeUsd > 0 ? `${((val / cardVolumeUsd) * 100).toFixed(1)}%` : '0%']);
+              }
+              downloadCsv(`korepay-metricas-${slug}.csv`, ['Indicador', 'Valor', 'Detalhes'], rows);
+              addToast('success', 'Relatório CSV do período exportado.');
+            };
+
+            const handleExportMonthlyCsv = () => {
+              const headers = [
+                'Mês (YYYY-MM)',
+                'Mês (Descrição)',
+                'Depósitos (USDT)',
+                'Qtd Depósitos',
+                'Saques/Transf. (USDT)',
+                'Qtd Saques/Transf.',
+                'Vol. Cartão (USD)',
+                'Qtd Compras Cartão',
+                'Montante Total Movimentado (USD)',
+                'Taxas Caixa (USDT)',
+                'Interchange Estimado (USD)',
+                'Receita Total (USD)',
+                'Novos Cadastros',
+                'KYCs Aprovados',
+                'Cartões Emitidos',
+                'Lucro Líquido Estimado (USD)'
+              ];
+              const rows = monthlyRows.map((r) => [
+                r.ym,
+                formatYearMonthPtBr(r.ym),
+                r.depositVolume.toFixed(2),
+                r.depositCount,
+                r.transferVolume.toFixed(2),
+                r.withdrawalCount,
+                r.cardVolumeUsd.toFixed(2),
+                r.cardTxCount,
+                r.totalMoved.toFixed(2),
+                r.cashFees.toFixed(2),
+                r.interchangeUsd.toFixed(2),
+                r.totalRevenue.toFixed(2),
+                r.newUsers,
+                r.kycsApproved,
+                r.cardsIssued,
+                r.netProfit.toFixed(2)
+              ]);
+              rows.push([
+                'TOTAL',
+                'Total Histórico',
+                monthlyTotals.depositVolume.toFixed(2),
+                monthlyTotals.depositCount,
+                monthlyTotals.transferVolume.toFixed(2),
+                monthlyTotals.withdrawalCount,
+                monthlyTotals.cardVolumeUsd.toFixed(2),
+                monthlyTotals.cardTxCount,
+                monthlyTotals.totalMoved.toFixed(2),
+                monthlyTotals.cashFees.toFixed(2),
+                monthlyTotals.interchangeUsd.toFixed(2),
+                monthlyTotals.totalRevenue.toFixed(2),
+                monthlyTotals.newUsers,
+                monthlyTotals.kycsApproved,
+                monthlyTotals.cardsIssued,
+                monthlyTotals.netProfit.toFixed(2)
+              ]);
+              downloadCsv('korepay-resumo-mensal.csv', headers, rows);
+              addToast('success', 'Tabela mensal exportada em CSV.');
+            };
 
             return (
               <>
-                {/* Barra de Período + Botão Ajustar Metas/Custos */}
+                {/* Barra de Período + Botões de Ação */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-                  <div className="adm-seg">
+                  <div className="adm-seg" style={{ flexWrap: 'wrap' }}>
                     {([
                       ['today', 'Hoje'],
                       ['7d', '7 dias'],
                       ['30d', '30 dias'],
                       ['month', 'Este mês'],
+                      ['calendar_month', 'Por mês'],
+                      ['custom', 'Personalizado'],
                       ['all', 'Tudo']
                     ] as const).map(([key, lbl]) => (
                       <button key={key} className={metricsPeriod === key ? 'on' : ''} onClick={() => setMetricsPeriod(key)}>
@@ -3756,9 +4199,178 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     >
                       {includeInterchange ? '✓ Interchange somado' : '○ Sem Interchange'}
                     </button>
+                    <button type="button" className="adm-btn adm-btn-sm" onClick={handleExportPeriodCsv} title="Baixar métricas deste período em CSV">
+                      <FileDown size={13} /> Exportar CSV
+                    </button>
                     <button className="adm-btn adm-btn-sm" onClick={() => setShowMetricsConfig(v => !v)}>
                       <Settings size={13} /> {showMetricsConfig ? 'Ocultar parâmetros' : 'Ajustar Metas & Custos'}
                     </button>
+                  </div>
+                </div>
+
+                {/* Sub-barra de Calendário por Mês / Datas Personalizadas + Resumo do Recorte */}
+                <div
+                  style={{
+                    background: '#101216',
+                    border: '1px solid var(--line-2)',
+                    borderRadius: 10,
+                    padding: '10px 14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10
+                  }}
+                >
+                  {metricsPeriod === 'calendar_month' && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-sm"
+                          onClick={() => setMetricsSelectedMonth((m) => shiftYearMonth(m, -1))}
+                          title="Mês anterior"
+                          style={{ padding: '0 8px' }}
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <input
+                          type="month"
+                          className="adm-input mono"
+                          value={metricsSelectedMonth}
+                          onChange={(e) => e.target.value && setMetricsSelectedMonth(e.target.value)}
+                          style={{ width: 170, height: 34, colorScheme: 'dark' }}
+                        />
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-sm"
+                          onClick={() => setMetricsSelectedMonth((m) => shiftYearMonth(m, 1))}
+                          title="Próximo mês"
+                          style={{ padding: '0 8px' }}
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+
+                        {availableMonths.length > 0 && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginLeft: 4 }}>
+                            {availableMonths.map((ym) => {
+                              const active = metricsSelectedMonth === ym;
+                              return (
+                                <button
+                                  key={ym}
+                                  type="button"
+                                  className="adm-btn adm-btn-sm"
+                                  onClick={() => setMetricsSelectedMonth(ym)}
+                                  style={{
+                                    height: 28,
+                                    padding: '0 9px',
+                                    fontSize: 11.5,
+                                    background: active ? 'rgba(255,94,0,0.16)' : 'rgba(255,255,255,0.03)',
+                                    borderColor: active ? 'rgba(255,94,0,0.5)' : 'var(--line-2)',
+                                    color: active ? '#FF8B47' : 'var(--muted)'
+                                  }}
+                                >
+                                  {formatYearMonthShortPtBr(ym)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                      <span className="adm-pill bg-muted t-muted adm-mono">
+                        {dateWin.rangeText} · {dateWin.daysCount} dias
+                      </span>
+                    </div>
+                  )}
+
+                  {metricsPeriod === 'custom' && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <span className="t-muted" style={{ fontSize: 12, fontWeight: 600 }}>De</span>
+                        <input
+                          type="date"
+                          className="adm-input mono"
+                          value={metricsCustomStart}
+                          onChange={(e) => setMetricsCustomStart(e.target.value)}
+                          style={{ width: 152, height: 34, colorScheme: 'dark' }}
+                        />
+                        <span className="t-muted" style={{ fontSize: 12, fontWeight: 600 }}>Até</span>
+                        <input
+                          type="date"
+                          className="adm-input mono"
+                          value={metricsCustomEnd}
+                          onChange={(e) => setMetricsCustomEnd(e.target.value)}
+                          style={{ width: 152, height: 34, colorScheme: 'dark' }}
+                        />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', marginLeft: 4 }}>
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn-sm"
+                            style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+                            onClick={() => {
+                              const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+                              const prevEnd = new Date(now.getFullYear(), now.getMonth(), 0);
+                              setMetricsCustomStart(getLocalDateStr(prevStart));
+                              setMetricsCustomEnd(getLocalDateStr(prevEnd));
+                            }}
+                          >
+                            Mês passado
+                          </button>
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn-sm"
+                            style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+                            onClick={() => {
+                              const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+                              const qStart = new Date(now.getFullYear(), qStartMonth, 1);
+                              setMetricsCustomStart(getLocalDateStr(qStart));
+                              setMetricsCustomEnd(getLocalDateStr(now));
+                            }}
+                          >
+                            Trimestre atual
+                          </button>
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn-sm"
+                            style={{ height: 28, padding: '0 9px', fontSize: 11.5 }}
+                            onClick={() => {
+                              const yStart = new Date(now.getFullYear(), 0, 1);
+                              setMetricsCustomStart(getLocalDateStr(yStart));
+                              setMetricsCustomEnd(getLocalDateStr(now));
+                            }}
+                          >
+                            Ano atual
+                          </button>
+                        </div>
+                      </div>
+                      {dateWin.isInvalidCustom ? (
+                        <span className="adm-pill bg-neg t-neg">
+                          Data inicial deve ser menor ou igual à data final
+                        </span>
+                      ) : (
+                        <span className="adm-pill bg-muted t-muted adm-mono">
+                          {dateWin.rangeText} · {dateWin.daysCount} dia(s)
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 12 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, color: 'var(--muted)' }}>
+                      <Calendar size={13} className="t-brand" />
+                      <span>
+                        Período: <strong style={{ color: 'var(--text)' }}>{dateWin.label}</strong>{' '}
+                        <span className="adm-mono">
+                          ({dateWin.rangeText}{dateWin.daysCount ? ` · ${dateWin.daysCount} dia(s)` : ''})
+                        </span>
+                      </span>
+                    </div>
+                    {!dateWin.isInvalidCustom && (
+                      <div className="adm-mono t-muted" style={{ fontSize: 11.5 }}>
+                        {dailyAvgMovedUsd !== null && (
+                          <>Média/dia: <span style={{ color: 'var(--text)' }}>${fmt(dailyAvgMovedUsd)}</span> mov. · <span className="t-pos">${fmt(dailyAvgRevenueUsd || 0)}</span> receita · </>
+                        )}
+                        <span style={{ color: 'var(--text)' }}>{newUsersInPeriod}</span> novos cad. · <span style={{ color: 'var(--text)' }}>{activeCardClientsInPeriod}</span> ativos no cartão
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -3831,7 +4443,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div>
                       <h3 className="adm-card-title"><Scale size={16} className="t-brand" /> Meta Mensal & Break-Even</h3>
                       <div className="adm-card-sub">
-                        Baseado no custo médio mensal de <strong>${fmt(monthlyGoalUsd)} USD</strong> · Take-rate combinado: <strong>{fmt(combinedTakeRatePct, 2)}%</strong> ({fmt(cardFeeDefaultPct, 1)}% taxa cartão + {fmt(interchangePct, 1)}% interchange).
+                        Período: <strong>{dateWin.label}</strong> · Baseado na meta mensal de <strong>${fmt(monthlyGoalUsd)} USD</strong> · Take-rate combinado: <strong>{fmt(combinedTakeRatePct, 2)}%</strong> ({fmt(cardFeeDefaultPct, 1)}% taxa cartão + {fmt(interchangePct, 1)}% interchange).
                       </div>
                     </div>
                     <span className={`adm-pill ${goalProgressPct >= 100 ? 'bg-pos t-pos' : 'bg-brand t-brand'}`}>
@@ -3992,6 +4604,133 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span className="adm-kpi-label">% Média Consumida no Cartão</span>
                     <div className="adm-kpi-val t-pos">{fmt(avgPctCardSpend, 1)}%</div>
                     <div className="adm-kpi-foot">Quanto do depositado é gasto no Visa</div>
+                  </div>
+                </div>
+
+                {/* Resumo Mensal Concreto (Mês a Mês) */}
+                <div className="adm-card">
+                  <div className="adm-card-head" style={{ alignItems: 'center' }}>
+                    <div>
+                      <h3 className="adm-card-title">Resumo Mensal (Mês a Mês)</h3>
+                      <div className="adm-card-sub">
+                        Dados concretos agrupados por mês do calendário. Clique em qualquer mês para filtrar todo o painel acima.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="adm-btn adm-btn-sm"
+                      onClick={handleExportMonthlyCsv}
+                      disabled={monthlyRows.length === 0}
+                    >
+                      <FileDown size={13} /> Exportar meses (CSV)
+                    </button>
+                  </div>
+                  <div className="adm-table-wrap">
+                    <table className="adm-table">
+                      <thead>
+                        <tr>
+                          <th>Mês</th>
+                          <th className="num">Depósitos</th>
+                          <th className="num">Saques / Transf.</th>
+                          <th className="num">Vol. Cartão</th>
+                          <th className="num">Montante Total</th>
+                          <th className="num">Taxas (Caixa)</th>
+                          {includeInterchange && <th className="num">Interchange</th>}
+                          <th className="num">Receita Total</th>
+                          <th className="num">Cad. / KYC / Cartões</th>
+                          <th className="num">Lucro Líq. Est.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {monthlyRows.length === 0 ? (
+                          <tr>
+                            <td colSpan={includeInterchange ? 10 : 9} style={{ textAlign: 'center', padding: 28, color: 'var(--muted)' }}>
+                              Sem movimentações registradas no histórico.
+                            </td>
+                          </tr>
+                        ) : (
+                          monthlyRows.map((row) => {
+                            const isSelected = metricsPeriod === 'calendar_month' && metricsSelectedMonth === row.ym;
+                            return (
+                              <tr
+                                key={row.ym}
+                                className="adm-row-click"
+                                onClick={() => {
+                                  setMetricsSelectedMonth(row.ym);
+                                  setMetricsPeriod('calendar_month');
+                                }}
+                                style={isSelected ? { background: 'rgba(255,94,0,0.06)' } : undefined}
+                              >
+                                <td>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                                    <span>{formatYearMonthPtBr(row.ym)}</span>
+                                    {isSelected && <span className="adm-pill bg-brand t-brand">Selecionado</span>}
+                                  </div>
+                                  <div className="adm-mono t-muted" style={{ fontSize: 11 }}>{row.ym}</div>
+                                </td>
+                                <td className="num">
+                                  <div className="adm-mono">${fmt(row.depositVolume)}</div>
+                                  <div className="t-muted" style={{ fontSize: 11 }}>{row.depositCount} op.</div>
+                                </td>
+                                <td className="num">
+                                  <div className="adm-mono">${fmt(row.transferVolume)}</div>
+                                  <div className="t-muted" style={{ fontSize: 11 }}>{row.withdrawalCount} op.</div>
+                                </td>
+                                <td className="num">
+                                  <div className="adm-mono">${fmt(row.cardVolumeUsd)}</div>
+                                  <div className="t-muted" style={{ fontSize: 11 }}>{row.cardTxCount} compras</div>
+                                </td>
+                                <td className="num adm-mono" style={{ fontWeight: 700 }}>${fmt(row.totalMoved)}</td>
+                                <td className="num adm-mono t-pos">+${fmt(row.cashFees)}</td>
+                                {includeInterchange && (
+                                  <td className="num adm-mono t-info">+${fmt(row.interchangeUsd)}</td>
+                                )}
+                                <td className="num adm-mono t-pos" style={{ fontWeight: 700 }}>+${fmt(row.totalRevenue)}</td>
+                                <td className="num adm-mono" style={{ fontSize: 12 }}>
+                                  {row.newUsers} · {row.kycsApproved} · {row.cardsIssued}
+                                </td>
+                                <td className={`num adm-mono ${row.netProfit >= 0 ? 't-pos' : 't-neg'}`} style={{ fontWeight: 700 }}>
+                                  {row.netProfit >= 0 ? '+' : ''}${fmt(row.netProfit)}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                      {monthlyRows.length > 0 && (
+                        <tfoot>
+                          <tr style={{ background: 'rgba(255,255,255,0.025)', fontWeight: 700 }}>
+                            <td style={{ borderTop: '1px solid var(--line-2)', fontWeight: 700 }}>
+                              Total Histórico ({monthlyRows.length} {monthlyRows.length === 1 ? 'mês' : 'meses'})
+                            </td>
+                            <td className="num adm-mono" style={{ borderTop: '1px solid var(--line-2)' }}>
+                              <div>${fmt(monthlyTotals.depositVolume)}</div>
+                              <div className="t-muted" style={{ fontSize: 11, fontWeight: 500 }}>{monthlyTotals.depositCount} op.</div>
+                            </td>
+                            <td className="num adm-mono" style={{ borderTop: '1px solid var(--line-2)' }}>
+                              <div>${fmt(monthlyTotals.transferVolume)}</div>
+                              <div className="t-muted" style={{ fontSize: 11, fontWeight: 500 }}>{monthlyTotals.withdrawalCount} op.</div>
+                            </td>
+                            <td className="num adm-mono" style={{ borderTop: '1px solid var(--line-2)' }}>
+                              <div>${fmt(monthlyTotals.cardVolumeUsd)}</div>
+                              <div className="t-muted" style={{ fontSize: 11, fontWeight: 500 }}>{monthlyTotals.cardTxCount} compras</div>
+                            </td>
+                            <td className="num adm-mono" style={{ borderTop: '1px solid var(--line-2)' }}>${fmt(monthlyTotals.totalMoved)}</td>
+                            <td className="num adm-mono t-pos" style={{ borderTop: '1px solid var(--line-2)' }}>+${fmt(monthlyTotals.cashFees)}</td>
+                            {includeInterchange && (
+                              <td className="num adm-mono t-info" style={{ borderTop: '1px solid var(--line-2)' }}>+${fmt(monthlyTotals.interchangeUsd)}</td>
+                            )}
+                            <td className="num adm-mono t-pos" style={{ borderTop: '1px solid var(--line-2)' }}>+${fmt(monthlyTotals.totalRevenue)}</td>
+                            <td className="num adm-mono" style={{ borderTop: '1px solid var(--line-2)', fontSize: 12 }}>
+                              {monthlyTotals.newUsers} · {monthlyTotals.kycsApproved} · {monthlyTotals.cardsIssued}
+                            </td>
+                            <td className={`num adm-mono ${monthlyTotals.netProfit >= 0 ? 't-pos' : 't-neg'}`} style={{ borderTop: '1px solid var(--line-2)' }}>
+                              {monthlyTotals.netProfit >= 0 ? '+' : ''}${fmt(monthlyTotals.netProfit)}
+                            </td>
+                          </tr>
+                        </tfoot>
+                      )}
+                    </table>
                   </div>
                 </div>
 
@@ -5963,7 +6702,95 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             );
           })()}
 
+          {/* ====================== COFRE USD (YIELD VAULT) ====================== */}
+          {activeTab === 'earn_vault' && (
+            <AdminEarnVaultPanel users={users} setUsers={setUsers} />
+          )}
+
           {/* ====================== CARDS ====================== */}
+          {activeTab === 'global_accounts' && (
+            <div className="adm-section">
+              <div className="adm-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 16 }}>Contas Globais (Virtual Accounts USD)</h3>
+                    <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#A1A1AA' }}>
+                      Gerencie quem tem acesso ao depósito/saque USD (ACH / Wire).
+                    </p>
+                  </div>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#0B0B0F', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: 4 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, padding: '5px 10px', borderRadius: 7, background: 'rgba(245, 158, 11, 0.18)', color: '#FBBF24' }}>
+                      Sandbox (api-dev.rain.xyz)
+                    </span>
+                    <span style={{ fontSize: 11.5, fontWeight: 600, padding: '5px 10px', borderRadius: 7, color: '#71717A', cursor: 'not-allowed' }} title="Disponível após aprovação dos vídeos de sandbox pela Rain">
+                      Production
+                    </span>
+                  </div>
+                </div>
+                <div className="adm-table-wrap">
+                  <table className="adm-table">
+                    <thead>
+                      <tr>
+                        <th>Usuário</th>
+                        <th>KYC</th>
+                        <th>Virtual Account</th>
+                        <th>Status</th>
+                        <th>Ação</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {users.map((u: any) => {
+                        const emailLower = (u.email || '').toLowerCase();
+                        const isAuto = emailLower === 'lucas@simoes.tec.br';
+                        const isEnabled = isAuto || Boolean(u.kyc_data?.va_enabled);
+                        const va = u.kyc_data?.virtual_account;
+                        return (
+                          <tr key={u.id}>
+                            <td>
+                              <div style={{ fontWeight: 600 }}>{u.kyc_data?.username ? `@${u.kyc_data.username}` : (u.email || u.id)}</div>
+                              <div style={{ fontSize: 11.5, color: '#71717A' }}>{u.email}</div>
+                            </td>
+                            <td><KycPill status={u.kyc_status} kycData={u.kyc_data} /></td>
+                            <td className="adm-mono" style={{ fontSize: 12 }}>
+                              {va?.id ? `${va.status || 'active'} (${va.depositAddresses?.[0]?.accountNumber || va.id.slice(0, 8)})` : 'Não criada'}
+                            </td>
+                            <td>
+                              <span className={`adm-pill ${isEnabled ? 'bg-pos t-pos' : 'bg-muted t-muted'}`}>
+                                {isEnabled ? (isAuto ? 'Habilitado (Auto)' : 'Habilitado') : 'Desabilitado'}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                className="adm-btn"
+                                disabled={isAuto}
+                                onClick={async () => {
+                                  const next = !isEnabled;
+                                  const r = await fetch('/api/rain-gateway', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ action: 'admin-toggle-va', userId: u.id, enabled: next }),
+                                  });
+                                  if (r.ok) {
+                                    addToast('success', `Contas Globais ${next ? 'habilitada' : 'desabilitada'} para ${u.email || u.id}`);
+                                    setUsers((prev: any[]) => prev.map((row: any) => row.id === u.id ? { ...row, kyc_data: { ...(row.kyc_data || {}), va_enabled: next } } : row));
+                                  } else {
+                                    addToast('error', 'Erro ao atualizar permissão.');
+                                  }
+                                }}
+                              >
+                                {isAuto ? 'Padrão' : isEnabled ? 'Desabilitar' : 'Habilitar'}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'cards' && (
             <>
               <div className="adm-kpis">
@@ -6988,7 +7815,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </>
           )}
 
-          {/* ====================== ABASTECIMENTO (MINIMALISTA E SEM TRAVAS) ====================== */}
+          {/* ====================== ABASTECIMENTO (SWAP STUDIO VISUAL & SEM TRAVAS) ====================== */}
           {activeTab === 'refill' && (() => {
             const snapshot = treasuryPolicyState?.snapshot;
             const solUsdt = snapshot ? snapshot.solanaUsdt : (adminBalances.usdt || 0);
@@ -7003,22 +7830,221 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             const totalLiability = snapshot?.withdrawalLiabilityUsd ?? 0;
             const autopilotOn = platformSettings.treasury?.autopilotEnabled !== false;
 
-            const baseAmt = Number(bundleBaseAmount);
-            const solAmt = Number(bundleSolAmount);
-            const trxAmt = Number(bundleTronAmount);
-            const minBase = bundleBaseSource === 'tron' ? 12 : 5;
-            const sourceUsdt = bundleBaseSource === 'tron' ? tronUsdt : solUsdt;
-            const sourceGasOk = bundleBaseSource === 'tron' ? trxActual >= 15 : solActual >= 0.022;
-            const baseReady = !bundleExecuting && Number.isFinite(baseAmt) && baseAmt >= minBase && baseAmt <= sourceUsdt + 0.0001 && sourceGasOk;
-            const solReady = !bundleExecuting && Number.isFinite(solAmt) && solAmt >= 2 && solAmt <= solUsdt + 0.0001 && solActual >= 0.003;
-            const trxReady = !bundleExecuting && Number.isFinite(trxAmt) && trxAmt >= 12 && trxAmt <= tronUsdt + 0.0001 && trxActual >= 15;
+            const amtNum = Number(swapAmount);
+            const sourceUsdt = swapFrom === 'tron' ? tronUsdt : solUsdt;
+            const minAmount =
+              swapFrom === 'solana' && swapTo === 'visa_base'
+                ? 5
+                : swapFrom === 'solana' && swapTo === 'sol_gas'
+                  ? 2
+                  : 12;
 
-            const execDirect = async (
-              kind: 'base' | 'sol' | 'trx',
-              actionName: string,
-              payload: Record<string, any>,
-              label: string
-            ) => {
+            const requiredGasOk =
+              swapFrom === 'tron'
+                ? trxActual >= 15
+                : swapTo === 'visa_base'
+                  ? solActual >= 0.022
+                  : swapTo === 'sol_gas'
+                    ? solActual >= 0.003
+                    : solActual >= 0.005;
+
+            const requiredGasMsg =
+              swapFrom === 'tron'
+                ? `TRON precisa de >= 15 TRX para enviar (atual: ${fmt(trxActual, 1)} TRX).`
+                : swapTo === 'visa_base'
+                  ? `Solana precisa de >= 0.022 SOL para ponte deBridge (atual: ${fmt(solActual, 4)} SOL).`
+                  : `Solana precisa de >= ${swapTo === 'sol_gas' ? '0.003' : '0.005'} SOL (atual: ${fmt(solActual, 4)} SOL).`;
+
+            const routeReady =
+              !bundleExecuting &&
+              Number.isFinite(amtNum) &&
+              amtNum >= minAmount &&
+              amtNum <= sourceUsdt + 0.0001 &&
+              requiredGasOk;
+
+            const isUsdtBridgePair = swapTo === 'sol_usdt' || swapTo === 'tron_usdt';
+            const qKey = `${swapFrom}_${swapTo}_${amtNum}`;
+            const activeQuote = swapQuote && swapQuote.key === qKey ? swapQuote : null;
+
+            const providerMeta =
+              swapTo === 'visa_base'
+                ? swapFrom === 'tron'
+                  ? 'SimpleSwap · ~3 min'
+                  : 'deBridge DLN · ~1 min'
+                : swapFrom === 'solana' && swapTo === 'sol_gas'
+                  ? 'Jupiter Swap · Instantâneo'
+                  : 'SimpleSwap · ~3 min';
+
+            const SolanaIcon = ({ size = 24 }: { size?: number }) => (
+              <svg width={size} height={size} viewBox="0 0 397.7 311.7" style={{ display: 'block', flexShrink: 0 }}>
+                <defs>
+                  <linearGradient id="kpSolGrad" x1="360.8" y1="351.4" x2="141.2" y2="-69.3" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stopColor="#00FFA3" />
+                    <stop offset="1" stopColor="#DC1FFF" />
+                  </linearGradient>
+                </defs>
+                <path fill="url(#kpSolGrad)" d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7z" />
+                <path fill="url(#kpSolGrad)" d="M64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1L64.6 3.8z" />
+                <path fill="url(#kpSolGrad)" d="M333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z" />
+              </svg>
+            );
+
+            const VisaBadge = ({ size = 34 }: { size?: number }) => (
+              <div
+                style={{
+                  width: size,
+                  height: size,
+                  borderRadius: 10,
+                  background: '#161b26',
+                  border: '1px solid rgba(59,130,246,0.35)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  position: 'relative',
+                  flexShrink: 0,
+                  padding: 4,
+                }}
+              >
+                <img src="/visa-logo.png" alt="Visa" style={{ width: '100%', height: 'auto', objectFit: 'contain' }} />
+                <span
+                  title="Rede Base USDC"
+                  style={{
+                    position: 'absolute',
+                    bottom: -2,
+                    right: -2,
+                    width: 10,
+                    height: 10,
+                    borderRadius: '50%',
+                    background: '#0052FF',
+                    border: '2px solid #0b0d11',
+                  }}
+                />
+              </div>
+            );
+
+            const ChainUsdtBadge = ({ chain, size = 34 }: { chain: 'tron' | 'solana'; size?: number }) => (
+              <div style={{ position: 'relative', width: size, height: size, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {chain === 'tron' ? (
+                  <img src="/tron_icon.png" alt="TRON" style={{ width: size, height: size, borderRadius: 10, objectFit: 'cover' }} />
+                ) : (
+                  <div style={{ width: size, height: size, borderRadius: 10, background: '#111622', border: '1px solid rgba(0,255,163,0.28)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <SolanaIcon size={Math.round(size * 0.6)} />
+                  </div>
+                )}
+                <img
+                  src="/usdt_icon.png"
+                  alt="USDT"
+                  style={{
+                    position: 'absolute',
+                    bottom: -3,
+                    right: -3,
+                    width: Math.round(size * 0.52),
+                    height: Math.round(size * 0.52),
+                    borderRadius: '50%',
+                    border: '2px solid #0b0d11',
+                    background: '#0b0d11',
+                  }}
+                />
+              </div>
+            );
+
+            const GasBadge = ({ chain, size = 34 }: { chain: 'tron' | 'solana'; size?: number }) => (
+              <div
+                style={{
+                  width: size,
+                  height: size,
+                  borderRadius: 10,
+                  background: chain === 'tron' ? 'rgba(239,68,68,0.12)' : 'rgba(0,255,163,0.08)',
+                  border: chain === 'tron' ? '1px solid rgba(239,68,68,0.32)' : '1px solid rgba(0,255,163,0.3)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  position: 'relative',
+                  flexShrink: 0,
+                }}
+              >
+                {chain === 'tron' ? (
+                  <img src="/tron_icon.png" alt="TRX" style={{ width: Math.round(size * 0.68), height: Math.round(size * 0.68), borderRadius: 6 }} />
+                ) : (
+                  <SolanaIcon size={Math.round(size * 0.58)} />
+                )}
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: -3,
+                    right: -3,
+                    width: 15,
+                    height: 15,
+                    borderRadius: '50%',
+                    background: '#161920',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#fbbf24',
+                  }}
+                >
+                  <Fuel size={8} />
+                </span>
+              </div>
+            );
+
+            const selectOrigin = (nextFrom: SwapOriginNet) => {
+              setSwapFrom(nextFrom);
+              if (nextFrom === 'tron' && swapTo === 'tron_usdt') setSwapTo('sol_usdt');
+              if (nextFrom === 'solana' && swapTo === 'sol_usdt') setSwapTo('tron_usdt');
+            };
+
+            const flipNetworks = () => {
+              setSwapFlipAnim(true);
+              setTimeout(() => setSwapFlipAnim(false), 450);
+              if (swapFrom === 'tron') {
+                setSwapFrom('solana');
+                if (swapTo === 'sol_usdt') setSwapTo('tron_usdt');
+              } else {
+                setSwapFrom('tron');
+                if (swapTo === 'tron_usdt') setSwapTo('sol_usdt');
+              }
+            };
+
+            const executeCurrentSwap = async () => {
+              let actionName = '';
+              let payload: Record<string, any> = {};
+              let label = '';
+
+              if (swapTo === 'visa_base') {
+                actionName = 'execute-rebalance-base';
+                payload = { sourceNetwork: swapFrom, amountUsdt: amtNum };
+                label = `Colateral Visa (${swapFrom === 'tron' ? 'TRON' : 'Solana'} → Base USDC)`;
+              } else if (swapFrom === 'solana' && swapTo === 'sol_gas') {
+                actionName = 'execute-swap-sol-gas';
+                payload = { amountUsdt: amtNum };
+                label = 'Gás Solana (USDT → SOL via Jupiter)';
+              } else if (swapFrom === 'tron' && swapTo === 'trx_gas') {
+                actionName = 'execute-swap-tron-gas';
+                payload = { amountUsdt: amtNum };
+                label = 'Gás TRON (USDT → TRX via SimpleSwap)';
+              } else {
+                const route =
+                  swapFrom === 'tron' && swapTo === 'sol_usdt'
+                    ? 'tron_to_sol_usdt'
+                    : swapFrom === 'solana' && swapTo === 'tron_usdt'
+                      ? 'sol_to_tron_usdt'
+                      : swapFrom === 'tron' && swapTo === 'sol_gas'
+                        ? 'tron_to_sol_gas'
+                        : 'sol_to_tron_gas';
+                actionName = 'execute-treasury-bridge';
+                payload = { route, amountUsdt: amtNum };
+                label =
+                  route === 'tron_to_sol_usdt'
+                    ? 'Bridge TRON USDT → Solana USDT'
+                    : route === 'sol_to_tron_usdt'
+                      ? 'Bridge Solana USDT → TRON USDT'
+                      : route === 'tron_to_sol_gas'
+                        ? 'TRON USDT → Gás SOL'
+                        : 'Solana USDT → Gás TRX';
+              }
+
               const okBio = await requireTouchId(`executar ${label.toLowerCase()}`);
               if (!okBio) return;
               setBundleExecuting(true);
@@ -7026,383 +8052,479 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 const res = await fetch(`/api/rain-gateway?action=${actionName}`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ ...payload, manualOverride: true })
+                  body: JSON.stringify({ ...payload, manualOverride: true }),
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
-                  setBundleLogs(prev => [{ step: label, ok: false, detail: data.error || `Erro HTTP ${res.status}` }, ...prev]);
+                  setBundleLogs((prev) => [{ step: label, ok: false, detail: data.error || `Erro HTTP ${res.status}` }, ...prev]);
                   addToast('error', data.error || 'Falha na operação');
                   return;
                 }
-                const detail =
-                  kind === 'base'
+                const outDetail =
+                  swapTo === 'visa_base'
                     ? `$${fmt(data.amountInUsdt)} USDT → ~${fmt(data.estimatedOutUsdc, 2)} USDC na Base`
-                    : kind === 'sol'
+                    : data.estimatedOutSol !== undefined
                       ? `$${fmt(data.amountInUsdt)} USDT → +${fmt(data.estimatedOutSol, 4)} SOL`
-                      : `$${fmt(data.amountInUsdt)} USDT → ~${fmt(data.estimatedOutTrx, 1)} TRX`;
+                      : data.estimatedOutTrx !== undefined
+                        ? `$${fmt(data.amountInUsdt)} USDT → ~${fmt(data.estimatedOutTrx, 1)} TRX`
+                        : `$${fmt(data.amountInUsdt)} USDT → ~${fmt(data.estimatedOut, data.outSymbol === 'SOL' ? 4 : 2)} ${data.outSymbol || ''}`;
                 const link = data.explorerDebridge || data.explorerSimpleSwap || data.explorerSolana || data.explorerTron;
-                setBundleLogs(prev => [{ step: label, ok: true, detail, link }, ...prev]);
+                setBundleLogs((prev) => [{ step: label, ok: true, detail: outDetail, link }, ...prev]);
                 addToast('success', `${label} enviado!`);
                 await Promise.allSettled([fetchTreasuryPolicy(), Promise.resolve(fetchData())]);
               } catch (err: any) {
                 const msg = err?.message || 'Erro de rede';
-                setBundleLogs(prev => [{ step: label, ok: false, detail: msg }, ...prev]);
+                setBundleLogs((prev) => [{ step: label, ok: false, detail: msg }, ...prev]);
                 addToast('error', msg);
               } finally {
                 setBundleExecuting(false);
               }
             };
 
-            const quickQuote = async (kind: 'base' | 'sol' | 'trx') => {
-              try {
-                if (kind === 'base' && Number.isFinite(baseAmt) && baseAmt >= minBase) {
-                  const r = await fetch(`/api/rain-gateway?action=quote-rebalance-base&sourceNetwork=${bundleBaseSource}&amountUsdt=${encodeURIComponent(baseAmt)}`);
-                  const d = await r.json();
-                  if (r.ok && d.estimatedOutUsdc) setBundleBaseQuote({ sourceNetwork: bundleBaseSource, amountInUsdt: baseAmt, estimatedOutUsdc: d.estimatedOutUsdc });
-                  else if (d.error) addToast('info', d.error);
-                } else if (kind === 'sol' && Number.isFinite(solAmt) && solAmt >= 2) {
-                  const r = await fetch(`/api/rain-gateway?action=quote-swap-sol-gas&amountUsdt=${encodeURIComponent(solAmt)}`);
-                  const d = await r.json();
-                  if (r.ok && d.estimatedOutSol) setBundleSolQuote({ amountInUsdt: solAmt, estimatedOutSol: d.estimatedOutSol });
-                  else if (d.error) addToast('info', d.error);
-                } else if (kind === 'trx' && Number.isFinite(trxAmt) && trxAmt >= 12) {
-                  const r = await fetch(`/api/rain-gateway?action=quote-swap-tron-gas&amountUsdt=${encodeURIComponent(trxAmt)}`);
-                  const d = await r.json();
-                  if (r.ok && d.estimatedOutTrx) setBundleTronQuote({ amountInUsdt: trxAmt, estimatedOutTrx: d.estimatedOutTrx });
-                  else if (d.error) addToast('info', d.error);
-                }
-              } catch {}
-            };
-
-            const hasStuckLock = Boolean(treasuryPolicyState?.pendingExecution) || bundleLogs.some(l => !l.ok && /andamento|concilia/i.test(l.detail));
+            const destTitle =
+              swapTo === 'visa_base'
+                ? 'Colateral Visa (Base USDC)'
+                : swapTo === 'sol_usdt'
+                  ? 'Cofre Solana (USDT SPL)'
+                  : swapTo === 'tron_usdt'
+                    ? 'Cofre TRON (USDT TRC-20)'
+                    : swapTo === 'sol_gas'
+                      ? 'Gás Solana (SOL)'
+                      : 'Gás TRON (TRX)';
 
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                {/* Barra superior enxuta: Status do Piloto + Ações */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 16px', background: 'rgba(255,255,255,0.025)', border: '1px solid var(--adm-border)', borderRadius: 14 }}>
+                {/* Barra superior limpa — sempre livre, sem botão de Destravar Tesouraria */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 16px', background: 'rgba(255,255,255,0.025)', border: '1px solid var(--line-2)', borderRadius: 14 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    <span className={`adm-pill ${autopilotOn ? 'pos' : 'warn'}`}>
+                    <span className="kp-live-dot" />
+                    <span className={`adm-pill ${autopilotOn ? 'bg-pos t-pos' : 'bg-warn t-warn'}`}>
                       {autopilotOn ? 'Piloto Automático Ativo' : 'Piloto Automático Pausado'}
                     </span>
-                    <span style={{ fontSize: 12.5, color: 'var(--adm-muted)' }}>
-                      Dispara abaixo de <strong>${fmt(platformSettings.treasury?.baseRefillTriggerUsd ?? 500, 0)}</strong> na Base · Respeita reserva mín. <strong>{platformSettings.treasury?.minWithdrawalReservePct ?? 30}%</strong> · Execução manual <strong>sem travas</strong>
+                    <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                      Dispara abaixo de <strong>${fmt(platformSettings.treasury?.baseRefillTriggerUsd ?? 500, 0)}</strong> na Base · Reserva mín. <strong>{platformSettings.treasury?.minWithdrawalReservePct ?? 30}%</strong> · Swaps manuais <strong>sempre livres</strong>
                     </span>
                   </div>
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {hasStuckLock && (
-                      <button
-                        className="adm-btn adm-btn-sm"
-                        style={{ background: 'rgba(239,68,68,0.16)', color: '#FCA5A5', border: '1px solid rgba(239,68,68,0.35)' }}
-                        disabled={bundleExecuting}
-                        onClick={async () => {
-                          setBundleExecuting(true);
-                          try {
-                            const r = await fetch('/api/rain-gateway?action=clear-treasury-lock', { method: 'POST' });
-                            const d = await r.json();
-                            if (!r.ok) throw new Error(d.error || 'Erro ao destravar');
-                            addToast('success', `Lock liberado (${d.removed ?? 0} pendente(s)).`);
-                            await fetchTreasuryPolicy();
-                            fetchData();
-                          } catch (e: any) {
-                            addToast('error', e?.message || 'Erro ao destravar');
-                          } finally {
-                            setBundleExecuting(false);
-                          }
-                        }}
-                      >
-                        Destravar Tesouraria
-                      </button>
-                    )}
-                    <button
-                      className="adm-btn adm-btn-sm adm-btn-ghost"
-                      style={{ border: '1px solid var(--adm-border)' }}
-                      disabled={bundleExecuting}
-                      onClick={async () => {
-                        const okBio = await requireTouchId('rodar checagem do piloto automático');
-                        if (!okBio) return;
-                        setBundleExecuting(true);
-                        try {
-                          const r = await fetch('/api/treasury-autopilot', { method: 'POST' });
-                          const d = await r.json();
-                          if (!r.ok) throw new Error(d.error || 'Erro ao rodar piloto automático');
-                          if (d.actions?.length) {
-                            setBundleLogs(prev => [
-                              ...d.actions.map((a: any) => ({
-                                step: `Piloto (${a.type})`,
-                                ok: a.status === 'executed',
-                                detail: `${a.status}: ${a.detail}`,
-                                link: a.link
-                              })),
-                              ...prev
-                            ]);
-                          } else {
-                            addToast('success', `Tudo saudável! Spending Power: $${d.snapshot?.baseFreeCushion ?? '?'} · SOL: ${d.snapshot?.solBalance ?? '?'} · TRX: ${d.snapshot?.tronTrx ?? '?'}`);
-                          }
-                          fetchData();
-                        } catch (err: any) {
-                          addToast('error', err?.message || 'Erro no piloto automático');
-                        } finally {
-                          setBundleExecuting(false);
+                  <button
+                    className="adm-btn adm-btn-sm"
+                    disabled={bundleExecuting}
+                    onClick={async () => {
+                      const okBio = await requireTouchId('rodar checagem do piloto automático');
+                      if (!okBio) return;
+                      setBundleExecuting(true);
+                      try {
+                        const r = await fetch('/api/treasury-autopilot', { method: 'POST' });
+                        const d = await r.json();
+                        if (!r.ok) throw new Error(d.error || 'Erro ao rodar piloto automático');
+                        if (d.actions?.length) {
+                          setBundleLogs((prev) => [
+                            ...d.actions.map((a: any) => ({
+                              step: `Piloto (${a.type})`,
+                              ok: a.status === 'executed',
+                              detail: `${a.status}: ${a.detail}`,
+                              link: a.link,
+                            })),
+                            ...prev,
+                          ]);
+                        } else {
+                          addToast('success', `Tudo saudável! Spending Power: $${d.snapshot?.baseFreeCushion ?? '?'} · SOL: ${d.snapshot?.solBalance ?? '?'} · TRX: ${d.snapshot?.tronTrx ?? '?'}`);
                         }
-                      }}
-                    >
-                      <RefreshCw size={13} /> Rodar Piloto Agora
-                    </button>
-                  </div>
+                        fetchData();
+                      } catch (err: any) {
+                        addToast('error', err?.message || 'Erro no piloto automático');
+                      } finally {
+                        setBundleExecuting(false);
+                      }
+                    }}
+                  >
+                    <RefreshCw size={13} className={bundleExecuting ? 'adm-spin' : ''} /> Rodar Piloto Agora
+                  </button>
                 </div>
 
-                {/* Resumo minimalista em 4 cards limpos */}
+                {/* 4 Cards visuais de Saldo com Logos Oficiais */}
                 <div className="adm-kpis">
-                  <div className="adm-kpi">
-                    <div className="adm-kpi-top"><span className="adm-kpi-label">Spending Power (Rain)</span></div>
+                  <div className="adm-kpi" style={{ cursor: 'pointer' }} onClick={() => setSwapTo('visa_base')}>
+                    <div className="adm-kpi-top">
+                      <span className="adm-kpi-label">Colateral Visa (Rain)</span>
+                      <VisaBadge size={30} />
+                    </div>
                     <div className={`adm-kpi-val ${(spendingPowerNow ?? 0) < (platformSettings.treasury?.baseRefillTriggerUsd ?? 500) ? 't-warn' : 't-pos'}`}>
                       {spendingPowerNow === null ? '—' : `$${fmt(spendingPowerNow)}`} <span className="adm-kpi-unit">USD</span>
                     </div>
-                    <div className="adm-kpi-foot">Colateral on-chain Base: ${fmt(baseActual)} USDC</div>
+                    <div className="adm-kpi-foot">On-chain Base: ${fmt(baseActual)} USDC</div>
                   </div>
-                  <div className="adm-kpi">
-                    <div className="adm-kpi-top"><span className="adm-kpi-label">Cofre TRON</span></div>
+
+                  <div className="adm-kpi" style={{ cursor: 'pointer' }} onClick={() => selectOrigin('tron')}>
+                    <div className="adm-kpi-top">
+                      <span className="adm-kpi-label">Cofre TRON (TRC-20)</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {adminTronAddress && (
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn-sm adm-btn-ghost"
+                            style={{ height: 24, padding: '0 6px' }}
+                            title="Copiar endereço TRON"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              copyText('refill-tron-addr', adminTronAddress);
+                            }}
+                          >
+                            {copied === 'refill-tron-addr' ? <Check size={11} className="t-pos" /> : <Copy size={11} />}
+                          </button>
+                        )}
+                        <ChainUsdtBadge chain="tron" size={30} />
+                      </div>
+                    </div>
                     <div className="adm-kpi-val">${fmt(tronUsdt)} <span className="adm-kpi-unit">USDT</span></div>
-                    <div className="adm-kpi-foot">Gás: {fmt(trxActual, 1)} TRX</div>
+                    <div className="adm-kpi-foot">Gás: {fmt(trxActual, 1)} TRX · Meta {trxTarget} TRX</div>
                   </div>
-                  <div className="adm-kpi">
-                    <div className="adm-kpi-top"><span className="adm-kpi-label">Cofre Solana</span></div>
+
+                  <div className="adm-kpi" style={{ cursor: 'pointer' }} onClick={() => selectOrigin('solana')}>
+                    <div className="adm-kpi-top">
+                      <span className="adm-kpi-label">Cofre Solana (SPL)</span>
+                      <ChainUsdtBadge chain="solana" size={30} />
+                    </div>
                     <div className="adm-kpi-val">${fmt(solUsdt)} <span className="adm-kpi-unit">USDT</span></div>
-                    <div className="adm-kpi-foot">Gás: {fmt(solActual, 4)} SOL</div>
+                    <div className="adm-kpi-foot">Gás: {fmt(solActual, 4)} SOL · Meta {solTarget} SOL</div>
                   </div>
+
                   <div className="adm-kpi">
-                    <div className="adm-kpi-top"><span className="adm-kpi-label">Cobertura de Saques</span></div>
+                    <div className="adm-kpi-top">
+                      <span className="adm-kpi-label">Cobertura de Saques</span>
+                      <div className="adm-kpi-icon bg-info t-info"><ShieldCheck size={15} /></div>
+                    </div>
                     <div className="adm-kpi-val">{coveragePct === null ? '—' : `${fmt(coveragePct, 1)}%`}</div>
                     <div className="adm-kpi-foot">Passivo clientes: ${fmt(totalLiability)}</div>
                   </div>
                 </div>
 
-                {/* 3 Cards diretos e independentes (1 clique cada) */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 14, alignItems: 'stretch' }}>
-                  {/* Card 1: Colateral Base */}
-                  <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div className="adm-card-head">
-                      <div>
-                        <h3 className="adm-card-title">Colateral Visa (Base USDC)</h3>
-                        <div className="adm-card-sub">
-                          {bundleBaseSource === 'tron' ? 'Via SimpleSwap · mín. $12' : 'Via deBridge · mín. $5'}
-                        </div>
+                {/* Central Visual de Swaps Animada */}
+                <div className="kp-swap-studio">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
+                        Central Visual de Swaps &amp; Pontes
+                      </h3>
+                      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 3 }}>
+                        Escolha a origem e o destino com 1 clique: colateral Visa, ponte TRON ⇄ Solana ou gás SOL/TRX.
                       </div>
-                      <button className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => quickQuote('base')} disabled={bundleExecuting || !(baseAmt >= minBase)} style={{ fontSize: 11.5 }}>
-                        Cotar
-                      </button>
                     </div>
-                    <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                        <button
-                          className={`adm-btn adm-btn-sm ${bundleBaseSource === 'tron' ? 'adm-btn-primary' : 'adm-btn-ghost'}`}
-                          style={{ justifyContent: 'center', border: '1px solid var(--adm-border)' }}
-                          disabled={bundleExecuting}
-                          onClick={() => { setBundleBaseSource('tron'); setBundleBaseQuote(null); }}
-                        >
-                          TRON (${fmt(tronUsdt, 0)})
-                        </button>
-                        <button
-                          className={`adm-btn adm-btn-sm ${bundleBaseSource === 'solana' ? 'adm-btn-primary' : 'adm-btn-ghost'}`}
-                          style={{ justifyContent: 'center', border: '1px solid var(--adm-border)' }}
-                          disabled={bundleExecuting}
-                          onClick={() => { setBundleBaseSource('solana'); setBundleBaseQuote(null); }}
-                        >
-                          Solana (${fmt(solUsdt, 0)})
-                        </button>
-                      </div>
-                      <input
-                        className="adm-input mono"
-                        type="number"
-                        min={minBase}
-                        max={50000}
-                        placeholder="Valor em USDT"
-                        value={bundleBaseAmount}
-                        onChange={(e) => { setBundleBaseAmount(e.target.value); setBundleBaseQuote(null); }}
-                        disabled={bundleExecuting}
-                        style={{ fontSize: 16, fontWeight: 700 }}
-                      />
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {[50, 100, 250, 500].map(p => (
-                          <button
-                            key={p}
-                            className="adm-btn adm-btn-sm adm-btn-ghost"
-                            style={{ border: '1px solid var(--adm-border)', flex: 1 }}
-                            disabled={bundleExecuting}
-                            onClick={() => { setBundleBaseAmount(String(p)); setBundleBaseQuote(null); }}
-                          >
-                            ${p}
-                          </button>
-                        ))}
-                        <button
-                          className="adm-btn adm-btn-sm adm-btn-ghost"
-                          style={{ border: '1px solid var(--adm-border)' }}
-                          disabled={bundleExecuting || sourceUsdt < minBase}
-                          onClick={() => { setBundleBaseAmount(String(Math.floor(sourceUsdt * 100) / 100)); setBundleBaseQuote(null); }}
-                        >
-                          Tudo
-                        </button>
-                      </div>
-                      {bundleBaseQuote && bundleBaseQuote.amountInUsdt === baseAmt && bundleBaseQuote.sourceNetwork === bundleBaseSource && (
-                        <div style={{ fontSize: 12, color: '#4ADE80' }}>
-                          Estimado na Base: <strong>~${fmt(bundleBaseQuote.estimatedOutUsdc, 2)} USDC</strong>
-                        </div>
-                      )}
-                      {!sourceGasOk && (
-                        <div style={{ fontSize: 12, color: '#F87171' }}>
-                          Gás insuficiente na {bundleBaseSource === 'tron' ? `TRON (${fmt(trxActual, 1)} < 15 TRX)` : `Solana (${fmt(solActual, 4)} < 0.022 SOL)`}.
-                        </div>
-                      )}
+
+                    {/* Atalhos rápidos por objetivo */}
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       <button
-                        className="adm-btn adm-btn-primary"
-                        style={{ width: '100%', justifyContent: 'center', marginTop: 'auto' }}
-                        disabled={!baseReady}
-                        onClick={() =>
-                          execDirect(
-                            'base',
-                            'execute-rebalance-base',
-                            { sourceNetwork: bundleBaseSource, amountUsdt: baseAmt },
-                            `Colateral Base (${bundleBaseSource === 'tron' ? 'TRON' : 'Solana'})`
-                          )
-                        }
+                        type="button"
+                        className={`adm-btn adm-btn-sm ${swapTo === 'visa_base' ? 'adm-btn-primary' : ''}`}
+                        onClick={() => setSwapTo('visa_base')}
                       >
-                        <ArrowUpRight size={15} /> {bundleExecuting ? 'Processando...' : `Enviar $${fmt(Number.isFinite(baseAmt) ? baseAmt : 0)} para Base`}
+                        <img src="/visa-logo.png" alt="Visa" style={{ height: 11, width: 'auto' }} /> Colateral Visa
+                      </button>
+                      <button
+                        type="button"
+                        className={`adm-btn adm-btn-sm ${isUsdtBridgePair ? 'adm-btn-primary' : ''}`}
+                        onClick={() => setSwapTo(swapFrom === 'tron' ? 'sol_usdt' : 'tron_usdt')}
+                      >
+                        <ArrowLeftRight size={13} /> TRON ⇄ Solana USDT
+                      </button>
+                      <button
+                        type="button"
+                        className={`adm-btn adm-btn-sm ${swapTo === 'sol_gas' ? 'adm-btn-primary' : ''}`}
+                        onClick={() => {
+                          setSwapTo('sol_gas');
+                          if (solUsdt < 5 && tronUsdt >= 15) setSwapFrom('tron');
+                          else if (solUsdt >= 5) setSwapFrom('solana');
+                        }}
+                      >
+                        <SolanaIcon size={12} /> Comprar SOL
+                      </button>
+                      <button
+                        type="button"
+                        className={`adm-btn adm-btn-sm ${swapTo === 'trx_gas' ? 'adm-btn-primary' : ''}`}
+                        onClick={() => {
+                          setSwapTo('trx_gas');
+                          if (tronUsdt >= 15 && trxActual >= 15) setSwapFrom('tron');
+                          else if (solUsdt >= 15) setSwapFrom('solana');
+                        }}
+                      >
+                        <img src="/tron_icon.png" alt="TRX" style={{ width: 13, height: 13, borderRadius: 4 }} /> Comprar TRX
                       </button>
                     </div>
                   </div>
 
-                  {/* Card 2: Gás Solana */}
-                  <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div className="adm-card-head">
-                      <div>
-                        <h3 className="adm-card-title">Gás Solana (SOL)</h3>
-                        <div className="adm-card-sub">Atual: {fmt(solActual, 4)} SOL · Meta: {solTarget} SOL</div>
+                  {/* Grid Animado: DE (Origem) -> Conector Energia -> PARA (Destino) */}
+                  <div className="kp-swap-grid">
+                    {/* Coluna Esquerda: Origem */}
+                    <div className="kp-swap-box">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', color: '#858b97' }}>DE · ORIGEM (USDT)</span>
+                        <span style={{ fontSize: 11.5, color: '#a1a1aa' }}>
+                          Disp.: <strong className="adm-mono" style={{ color: '#fff' }}>${fmt(sourceUsdt)}</strong>
+                        </span>
                       </div>
-                      <button className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => quickQuote('sol')} disabled={bundleExecuting || !(solAmt >= 2)} style={{ fontSize: 11.5 }}>
-                        Cotar
-                      </button>
-                    </div>
-                    <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div style={{ fontSize: 12, color: 'var(--adm-muted)' }}>
-                        Origem: Cofre Solana (<strong>${fmt(solUsdt)} USDT</strong>) via Jupiter · mín. $2
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                        <button
+                          type="button"
+                          className={`kp-asset-tile ${swapFrom === 'tron' ? 'active' : ''}`}
+                          disabled={bundleExecuting}
+                          onClick={() => selectOrigin('tron')}
+                        >
+                          <ChainUsdtBadge chain="tron" size={32} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#fff' }}>TRON</div>
+                            <div className="adm-mono" style={{ fontSize: 11, color: '#a1a1aa' }}>${fmt(tronUsdt, 0)} USDT</div>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={`kp-asset-tile ${swapFrom === 'solana' ? 'active' : ''}`}
+                          disabled={bundleExecuting}
+                          onClick={() => selectOrigin('solana')}
+                        >
+                          <ChainUsdtBadge chain="solana" size={32} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 12.5, fontWeight: 700, color: '#fff' }}>Solana</div>
+                            <div className="adm-mono" style={{ fontSize: 11, color: '#a1a1aa' }}>${fmt(solUsdt, 0)} USDT</div>
+                          </div>
+                        </button>
                       </div>
-                      <input
-                        className="adm-input mono"
-                        type="number"
-                        min={2}
-                        max={5000}
-                        placeholder="Valor em USDT"
-                        value={bundleSolAmount}
-                        onChange={(e) => { setBundleSolAmount(e.target.value); setBundleSolQuote(null); }}
-                        disabled={bundleExecuting}
-                        style={{ fontSize: 16, fontWeight: 700 }}
-                      />
+
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          className="adm-input adm-mono"
+                          type="number"
+                          min={minAmount}
+                          max={50000}
+                          step="0.01"
+                          placeholder="0.00"
+                          value={swapAmount}
+                          disabled={bundleExecuting}
+                          onChange={(e) => setSwapAmount(e.target.value)}
+                          style={{
+                            width: '100%',
+                            height: 52,
+                            fontSize: 22,
+                            fontWeight: 700,
+                            paddingLeft: 14,
+                            paddingRight: 72,
+                            background: '#08090b',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            borderRadius: 12,
+                          }}
+                        />
+                        <div style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', display: 'flex', alignItems: 'center', gap: 5, pointerEvents: 'none' }}>
+                          <img src="/usdt_icon.png" alt="USDT" style={{ width: 16, height: 16, borderRadius: '50%' }} />
+                          <span style={{ fontSize: 12, fontWeight: 700, color: '#a1a1aa' }}>USDT</span>
+                        </div>
+                      </div>
+
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {[5, 10, 25, 50].map(p => (
+                        {[15, 50, 100, 250, 500].map((v) => (
                           <button
-                            key={p}
-                            className="adm-btn adm-btn-sm adm-btn-ghost"
-                            style={{ border: '1px solid var(--adm-border)', flex: 1 }}
+                            key={v}
+                            type="button"
+                            className={`adm-btn adm-btn-sm ${Number(swapAmount) === v ? 'adm-btn-primary' : ''}`}
+                            style={{ flex: 1, minWidth: 48, height: 28, fontSize: 11.5 }}
                             disabled={bundleExecuting}
-                            onClick={() => { setBundleSolAmount(String(p)); setBundleSolQuote(null); }}
+                            onClick={() => setSwapAmount(String(v))}
                           >
-                            ${p}
+                            ${v}
                           </button>
                         ))}
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-sm"
+                          style={{ height: 28, fontSize: 11.5 }}
+                          disabled={bundleExecuting || sourceUsdt < minAmount}
+                          onClick={() => setSwapAmount(String(Math.floor(sourceUsdt * 100) / 100))}
+                        >
+                          Máx
+                        </button>
                       </div>
-                      {bundleSolQuote && bundleSolQuote.amountInUsdt === solAmt && (
-                        <div style={{ fontSize: 12, color: '#4ADE80' }}>
-                          Estimado: <strong>+{fmt(bundleSolQuote.estimatedOutSol, 4)} SOL</strong>
+                    </div>
+
+                    {/* Coluna Central: Conector Animado */}
+                    <div className="kp-flow-col">
+                      <div className="kp-flow-track">
+                        <div className="kp-flow-beam" />
+                      </div>
+                      {isUsdtBridgePair ? (
+                        <button
+                          type="button"
+                          onClick={flipNetworks}
+                          title="Inverter TRON ⇄ Solana"
+                          className={`kp-flow-badge kp-flip-btn ${swapFlipAnim ? 'flipping' : ''}`}
+                        >
+                          <ArrowLeftRight size={18} />
+                        </button>
+                      ) : (
+                        <div className="kp-flow-badge" aria-hidden="true">
+                          <ArrowRight size={18} />
                         </div>
                       )}
-                      {solActual < 0.003 && (
-                        <div style={{ fontSize: 12, color: '#F87171' }}>
-                          Solana com {fmt(solActual, 4)} SOL (mín. 0.003 SOL para pagar a taxa do swap).
+                      <span style={{ fontSize: 10, fontWeight: 600, color: '#858b97', letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                        {isUsdtBridgePair ? 'Inverter' : swapTo === 'visa_base' ? 'Depósito' : 'Gás'}
+                      </span>
+                      <div className="kp-flow-track">
+                        <div className="kp-flow-beam" />
+                      </div>
+                    </div>
+
+                    {/* Coluna Direita: Destino */}
+                    <div className="kp-swap-box">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.07em', color: '#858b97' }}>PARA · DESTINO</span>
+                        <span style={{ fontSize: 11, color: '#34d399', fontWeight: 600 }}>{providerMeta}</span>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                        <button
+                          type="button"
+                          className={`kp-asset-tile ${swapTo === 'visa_base' ? 'active' : ''}`}
+                          disabled={bundleExecuting}
+                          onClick={() => setSwapTo('visa_base')}
+                        >
+                          <VisaBadge size={32} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>Colateral Visa</div>
+                            <div style={{ fontSize: 10.5, color: '#a1a1aa' }}>Base USDC · Só depósito</div>
+                          </div>
+                        </button>
+
+                        {swapFrom === 'tron' ? (
+                          <button
+                            type="button"
+                            className={`kp-asset-tile ${swapTo === 'sol_usdt' ? 'active' : ''}`}
+                            disabled={bundleExecuting}
+                            onClick={() => setSwapTo('sol_usdt')}
+                          >
+                            <ChainUsdtBadge chain="solana" size={32} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>Solana USDT</div>
+                              <div style={{ fontSize: 10.5, color: '#a1a1aa' }}>SPL · Kamino</div>
+                            </div>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className={`kp-asset-tile ${swapTo === 'tron_usdt' ? 'active' : ''}`}
+                            disabled={bundleExecuting}
+                            onClick={() => setSwapTo('tron_usdt')}
+                          >
+                            <ChainUsdtBadge chain="tron" size={32} />
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>TRON USDT</div>
+                              <div style={{ fontSize: 10.5, color: '#a1a1aa' }}>TRC-20 · Saques</div>
+                            </div>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          className={`kp-asset-tile ${swapTo === 'sol_gas' ? 'active' : ''}`}
+                          disabled={bundleExecuting}
+                          onClick={() => setSwapTo('sol_gas')}
+                        >
+                          <GasBadge chain="solana" size={32} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>Gás SOL</div>
+                            <div className="adm-mono" style={{ fontSize: 10.5, color: '#a1a1aa' }}>{fmt(solActual, 3)} SOL</div>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          className={`kp-asset-tile ${swapTo === 'trx_gas' ? 'active' : ''}`}
+                          disabled={bundleExecuting}
+                          onClick={() => setSwapTo('trx_gas')}
+                        >
+                          <GasBadge chain="tron" size={32} />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>Gás TRX</div>
+                            <div className="adm-mono" style={{ fontSize: 10.5, color: '#a1a1aa' }}>{fmt(trxActual, 1)} TRX</div>
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* Caixa de Cotação em Tempo Real */}
+                      <div style={{ background: '#08090b', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '12px 14px', minHeight: 58, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                        <div>
+                          <div style={{ fontSize: 10.5, color: '#71717A', marginBottom: 3 }}>Você recebe (estimado)</div>
+                          {swapQuoting ? (
+                            <div className="kp-quote-shimmer" />
+                          ) : activeQuote?.error ? (
+                            <div style={{ fontSize: 12, color: '#fbbf24' }}>{activeQuote.error}</div>
+                          ) : activeQuote && activeQuote.estimatedOut > 0 ? (
+                            <div className="adm-mono" style={{ fontSize: 18, fontWeight: 700, color: '#4ADE80' }}>
+                              ~{fmt(activeQuote.estimatedOut, swapTo === 'sol_gas' ? 4 : swapTo === 'trx_gas' ? 1 : 2)} {activeQuote.outSymbol}
+                            </div>
+                          ) : (
+                            <div style={{ fontSize: 12.5, color: '#71717A' }}>
+                              Informe a partir de ${minAmount} USDT para cotar automaticamente
+                            </div>
+                          )}
+                        </div>
+                        {swapTo === 'visa_base' ? (
+                          <VisaBadge size={30} />
+                        ) : swapTo === 'sol_usdt' ? (
+                          <ChainUsdtBadge chain="solana" size={30} />
+                        ) : swapTo === 'tron_usdt' ? (
+                          <ChainUsdtBadge chain="tron" size={30} />
+                        ) : (
+                          <GasBadge chain={swapTo === 'sol_gas' ? 'solana' : 'tron'} size={30} />
+                        )}
+                      </div>
+                      {swapTo === 'visa_base' && (
+                        <div style={{ fontSize: 11, color: '#858b97', lineHeight: 1.4 }}>
+                          Colateral Visa (contrato Rain na Base) aceita apenas reforço por aqui; saques de colateral são feitos pelo painel Rain.
                         </div>
                       )}
-                      <button
-                        className="adm-btn adm-btn-primary"
-                        style={{ width: '100%', justifyContent: 'center', marginTop: 'auto' }}
-                        disabled={!solReady}
-                        onClick={() =>
-                          execDirect('sol', 'execute-swap-sol-gas', { amountUsdt: solAmt }, 'Gás Solana (SOL)')
-                        }
-                      >
-                        <ArrowUpRight size={15} /> {bundleExecuting ? 'Processando...' : `Comprar SOL ($${fmt(Number.isFinite(solAmt) ? solAmt : 0)})`}
-                      </button>
                     </div>
                   </div>
 
-                  {/* Card 3: Gás TRON */}
-                  <div className="adm-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div className="adm-card-head">
-                      <div>
-                        <h3 className="adm-card-title">Gás TRON (TRX)</h3>
-                        <div className="adm-card-sub">Atual: {fmt(trxActual, 1)} TRX · Meta: {trxTarget} TRX</div>
-                      </div>
-                      <button
-                        className="adm-btn adm-btn-sm adm-btn-ghost"
-                        onClick={() => copyText('refill-tron-addr', adminTronAddress)}
-                        disabled={!adminTronAddress}
-                        style={{ fontSize: 11.5 }}
-                        title="Copiar endereço da carteira TRON para depósito externo"
-                      >
-                        {copied === 'refill-tron-addr' ? <><Check size={12} className="t-pos" /> Copiado</> : <><Copy size={12} /> Endereço</>}
-                      </button>
-                    </div>
-                    <div className="adm-card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--adm-muted)' }}>
-                        <span>Origem: Cofre TRON (<strong>${fmt(tronUsdt)} USDT</strong>) · mín. $12</span>
-                        <button className="adm-btn adm-btn-sm adm-btn-ghost" onClick={() => quickQuote('trx')} disabled={bundleExecuting || !(trxAmt >= 12)} style={{ fontSize: 11.5, padding: '2px 8px' }}>
-                          Cotar
+                  {/* Avisos de Gás / Valor Mínimo + Botão Único de Execução */}
+                  {(!requiredGasOk || (Number.isFinite(amtNum) && amtNum > sourceUsdt + 0.0001)) && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 12, background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.28)', fontSize: 12.5, color: '#fda4af' }}>
+                      <span>{!requiredGasOk ? requiredGasMsg : `Saldo USDT insuficiente na ${swapFrom === 'tron' ? 'TRON' : 'Solana'} ($${fmt(sourceUsdt)} disponíveis).`}</span>
+                      {!requiredGasOk && (
+                        <button
+                          type="button"
+                          className="adm-btn adm-btn-sm"
+                          onClick={() => {
+                            if (swapFrom === 'tron') {
+                              setSwapFrom(solUsdt >= 15 ? 'solana' : 'tron');
+                              setSwapTo('trx_gas');
+                              setSwapAmount('15');
+                            } else {
+                              setSwapFrom('tron');
+                              setSwapTo('sol_gas');
+                              setSwapAmount('15');
+                            }
+                          }}
+                        >
+                          Comprar Gás Agora
                         </button>
-                      </div>
-                      <input
-                        className="adm-input mono"
-                        type="number"
-                        min={12}
-                        max={5000}
-                        placeholder="Valor em USDT"
-                        value={bundleTronAmount}
-                        onChange={(e) => { setBundleTronAmount(e.target.value); setBundleTronQuote(null); }}
-                        disabled={bundleExecuting}
-                        style={{ fontSize: 16, fontWeight: 700 }}
-                      />
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {[15, 25, 50, 100].map(p => (
-                          <button
-                            key={p}
-                            className="adm-btn adm-btn-sm adm-btn-ghost"
-                            style={{ border: '1px solid var(--adm-border)', flex: 1 }}
-                            disabled={bundleExecuting}
-                            onClick={() => { setBundleTronAmount(String(p)); setBundleTronQuote(null); }}
-                          >
-                            ${p}
-                          </button>
-                        ))}
-                      </div>
-                      {bundleTronQuote && bundleTronQuote.amountInUsdt === trxAmt && (
-                        <div style={{ fontSize: 12, color: '#4ADE80' }}>
-                          Estimado: <strong>+{fmt(bundleTronQuote.estimatedOutTrx, 1)} TRX</strong>
-                        </div>
                       )}
-                      {trxActual < 15 && (
-                        <div style={{ fontSize: 12, color: '#F87171' }}>
-                          TRON com {fmt(trxActual, 1)} TRX (mín. 15 TRX). Envie TRX de fora usando "Endereço".
-                        </div>
-                      )}
-                      <button
-                        className="adm-btn adm-btn-primary"
-                        style={{ width: '100%', justifyContent: 'center', marginTop: 'auto' }}
-                        disabled={!trxReady}
-                        onClick={() =>
-                          execDirect('trx', 'execute-swap-tron-gas', { amountUsdt: trxAmt }, 'Gás TRON (TRX)')
-                        }
-                      >
-                        <ArrowUpRight size={15} /> {bundleExecuting ? 'Processando...' : `Comprar TRX ($${fmt(Number.isFinite(trxAmt) ? trxAmt : 0)})`}
-                      </button>
                     </div>
-                  </div>
+                  )}
+
+                  <button
+                    className="adm-btn adm-btn-primary adm-btn-lg"
+                    style={{ width: '100%', justifyContent: 'center', fontSize: 14.5 }}
+                    disabled={!routeReady}
+                    onClick={executeCurrentSwap}
+                  >
+                    {bundleExecuting ? (
+                      <>
+                        <RefreshCw size={16} className="adm-spin" /> Executando operação na blockchain...
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUpRight size={17} /> Converter ${fmt(Number.isFinite(amtNum) ? amtNum : 0)} USDT → {destTitle}
+                      </>
+                    )}
+                  </button>
                 </div>
 
                 {/* Logs da sessão */}
@@ -9046,6 +10168,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   <div className="adm-kv"><span>Volume total creditado (Due)</span><span className="adm-mono">{fmt(bal.due)} USDT</span></div>
                 </div>
+
+                {/* 2.5. Controle de Cartões Adicionais (0..3 além do principal) */}
+                {(() => {
+                  const curMaxAdditional = Math.min(3, Math.max(0, Number(kd.max_additional_cards ?? 1)));
+                  return (
+                    <div className="adm-detail-section">
+                      <div className="adm-detail-title" style={{ justifyContent: 'space-between', width: '100%' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <CreditCard size={13} className="t-brand" /> Cartões Adicionais Permitidos (além do principal)
+                        </span>
+                        <span className="adm-mono" style={{ fontSize: 11, color: '#8C929C' }}>Máx. 3 adicionais</span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 8 }}>
+                        {[0, 1, 2, 3].map((val) => {
+                          const isSelected = curMaxAdditional === val;
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const r = await fetch('/api/rain-gateway', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      action: 'admin-set-max-additional-cards',
+                                      userId: detailModalUser.id,
+                                      maxAdditionalCards: val,
+                                    }),
+                                  });
+                                  const d = await r.json().catch(() => ({}));
+                                  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+                                  const nextKyc = { ...(detailModalUser.kyc_data || {}), max_additional_cards: val };
+                                  setDetailModalUser((prev: any) => prev ? { ...prev, kyc_data: nextKyc } : prev);
+                                  setUsers((prev: any[]) => prev.map((row: any) => row.id === detailModalUser.id ? { ...row, kyc_data: nextKyc } : row));
+                                  addToast('success', `Cartões adicionais ajustados para ${val} para ${identity.handle || identity.email || detailModalUser.id}`);
+                                } catch (err: any) {
+                                  addToast('error', err?.message || 'Erro ao ajustar cartões adicionais.');
+                                }
+                              }}
+                              className={`adm-btn ${isSelected ? 'adm-btn-primary' : ''}`}
+                              style={{ justifyContent: 'center', padding: '8px 6px', fontSize: 12, fontWeight: 700 }}
+                            >
+                              {val === 0 ? '0 (Bloq.)' : val === 3 ? '3 (Máx.)' : `${val} adicional`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* 3. Telegram & Segurança */}
                 <div className="adm-grid-2-even" style={{ gap: 12 }}>

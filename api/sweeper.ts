@@ -252,6 +252,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    let businessTronSwept: any[] = [];
+    try {
+      const { scanBusinessTronDeposits } = await import('./_rain-business.js');
+      businessTronSwept = await scanBusinessTronDeposits();
+    } catch (bizErr: any) {
+      console.warn('[Sweeper] Varredura TRON PJ falhou:', bizErr?.message);
+    }
+
     let autopilotResult: any = null;
     try {
       autopilotResult = await runTreasuryAutopilot('daily_cron');
@@ -259,15 +267,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.warn('[Sweeper] Autopilot pós-sweep falhou:', autoErr?.message);
     }
 
+    let earnYieldResult: any = null;
+    try {
+      const { accrueDailyEarnYield } = await import('./_earn-service.js');
+      earnYieldResult = await accrueDailyEarnYield();
+    } catch (earnErr: any) {
+      console.warn('[Sweeper] Rendimento diário Cofre USD falhou:', earnErr?.message);
+    }
+
+    let kaminoRebalanceResult: any = null;
+    if (earnYieldResult) {
+      try {
+        const [{ handleAdminEarnOverview }, { rebalanceKaminoVault }] = await Promise.all([
+          import('./_earn-service.js'),
+          import('./_kamino-earn-service.js'),
+        ]);
+        const ov = await handleAdminEarnOverview();
+        kaminoRebalanceResult = await rebalanceKaminoVault(ov.suggestedDeployToYieldUsd, false);
+      } catch (kErr: any) {
+        console.warn('[Sweeper] Rebalanceamento Kamino falhou:', kErr?.message);
+      }
+    }
+
     return res.status(200).json({
       success: true,
       timestamp: new Date().toISOString(),
       sweptCount: sweptUsers.length,
       tronSweptCount: tronSweptUsers.length,
+      businessTronSweptCount: businessTronSwept.length,
+      businessTronSwept,
       tronBatch: { index: batchIndex, totalBatches, scanned: batchUsers.length, totalUsers: realTronUsers.length },
       details: sweptUsers,
       tronDetails: tronSweptUsers,
-      autopilot: autopilotResult
+      autopilot: autopilotResult,
+      earnYield: earnYieldResult,
+      kaminoRebalance: kaminoRebalanceResult
     });
   } catch (err: any) {
     return res.status(500).json({
