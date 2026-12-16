@@ -8,7 +8,6 @@ import {
   CreditCard,
   ExternalLink,
   Eye,
-  Loader2,
   RefreshCw,
   Search,
   Trash2,
@@ -54,8 +53,250 @@ interface EnrichedCompany {
   owners: Array<{ userId: string; email: string }>;
 }
 
-const EMBER = '#FF6B2B';
+type BizSubTab = 'overview' | 'companies' | 'collateral' | 'maintenance';
+type CompanyFilterMode = 'all' | 'linked' | 'funded';
+type FundStage = 'config' | 'review' | 'result';
+
 const DEFAULT_RUSD_MINT = '0x10b5Be494C2962A7B318aFB63f0Ee30b959D000b';
+
+const SCOPED_CSS = `
+.bp-viewport{
+  --bp-bg:#0C0D0F;
+  --bp-surface:#141518;
+  --bp-surface-2:#191A1E;
+  --bp-border:#26282D;
+  --bp-border-strong:#34373E;
+  --bp-text:#F3F4F6;
+  --bp-muted:#9CA3AF;
+  --bp-dim:#6B7280;
+  --bp-accent:#FF6B2B;
+  --bp-accent-hover:#FF7E47;
+  --bp-pos:#34D399;
+  --bp-neg:#F87171;
+  --bp-warn:#FBBF24;
+  height:100dvh;
+  width:100%;
+  overflow-y:auto;
+  overflow-x:hidden;
+  -webkit-overflow-scrolling:touch;
+  background:var(--bp-bg);
+  color:var(--bp-text);
+  font-family:'Inter',var(--font-sans),-apple-system,BlinkMacSystemFont,sans-serif;
+}
+.bp-viewport *{box-sizing:border-box}
+.bp-container{
+  max-width:1360px;
+  margin:0 auto;
+  padding:28px 32px 64px;
+  display:flex;
+  flex-direction:column;
+  gap:24px;
+}
+.bp-tnum{font-variant-numeric:tabular-nums}
+.bp-mono{font-family:var(--font-mono,'JetBrains Mono',monospace);font-variant-numeric:tabular-nums}
+
+/* Buttons */
+.bp-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:36px;padding:0 14px;border-radius:8px;
+  border:1px solid var(--bp-border);background:var(--bp-surface-2);color:var(--bp-text);
+  font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;
+  transition:background .12s ease,border-color .12s ease,color .12s ease;
+}
+.bp-btn:hover:not(:disabled){background:#202227;border-color:var(--bp-border-strong)}
+.bp-btn:focus-visible{outline:2px solid var(--bp-accent);outline-offset:2px}
+.bp-btn:disabled{opacity:.42;cursor:not-allowed}
+.bp-btn-primary{background:var(--bp-accent);border-color:var(--bp-accent);color:#0C0D0F;font-weight:600}
+.bp-btn-primary:hover:not(:disabled){background:var(--bp-accent-hover);border-color:var(--bp-accent-hover)}
+.bp-btn-ghost{background:transparent;border-color:transparent;color:var(--bp-muted);padding:0 8px;height:28px;font-size:12px}
+.bp-btn-ghost:hover:not(:disabled){background:var(--bp-surface-2);color:var(--bp-text);border-color:var(--bp-border)}
+.bp-btn-danger{background:rgba(248,113,113,0.1);border-color:rgba(248,113,113,0.32);color:var(--bp-neg)}
+.bp-btn-danger:hover:not(:disabled){background:rgba(248,113,113,0.18);border-color:rgba(248,113,113,0.5)}
+.bp-btn-sm{height:30px;padding:0 10px;font-size:12px;border-radius:6px}
+.bp-icon-btn{
+  background:transparent;border:1px solid transparent;border-radius:6px;
+  color:var(--bp-dim);padding:4px;cursor:pointer;display:inline-flex;align-items:center;
+}
+.bp-icon-btn:hover{color:var(--bp-text);background:var(--bp-surface-2);border-color:var(--bp-border)}
+
+/* Inputs */
+.bp-input{
+  width:100%;height:38px;padding:0 12px;border-radius:8px;
+  border:1px solid var(--bp-border);background:var(--bp-bg);color:var(--bp-text);
+  font-size:13.5px;font-family:inherit;outline:none;
+  transition:border-color .12s ease;
+}
+.bp-input:focus{border-color:var(--bp-accent)}
+.bp-input:disabled{opacity:.5;cursor:not-allowed}
+
+/* Header & Navigation */
+.bp-header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.bp-breadcrumb{font-size:12px;color:var(--bp-dim);margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bp-crumb-link{
+  display:inline-flex;align-items:center;gap:4px;background:none;border:0;padding:0;
+  color:var(--bp-muted);font-size:12px;cursor:pointer;text-decoration:none;
+}
+.bp-crumb-link:hover{color:var(--bp-text)}
+.bp-title-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bp-title{margin:0;font-size:26px;font-weight:600;letter-spacing:-0.025em;line-height:1.15;color:var(--bp-text)}
+.bp-meta-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;color:var(--bp-muted)}
+.bp-status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.bp-header-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+.bp-tabs{
+  display:flex;align-items:center;gap:4px;
+  border-bottom:1px solid var(--bp-border);
+  overflow-x:auto;scrollbar-width:none;
+}
+.bp-tab{
+  position:relative;padding:10px 14px;background:transparent;border:0;
+  color:var(--bp-muted);font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;
+  transition:color .12s ease;display:inline-flex;align-items:center;gap:7px;
+}
+.bp-tab:hover{color:var(--bp-text)}
+.bp-tab:focus-visible{outline:2px solid var(--bp-accent);outline-offset:-2px}
+.bp-tab[aria-selected="true"]{color:var(--bp-text)}
+.bp-tab[aria-selected="true"]::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--bp-accent);
+}
+.bp-tab-count{
+  font-size:11px;padding:1px 6px;border-radius:999px;
+  background:var(--bp-surface-2);border:1px solid var(--bp-border);color:var(--bp-muted);
+}
+
+/* Continuous Surfaces & KPI Strip */
+.bp-surface{
+  background:var(--bp-surface);
+  border:1px solid var(--bp-border);
+  border-radius:10px;
+  overflow:hidden;
+}
+.bp-kpi-strip{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  background:var(--bp-surface);border:1px solid var(--bp-border);border-radius:10px;
+}
+.bp-kpi-cell{padding:20px 22px;display:flex;flex-direction:column;gap:6px;min-width:0;border-right:1px solid var(--bp-border)}
+.bp-kpi-cell:last-child{border-right:0}
+.bp-kpi-lbl{font-size:12px;font-weight:500;color:var(--bp-muted);display:flex;align-items:center;gap:6px}
+.bp-kpi-val{font-size:28px;font-weight:600;letter-spacing:-0.03em;line-height:1.1;color:var(--bp-text)}
+.bp-kpi-sub{font-size:12px;color:var(--bp-dim);line-height:1.35}
+
+/* Splits & Section Heads */
+.bp-split-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.bp-section-head{
+  padding:16px 20px;border-bottom:1px solid var(--bp-border);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.bp-section-title{margin:0;font-size:15.5px;font-weight:600;letter-spacing:-0.015em;color:var(--bp-text)}
+.bp-section-sub{margin:2px 0 0;font-size:12.5px;color:var(--bp-muted)}
+
+/* Proportional Coverage Bar */
+.bp-alloc-wrap{padding:16px 20px;border-bottom:1px solid #1E2025;display:flex;flex-direction:column;gap:8px}
+.bp-alloc-track{
+  position:relative;height:8px;border-radius:6px;background:var(--bp-bg);
+  border:1px solid var(--bp-border);overflow:hidden;
+}
+.bp-alloc-fill{height:100%;border-radius:5px;transition:width .25s ease}
+
+/* Key-value compact list */
+.bp-kv-row{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:11px 20px;border-bottom:1px solid #1E2025;font-size:13px;
+}
+.bp-kv-row:last-child{border-bottom:0}
+.bp-kv-k{color:var(--bp-muted);flex-shrink:0}
+.bp-kv-v{color:var(--bp-text);font-weight:500;text-align:right;display:inline-flex;align-items:center;gap:6px;min-width:0}
+
+/* Tables */
+.bp-table-wrap{width:100%;overflow-x:auto}
+.bp-table{width:100%;border-collapse:collapse;font-size:13px}
+.bp-table th{
+  text-align:left;font-size:11.5px;font-weight:500;color:var(--bp-dim);
+  padding:10px 18px;border-bottom:1px solid var(--bp-border);white-space:nowrap;
+}
+.bp-table td{
+  padding:13px 18px;border-bottom:1px solid #1E2025;color:var(--bp-text);vertical-align:middle;
+}
+.bp-table tbody tr:last-child td{border-bottom:0}
+.bp-table tbody tr.bp-row-link{cursor:pointer;transition:background .1s ease}
+.bp-table tbody tr.bp-row-link:hover{background:var(--bp-surface-2)}
+.bp-num-right{text-align:right}
+
+/* Muted Institutional Tags */
+.bp-tag{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;
+  font-size:11.5px;font-weight:500;border:1px solid var(--bp-border);background:var(--bp-surface-2);color:var(--bp-muted);
+}
+.bp-tag-pos{border-color:rgba(52,211,153,.28);background:rgba(52,211,153,.08);color:var(--bp-pos)}
+.bp-tag-neg{border-color:rgba(248,113,113,.28);background:rgba(248,113,113,.08);color:var(--bp-neg)}
+.bp-tag-warn{border-color:rgba(251,191,36,.28);background:rgba(251,191,36,.08);color:var(--bp-warn)}
+
+/* Inline Banners */
+.bp-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 16px;border-radius:8px;border:1px solid var(--bp-border);
+  background:var(--bp-surface);font-size:13px;
+}
+.bp-banner-neg{border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.06);color:#FCA5A5}
+.bp-banner-pos{border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.06);color:#A7F3D0}
+
+/* Skeleton */
+.bp-skel{height:16px;border-radius:6px;background:#1D1F24}
+
+/* Side Drawers */
+.bp-drawer-backdrop{
+  position:fixed;inset:0;background:rgba(0,0,0,.64);z-index:1400;
+  display:flex;justify-content:flex-end;
+}
+.bp-drawer{
+  width:min(460px,100vw);height:100%;background:var(--bp-surface);
+  border-left:1px solid var(--bp-border);display:flex;flex-direction:column;
+  overflow:hidden;
+}
+.bp-drawer-head{
+  padding:20px 24px;border-bottom:1px solid var(--bp-border);
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+}
+.bp-drawer-body{padding:24px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:20px}
+.bp-drawer-foot{
+  padding:16px 24px;border-top:1px solid var(--bp-border);background:var(--bp-bg);
+  display:flex;align-items:center;justify-content:flex-end;gap:10px;
+}
+.bp-drawer-section{
+  border:1px solid var(--bp-border);border-radius:8px;background:var(--bp-bg);overflow:hidden;
+}
+.bp-drawer-section-head{
+  padding:10px 14px;border-bottom:1px solid var(--bp-border);font-size:11.5px;font-weight:600;
+  color:var(--bp-muted);text-transform:uppercase;letter-spacing:.04em;
+  display:flex;align-items:center;justify-content:space-between;
+}
+
+/* Segmented pills */
+.bp-seg{
+  display:inline-flex;background:var(--bp-bg);border:1px solid var(--bp-border);border-radius:8px;padding:3px;gap:3px;
+}
+.bp-seg-btn{
+  padding:5px 11px;border-radius:6px;border:0;background:transparent;color:var(--bp-muted);
+  font-size:12px;font-weight:500;cursor:pointer;
+}
+.bp-seg-btn.active{background:var(--bp-surface-2);color:var(--bp-text)}
+
+@media (max-width:1080px){
+  .bp-kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bp-kpi-cell:nth-child(2n){border-right:0}
+  .bp-kpi-cell:nth-child(1),.bp-kpi-cell:nth-child(2){border-bottom:1px solid var(--bp-border)}
+}
+@media (max-width:920px){
+  .bp-split-2{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .bp-container{padding:18px 16px 48px;gap:18px}
+  .bp-kpi-strip{grid-template-columns:1fr}
+  .bp-kpi-cell{border-right:0;border-bottom:1px solid var(--bp-border);padding:16px}
+  .bp-kpi-cell:last-child{border-bottom:0}
+  .bp-header{align-items:flex-start}
+}
+`;
 
 async function callBizAdminApi(action: string, payload: Record<string, unknown> = {}) {
   const res = await fetch('/api/rain-gateway', {
@@ -75,44 +316,65 @@ function fmtUsd(centsOrUsd: number, isCents = false): string {
   return val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+function formatUtcAndLocal(ts: number): string {
+  const d = new Date(ts);
+  const local = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const utc = d.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+  });
+  return `${local} (${utc} UTC)`;
+}
+
 export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProps> = ({
   adminEmail,
   onBack,
 }) => {
+  const [activeTab, setActiveTab] = useState<BizSubTab>('overview');
   const [loading, setLoading] = useState(true);
   const [refreshingBalances, setRefreshingBalances] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number>(Date.now());
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  const [contracts, setContracts] = useState<CollateralContract[]>([]);
   const [baseContract, setBaseContract] = useState<CollateralContract | null>(null);
   const [balances, setBalances] = useState<TenantBalances | null>(null);
   const [rusdMintContract, setRusdMintContract] = useState(DEFAULT_RUSD_MINT);
   const [totalLiabilityUsd, setTotalLiabilityUsd] = useState(0);
   const [companies, setCompanies] = useState<EnrichedCompany[]>([]);
 
-  // Collateral fund form
+  // Companies table search & filter
+  const [search, setSearch] = useState('');
+  const [filterMode, setFilterMode] = useState<CompanyFilterMode>('all');
+
+  // Drawer 1: Fund Collateral (multi-stage: config -> review -> result)
+  const [fundDrawerOpen, setFundDrawerOpen] = useState(false);
+  const [fundStage, setFundStage] = useState<FundStage>('config');
   const [fundAmountUsd, setFundAmountUsd] = useState('100');
   const [fundingBusy, setFundingBusy] = useState(false);
+  const [fundResultMsg, setFundResultMsg] = useState<string | null>(null);
 
-  // Search & inspect drawer & balance adjust modal
-  const [search, setSearch] = useState('');
+  // Drawer 2: Adjust Company Balance
   const [adjustTarget, setAdjustTarget] = useState<EnrichedCompany | null>(null);
   const [adjustDirection, setAdjustDirection] = useState<'credit' | 'debit'>('credit');
   const [adjustAmount, setAdjustAmount] = useState('100');
   const [adjustNote, setAdjustNote] = useState('');
   const [adjustingBusy, setAdjustingBusy] = useState(false);
 
+  // Drawer 3: Inspect Company
   const [inspectCompany, setInspectCompany] = useState<any | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
 
-  // Reset sandbox confirmation modal
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  // Inline Maintenance confirmation for Sandbox Reset
+  const [confirmResetStep, setConfirmResetStep] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3600);
+    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 4000);
   };
 
   const copyText = (key: string, val?: string) => {
@@ -127,11 +389,13 @@ export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProp
     setError(null);
     try {
       const data = await callBizAdminApi('business-admin-overview');
+      setContracts(Array.isArray(data?.contracts) ? data.contracts : []);
       setBaseContract(data?.baseSepoliaContract || null);
       setBalances(data?.balances || null);
       if (data?.rusdMintContract) setRusdMintContract(data.rusdMintContract);
       setTotalLiabilityUsd(Number(data?.totalCompanyLiabilityUsd || 0));
       setCompanies(Array.isArray(data?.companies) ? data.companies : []);
+      setLastUpdatedAt(Date.now());
     } catch (err: any) {
       setError(err?.message || 'Erro ao carregar visão administrativa PJ.');
     } finally {
@@ -144,9 +408,11 @@ export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProp
     setError(null);
     try {
       const data = await callBizAdminApi('business-get-collateral');
+      if (Array.isArray(data?.contracts)) setContracts(data.contracts);
       if (data?.baseSepoliaContract) setBaseContract(data.baseSepoliaContract);
       if (data?.balances) setBalances(data.balances);
-      notify('Saldos do colateral (GET /issuing/balances) atualizados.');
+      setLastUpdatedAt(Date.now());
+      notify('Saldos de colateral atualizados via GET /issuing/balances.');
     } catch (err: any) {
       setError(err?.message || 'Erro ao consultar /issuing/balances.');
     } finally {
@@ -158,7 +424,14 @@ export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProp
     loadOverview();
   }, []);
 
-  const handleFundCollateral = async () => {
+  const openFundDrawer = () => {
+    setFundStage('config');
+    setFundResultMsg(null);
+    setError(null);
+    setFundDrawerOpen(true);
+  };
+
+  const handleConfirmFundCollateral = async () => {
     if (!baseContract?.id) {
       setError('Contrato da chain 84532 (Base Sepolia) não encontrado.');
       return;
@@ -177,7 +450,10 @@ export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProp
         amount: amountCents,
       });
       await refreshCollateralOnly();
-      notify(`Colateral simulado com sucesso: +$${usdVal.toFixed(2)} rUSD (${amountCents} centavos).`);
+      const msg = `Simulação confirmada: +$${usdVal.toFixed(2)} rUSD (${amountCents.toLocaleString('en-US')} centavos) aplicados em ${baseContract.id.slice(0, 12)}...`;
+      setFundResultMsg(msg);
+      setFundStage('result');
+      notify(`Colateral atualizado: +$${usdVal.toFixed(2)} rUSD.`);
     } catch (err: any) {
       setError(err?.message || 'Erro ao simular depósito de colateral.');
     } finally {
@@ -200,12 +476,12 @@ export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProp
         amountUsd: val,
         note: adjustNote.trim() || (adjustDirection === 'credit' ? 'Crédito admin PJ' : 'Débito admin PJ'),
       });
+      const targetName = adjustTarget.name;
+      const dirLabel = adjustDirection === 'credit' ? 'Crédito' : 'Débito';
       setAdjustTarget(null);
       setAdjustNote('');
       await loadOverview();
-      notify(
-        `${adjustDirection === 'credit' ? 'Crédito' : 'Débito'} de $${val.toFixed(2)} aplicado em ${adjustTarget.name}.`
-      );
+      notify(`${dirLabel} de $${val.toFixed(2)} aplicado em ${targetName}.`);
     } catch (err: any) {
       setError(err?.message || 'Erro ao ajustar saldo da conta PJ.');
     } finally {
@@ -232,12 +508,13 @@ export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProp
     setError(null);
     try {
       const res = await callBizAdminApi('business-admin-reset-sandbox-companies');
-      setResetConfirmOpen(false);
+      setConfirmResetStep(false);
       setInspectCompany(null);
       setAdjustTarget(null);
       await loadOverview();
+      setActiveTab('overview');
       notify(
-        `Sandbox PJ zerado: ${Number(res?.archivedCount || 0)} empresa(s) arquivada(s) e ${Number(res?.clearedUsersCount || 0)} usuário(s) desvinculado(s).`
+        `Sandbox PJ zerado: ${Number(res?.archivedCount || 0)} empresa(s) arquivada(s) e ${Number(res?.clearedUsersCount || 0)} vínculo(s) removidos.`
       );
     } catch (err: any) {
       setError(err?.message || 'Erro ao zerar Sandbox PJ.');
@@ -254,997 +531,1141 @@ export const AdminBusinessAccountsPanel: React.FC<AdminBusinessAccountsPanelProp
 
   const coveragePct =
     totalLiabilityUsd > 0 ? Math.min(999, (spendingPowerUsd / totalLiabilityUsd) * 100) : 100;
-  const fundCentsPreview = Math.max(0, Math.round(Number(fundAmountUsd || 0) * 100));
+  const coverageBarPct =
+    totalLiabilityUsd > 0 ? Math.min(100, Math.max(0, (spendingPowerUsd / totalLiabilityUsd) * 100)) : 100;
+  const linkedCount = companies.filter((c) => c.owners.length > 0).length;
+
+  const fundNumericUsd = Math.max(0, Number(fundAmountUsd || 0));
+  const fundCentsPreview = Math.max(0, Math.round(fundNumericUsd * 100));
 
   const filteredCompanies = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return companies;
     return companies.filter((c) => {
+      if (filterMode === 'linked' && c.owners.length === 0) return false;
+      if (filterMode === 'funded' && c.companyBalance.availableUsd <= 0) return false;
+      if (!q) return true;
       const ownersText = c.owners.map((o) => o.email).join(' ').toLowerCase();
       return (
         c.name.toLowerCase().includes(q) ||
         c.id.toLowerCase().includes(q) ||
+        (c.tronDepositAddress || '').toLowerCase().includes(q) ||
         ownersText.includes(q)
       );
     });
-  }, [companies, search]);
+  }, [companies, search, filterMode]);
 
-  return (
-    <div
-      style={{
-        minHeight: '100vh',
-        background: '#0C0D0F',
-        color: '#FAFAFA',
-        fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, sans-serif',
-        padding: '24px 28px 56px',
-        boxSizing: 'border-box',
-      }}
-    >
-      <div style={{ maxWidth: 1320, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {/* Header */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 14,
-            paddingBottom: 16,
-            borderBottom: '1px solid #26282D',
-          }}
-        >
-          <div>
-            <div style={{ fontSize: 12, color: '#71717A', marginBottom: 4 }}>
-              Admin / Business / Accounts {adminEmail ? `· ${adminEmail}` : ''}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600, letterSpacing: '-0.02em' }}>
-                Contas PJ & Colateral do Programa
-              </h1>
-              <span
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  padding: '3px 10px',
-                  borderRadius: 6,
-                  background: 'rgba(245, 158, 11, 0.14)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  color: '#FBBF24',
-                }}
-              >
-                Rain Sandbox · Base Sepolia (84532)
-              </span>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => (onBack ? onBack() : (window.location.href = '/admin'))}
-              style={secondaryBtnStyle}
-            >
-              <ArrowLeft size={14} /> Voltar Admin PF
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                window.open('/account/business', '_blank', 'noopener,noreferrer');
-              }}
-              style={secondaryBtnStyle}
-            >
-              App PJ <ArrowUpRight size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setResetConfirmOpen(true)}
-              style={{
-                ...secondaryBtnStyle,
-                background: 'rgba(248, 113, 113, 0.1)',
-                border: '1px solid rgba(248, 113, 113, 0.3)',
-                color: '#FCA5A5',
-              }}
-            >
-              <Trash2 size={14} /> Zerar Sandbox PJ
-            </button>
-            <button
-              type="button"
-              onClick={loadOverview}
-              disabled={loading}
-              style={primaryBtnStyle}
-            >
-              <RefreshCw size={14} className={loading ? 'spin' : undefined} />
-              {loading ? 'Atualizando...' : 'Atualizar Tudo'}
-            </button>
-          </div>
+  const renderCompaniesTable = (title: string, subtitle: string, showFilters: boolean) => (
+    <section className="bp-surface">
+      <div className="bp-section-head">
+        <div>
+          <h2 className="bp-section-title">{title}</h2>
+          <p className="bp-section-sub">{subtitle}</p>
         </div>
 
-        {/* Alerts */}
-        {toast && (
-          <div
-            style={{
-              padding: '11px 14px',
-              borderRadius: 10,
-              background: 'rgba(52, 211, 153, 0.12)',
-              border: '1px solid rgba(52, 211, 153, 0.35)',
-              color: '#34D399',
-              fontSize: 13,
-              fontWeight: 500,
-            }}
-          >
-            {toast}
-          </div>
-        )}
-        {error && (
-          <div
-            style={{
-              padding: '11px 14px',
-              borderRadius: 10,
-              background: 'rgba(248, 113, 113, 0.12)',
-              border: '1px solid rgba(248, 113, 113, 0.35)',
-              color: '#F87171',
-              fontSize: 13,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span>{error}</span>
-            <button
-              type="button"
-              onClick={() => setError(null)}
-              style={{ background: 'none', border: 'none', color: '#F87171', cursor: 'pointer' }}
-            >
-              <X size={15} />
-            </button>
-          </div>
-        )}
-
-        {/* Top 4 KPI Strip */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-            gap: 12,
-          }}
-        >
-          <div style={surfaceBoxStyle}>
-            <div style={kpiLabelStyle}>Spending Power (Tenant Rain)</div>
-            <div style={{ ...kpiValStyle, color: '#34D399' }}>${fmtUsd(spendingPowerUsd)}</div>
-            <div style={kpiSubStyle}>Colateral líquido disponível no programa</div>
-          </div>
-          <div style={surfaceBoxStyle}>
-            <div style={kpiLabelStyle}>Credit Limit / Balance Due</div>
-            <div style={kpiValStyle}>${fmtUsd(creditLimitUsd)}</div>
-            <div style={kpiSubStyle}>Em aberto (Due): ${fmtUsd(balanceDueUsd)}</div>
-          </div>
-          <div style={surfaceBoxStyle}>
-            <div style={kpiLabelStyle}>Passivo Total Contas PJ</div>
-            <div style={{ ...kpiValStyle, color: EMBER }}>${fmtUsd(totalLiabilityUsd)}</div>
-            <div style={kpiSubStyle}>
-              Cobertura pelo colateral: <strong style={{ color: '#FAFAFA' }}>{coveragePct.toFixed(1)}%</strong>
-            </div>
-          </div>
-          <div style={surfaceBoxStyle}>
-            <div style={kpiLabelStyle}>Empresas PJ Cadastradas</div>
-            <div style={kpiValStyle}>{companies.length}</div>
-            <div style={kpiSubStyle}>
-              {companies.filter((c) => c.owners.length > 0).length} vinculada(s) a login Privy
-            </div>
-          </div>
-        </div>
-
-        {/* Section: Collateral Program (a, b, c from Rain Docs) */}
-        <div
-          style={{
-            background: '#141518',
-            border: '1px solid #26282D',
-            borderRadius: 12,
-            padding: 20,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 18,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-                Colateral do Programa (Partner-Managed · Restrito ao Admin)
-              </h2>
-              <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 3 }}>
-                Nunca exposto aos clientes PJ. O colateral fica no nível do programa (Base Sepolia · Chain 84532).
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={refreshCollateralOnly}
-              disabled={refreshingBalances}
-              style={secondaryBtnStyle}
-            >
-              <RefreshCw size={13} className={refreshingBalances ? 'spin' : undefined} />
-              Conferir Saldo Agora (GET /issuing/balances)
-            </button>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 14 }}>
-            {/* (a) Contrato de Colateral */}
-            <div style={innerPanelStyle}>
-              <div style={panelEyebrowStyle}>a) Contrato de Colateral · Chain 84532</div>
-              <div style={{ fontSize: 12, color: '#8C929C', marginBottom: 10 }}>
-                <code>GET /issuing/tenants/contracts</code> (Base Sepolia)
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={kvRowStyle}>
-                  <span style={{ fontSize: 11, color: '#71717A' }}>Contract ID</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <code style={{ fontSize: 11.5, color: '#FAFAFA' }}>
-                      {baseContract?.id ? `${baseContract.id.slice(0, 16)}...` : '—'}
-                    </code>
-                    {baseContract?.id && (
-                      <button type="button" onClick={() => copyText('cid', baseContract.id)} style={miniCopyBtnStyle}>
-                        {copiedKey === 'cid' ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div style={kvRowStyle}>
-                  <span style={{ fontSize: 11, color: '#71717A' }}>Deposit Address</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <code style={{ fontSize: 11.5, color: '#FAFAFA' }}>
-                      {baseContract?.depositAddress
-                        ? `${baseContract.depositAddress.slice(0, 10)}...${baseContract.depositAddress.slice(-6)}`
-                        : '—'}
-                    </code>
-                    {baseContract?.depositAddress && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => copyText('dep', baseContract.depositAddress)}
-                          style={miniCopyBtnStyle}
-                        >
-                          {copiedKey === 'dep' ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
-                        </button>
-                        <a
-                          href={`https://sepolia.basescan.org/address/${baseContract.depositAddress}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ color: '#8C929C', display: 'inline-flex' }}
-                          title="Abrir no BaseScan"
-                        >
-                          <ExternalLink size={12} />
-                        </a>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* (b) Depositar (Simulação + On-Chain Mint) */}
-            <div style={innerPanelStyle}>
-              <div style={panelEyebrowStyle}>b) Depositar Colateral (rUSD)</div>
-              <div style={{ fontSize: 12, color: '#8C929C', marginBottom: 10 }}>
-                Simulação: <code>POST /simulate/collateral/fund</code> ({fundCentsPreview.toLocaleString('en-US')} centavos)
-              </div>
-
-              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                {['100', '500', '1000', '5000'].map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setFundAmountUsd(p)}
-                    style={{
-                      flex: 1,
-                      padding: '6px 4px',
-                      borderRadius: 7,
-                      border: fundAmountUsd === p ? `1px solid ${EMBER}` : '1px solid #26282D',
-                      background: fundAmountUsd === p ? 'rgba(255,107,43,0.16)' : '#141518',
-                      color: fundAmountUsd === p ? '#FF9E75' : '#A1A1AA',
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ${p}
-                  </button>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-                <input
-                  type="number"
-                  min={1}
-                  value={fundAmountUsd}
-                  onChange={(e) => setFundAmountUsd(e.target.value)}
-                  style={{
-                    flex: 1,
-                    height: 36,
-                    background: '#0C0D0F',
-                    border: '1px solid #26282D',
-                    borderRadius: 8,
-                    color: '#FAFAFA',
-                    padding: '0 10px',
-                    fontSize: 13,
-                    fontFamily: 'var(--font-mono)',
-                  }}
-                />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {showFilters && (
+            <div className="bp-seg">
+              {[
+                { id: 'all' as const, label: 'Todas' },
+                { id: 'linked' as const, label: 'Vinculadas' },
+                { id: 'funded' as const, label: 'Com saldo' },
+              ].map((m) => (
                 <button
+                  key={m.id}
                   type="button"
-                  onClick={handleFundCollateral}
-                  disabled={fundingBusy || !baseContract?.id}
-                  style={{ ...primaryBtnStyle, height: 36, padding: '0 14px' }}
+                  onClick={() => setFilterMode(m.id)}
+                  className={`bp-seg-btn ${filterMode === m.id ? 'active' : ''}`}
                 >
-                  {fundingBusy ? 'Enviando...' : 'Simular Funding'}
+                  {m.label}
                 </button>
-              </div>
-
-              <div
-                style={{
-                  fontSize: 11,
-                  color: '#8C929C',
-                  background: '#0C0D0F',
-                  border: '1px solid #26282D',
-                  borderRadius: 8,
-                  padding: '8px 10px',
-                  lineHeight: 1.45,
-                }}
-              >
-                <div>
-                  <strong style={{ color: '#D4D4D8' }}>On-chain (Base Sepolia):</strong> Mint rUSD (máx 100/tx)
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 3 }}>
-                  <code style={{ color: '#FAFAFA', fontSize: 10.5 }}>{rusdMintContract}</code>
-                  <button type="button" onClick={() => copyText('mint', rusdMintContract)} style={miniCopyBtnStyle}>
-                    {copiedKey === 'mint' ? <Check size={11} color="#34D399" /> : <Copy size={11} />}
-                  </button>
-                </div>
-              </div>
+              ))}
             </div>
+          )}
 
-            {/* (c) Conferir Saldo */}
-            <div style={innerPanelStyle}>
-              <div style={panelEyebrowStyle}>c) Saldos do Programa · GET /issuing/balances</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 6 }}>
-                {[
-                  { label: 'Spending Power', val: spendingPowerUsd, color: '#34D399' },
-                  { label: 'Credit Limit', val: creditLimitUsd, color: '#FAFAFA' },
-                  { label: 'Pending Charges', val: pendingChargesUsd, color: '#FBBF24' },
-                  { label: 'Posted Charges', val: postedChargesUsd, color: '#A1A1AA' },
-                  { label: 'Balance Due', val: balanceDueUsd, color: balanceDueUsd > 0 ? '#F87171' : '#A1A1AA' },
-                ].map((item) => (
-                  <div key={item.label} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ color: '#8C929C' }}>{item.label}</span>
-                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: item.color, fontVariantNumeric: 'tabular-nums' }}>
-                      ${fmtUsd(item.val)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Section: Individual PJ Companies & Isolated Balances */}
-        <div
-          style={{
-            background: '#141518',
-            border: '1px solid #26282D',
-            borderRadius: 12,
-            overflow: 'hidden',
-          }}
-        >
-          <div
-            style={{
-              padding: '16px 20px',
-              borderBottom: '1px solid #26282D',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <div>
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-                Contas PJ & Saldos Individuais
-              </h2>
-              <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2 }}>
-                Cada empresa possui seu próprio saldo isolado no livro-razão KorePay (`[BIZ_LEDGER_JSON]`).
-              </div>
-            </div>
-
-            <div style={{ position: 'relative', width: 290, maxWidth: '100%' }}>
-              <Search size={14} color="#71717A" style={{ position: 'absolute', left: 11, top: 11 }} />
-              <input
-                placeholder="Buscar empresa, Company ID ou e-mail..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 36,
-                  background: '#0C0D0F',
-                  border: '1px solid #26282D',
-                  borderRadius: 8,
-                  padding: '0 12px 0 32px',
-                  color: '#FAFAFA',
-                  fontSize: 12.5,
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
-          </div>
-
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid #26282D', textAlign: 'left' }}>
-                  <th style={thStyle}>Empresa & Company ID</th>
-                  <th style={thStyle}>Carteira TRON (TRC-20)</th>
-                  <th style={thStyle}>Titular Vinculado (Privy)</th>
-                  <th style={thStyle}>Status</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>Entradas / Saídas</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>Saldo Próprio PJ</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={7} style={{ padding: 32, textAlign: 'center', color: '#8C929C', fontSize: 13 }}>
-                      <Loader2 size={18} className="spin" style={{ marginRight: 8, verticalAlign: 'middle' }} />
-                      Carregando empresas PJ...
-                    </td>
-                  </tr>
-                ) : filteredCompanies.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ padding: 32, textAlign: 'center', color: '#8C929C', fontSize: 13 }}>
-                      Nenhuma conta PJ encontrada.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredCompanies.map((c) => (
-                    <tr key={c.id} style={{ borderBottom: '1px solid #1E2025' }}>
-                      <td style={tdStyle}>
-                        <div style={{ fontWeight: 600, fontSize: 13.5, color: '#FAFAFA' }}>{c.name}</div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
-                          <code style={{ fontSize: 11, color: '#71717A' }}>{c.id}</code>
-                          <button type="button" onClick={() => copyText(`row-${c.id}`, c.id)} style={miniCopyBtnStyle}>
-                            {copiedKey === `row-${c.id}` ? <Check size={11} color="#34D399" /> : <Copy size={11} />}
-                          </button>
-                        </div>
-                      </td>
-                      <td style={tdStyle}>
-                        {c.tronDepositAddress ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <code style={{ fontSize: 11.5, color: '#E4E4E7' }}>
-                              {c.tronDepositAddress.slice(0, 6)}...{c.tronDepositAddress.slice(-6)}
-                            </code>
-                            <button
-                              type="button"
-                              onClick={() => copyText(`tron-${c.id}`, c.tronDepositAddress)}
-                              style={miniCopyBtnStyle}
-                              title={c.tronDepositAddress}
-                            >
-                              {copiedKey === `tron-${c.id}` ? <Check size={11} color="#34D399" /> : <Copy size={11} />}
-                            </button>
-                          </div>
-                        ) : (
-                          <span style={{ fontSize: 12, color: '#71717A' }}>—</span>
-                        )}
-                      </td>
-                      <td style={tdStyle}>
-                        {c.owners.length === 0 ? (
-                          <span style={{ fontSize: 12, color: '#71717A' }}>Sem vínculo Privy</span>
-                        ) : (
-                          c.owners.map((o) => (
-                            <div key={o.userId} style={{ fontSize: 12.5, color: '#D4D4D8' }}>
-                              {o.email}
-                            </div>
-                          ))
-                        )}
-                      </td>
-                      <td style={tdStyle}>
-                        <span
-                          style={{
-                            fontSize: 11,
-                            fontWeight: 600,
-                            padding: '3px 8px',
-                            borderRadius: 999,
-                            background: 'rgba(52, 211, 153, 0.14)',
-                            color: '#34D399',
-                          }}
-                        >
-                          {c.status || 'approved'}
-                        </span>
-                      </td>
-                      <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'var(--font-mono)', fontSize: 12 }}>
-                        <span style={{ color: '#34D399' }}>+${fmtUsd(c.companyBalance.totalDepositsUsd)}</span>
-                        {' / '}
-                        <span style={{ color: '#A1A1AA' }}>-${fmtUsd(c.companyBalance.totalOutflowsUsd)}</span>
-                      </td>
-                      <td
-                        style={{
-                          ...tdStyle,
-                          textAlign: 'right',
-                          fontFamily: 'var(--font-mono)',
-                          fontSize: 14,
-                          fontWeight: 700,
-                          color: c.companyBalance.availableUsd > 0 ? '#34D399' : '#FAFAFA',
-                          fontVariantNumeric: 'tabular-nums',
-                        }}
-                      >
-                        ${fmtUsd(c.companyBalance.availableUsd)} USD
-                      </td>
-                      <td style={{ ...tdStyle, textAlign: 'right' }}>
-                        <div style={{ display: 'inline-flex', gap: 6 }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAdjustTarget(c);
-                              setAdjustDirection('credit');
-                              setAdjustAmount('100');
-                              setAdjustNote('');
-                            }}
-                            style={{ ...secondaryBtnStyle, height: 30, padding: '0 10px', fontSize: 11.5 }}
-                          >
-                            <Coins size={12} color={EMBER} /> Creditar / Debitar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleInspectCompany(c.id)}
-                            style={{ ...secondaryBtnStyle, height: 30, padding: '0 10px', fontSize: 11.5 }}
-                          >
-                            <Eye size={12} /> Inspecionar
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+          <div style={{ position: 'relative', width: 270, maxWidth: '100%' }}>
+            <Search size={14} color="#6B7280" style={{ position: 'absolute', left: 10, top: 10 }} />
+            <input
+              className="bp-input"
+              placeholder="Buscar empresa, ID, TRON ou e-mail"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ height: 34, paddingLeft: 30, fontSize: 12.5 }}
+            />
           </div>
         </div>
       </div>
 
-      {/* Modal: Creditar / Debitar Saldo da Empresa PJ */}
-      {adjustTarget && (
-        <div
-          onClick={() => setAdjustTarget(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 2000,
-            background: 'rgba(0,0,0,0.78)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleAdjustBalanceSubmit}
-            style={{
-              width: '100%',
-              maxWidth: 420,
-              background: '#141518',
-              border: '1px solid #26282D',
-              borderRadius: 16,
-              padding: 22,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="bp-table-wrap">
+        <table className="bp-table">
+          <thead>
+            <tr>
+              <th>Empresa &amp; Company ID</th>
+              <th>Carteira TRON (TRC-20)</th>
+              <th>Titular (Privy)</th>
+              <th>Status</th>
+              <th className="bp-num-right">Entradas / Saídas</th>
+              <th className="bp-num-right">Saldo Próprio PJ</th>
+              <th className="bp-num-right">Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              [0, 1, 2].map((idx) => (
+                <tr key={idx}>
+                  <td colSpan={7}>
+                    <div className="bp-skel" style={{ width: `${70 + idx * 10}%` }} />
+                  </td>
+                </tr>
+              ))
+            ) : filteredCompanies.length === 0 ? (
+              <tr>
+                <td colSpan={7} style={{ padding: '32px 18px', textAlign: 'center', color: 'var(--bp-dim)' }}>
+                  Nenhuma conta PJ ativa encontrada.
+                </td>
+              </tr>
+            ) : (
+              filteredCompanies.map((c) => {
+                const stLower = String(c.status || 'approved').toLowerCase();
+                const tagClass =
+                  stLower === 'approved'
+                    ? 'bp-tag bp-tag-pos'
+                    : stLower === 'denied' || stLower === 'rejected'
+                    ? 'bp-tag bp-tag-neg'
+                    : 'bp-tag bp-tag-warn';
+                return (
+                  <tr
+                    key={c.id}
+                    className="bp-row-link"
+                    onClick={() => handleInspectCompany(c.id)}
+                  >
+                    <td>
+                      <div style={{ fontWeight: 500, color: 'var(--bp-text)' }}>{c.name}</div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                        <span className="bp-mono" style={{ fontSize: 11.5, color: 'var(--bp-dim)' }}>
+                          {c.id.slice(0, 18)}...
+                        </span>
+                        <button
+                          type="button"
+                          className="bp-icon-btn"
+                          title={c.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            copyText(`row-${c.id}`, c.id);
+                          }}
+                        >
+                          {copiedKey === `row-${c.id}` ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                    </td>
+                    <td>
+                      {c.tronDepositAddress ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <span className="bp-mono" style={{ fontSize: 12, color: 'var(--bp-muted)' }}>
+                            {c.tronDepositAddress.slice(0, 6)}...{c.tronDepositAddress.slice(-6)}
+                          </span>
+                          <button
+                            type="button"
+                            className="bp-icon-btn"
+                            title={c.tronDepositAddress}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              copyText(`tron-${c.id}`, c.tronDepositAddress);
+                            }}
+                          >
+                            {copiedKey === `tron-${c.id}` ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--bp-dim)' }}>—</span>
+                      )}
+                    </td>
+                    <td>
+                      {c.owners.length === 0 ? (
+                        <span style={{ color: 'var(--bp-dim)' }}>Sem vínculo</span>
+                      ) : (
+                        c.owners.map((o) => (
+                          <div key={o.userId} style={{ color: 'var(--bp-muted)' }}>
+                            {o.email}
+                          </div>
+                        ))
+                      )}
+                    </td>
+                    <td>
+                      <span className={tagClass}>{c.status || 'approved'}</span>
+                    </td>
+                    <td className="bp-num-right bp-mono" style={{ fontSize: 12.5 }}>
+                      <span style={{ color: 'var(--bp-pos)' }}>+${fmtUsd(c.companyBalance.totalDepositsUsd)}</span>
+                      <span style={{ color: 'var(--bp-dim)' }}> / </span>
+                      <span style={{ color: 'var(--bp-muted)' }}>-${fmtUsd(c.companyBalance.totalOutflowsUsd)}</span>
+                    </td>
+                    <td
+                      className="bp-num-right bp-mono"
+                      style={{
+                        fontWeight: 600,
+                        color: c.companyBalance.availableUsd > 0 ? 'var(--bp-pos)' : 'var(--bp-text)',
+                      }}
+                    >
+                      ${fmtUsd(c.companyBalance.availableUsd)}
+                    </td>
+                    <td className="bp-num-right" onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button
+                          type="button"
+                          className="bp-btn bp-btn-sm"
+                          onClick={() => {
+                            setAdjustTarget(c);
+                            setAdjustDirection('credit');
+                            setAdjustAmount('100');
+                            setAdjustNote('');
+                          }}
+                        >
+                          <Coins size={12} color="#FF6B2B" /> Ajustar
+                        </button>
+                        <button
+                          type="button"
+                          className="bp-btn bp-btn-sm"
+                          onClick={() => handleInspectCompany(c.id)}
+                        >
+                          <Eye size={12} /> Inspecionar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+
+  return (
+    <div className="bp-viewport">
+      <style>{SCOPED_CSS}</style>
+      <div className="bp-container">
+        {/* Institutional Header */}
+        <header className="bp-header">
+          <div>
+            <div className="bp-breadcrumb">
+              <button
+                type="button"
+                className="bp-crumb-link"
+                onClick={() => (onBack ? onBack() : (window.location.href = '/admin'))}
+              >
+                <ArrowLeft size={13} /> Admin PF
+              </button>
+              <span>/</span>
+              <span>Tesouraria</span>
+              <span>/</span>
+              <span style={{ color: 'var(--bp-muted)' }}>Contas PJ</span>
+              <span>·</span>
+              <button
+                type="button"
+                className="bp-crumb-link"
+                onClick={() => window.open('/account/business', '_blank', 'noopener,noreferrer')}
+              >
+                App PJ <ArrowUpRight size={12} />
+              </button>
+            </div>
+
+            <div className="bp-title-row">
+              <h1 className="bp-title">Contas PJ</h1>
+              <span className="bp-tag">Partner-Managed · Restrito ao Admin</span>
+            </div>
+
+            <div className="bp-meta-bar">
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span className="bp-status-dot" style={{ background: error ? 'var(--bp-neg)' : 'var(--bp-pos)' }} />
+                Rain Sandbox · Base Sepolia (Chain 84532)
+              </span>
+              {adminEmail && (
+                <>
+                  <span style={{ color: 'var(--bp-dim)' }}>·</span>
+                  <span>{adminEmail}</span>
+                </>
+              )}
+              <span style={{ color: 'var(--bp-dim)' }}>·</span>
+              <span className="bp-tnum">Atualizado {formatUtcAndLocal(lastUpdatedAt)}</span>
+            </div>
+          </div>
+
+          <div className="bp-header-actions">
+            <button
+              type="button"
+              className="bp-btn"
+              onClick={loadOverview}
+              disabled={loading}
+            >
+              <RefreshCw size={14} className={loading ? 'spin' : undefined} />
+              Atualizar
+            </button>
+            <button
+              type="button"
+              className="bp-btn bp-btn-primary"
+              onClick={openFundDrawer}
+              disabled={!baseContract?.id}
+            >
+              Depositar colateral
+            </button>
+          </div>
+        </header>
+
+        {/* Horizontal Tab Navigation */}
+        <nav className="bp-tabs" aria-label="Navegação Contas PJ">
+          {[
+            { id: 'overview' as const, label: 'Visão geral' },
+            { id: 'companies' as const, label: 'Contas PJ', count: companies.length },
+            { id: 'collateral' as const, label: 'Colateral & Contrato' },
+            { id: 'maintenance' as const, label: 'Manutenção' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === t.id}
+              className="bp-tab"
+              onClick={() => setActiveTab(t.id)}
+            >
+              <span>{t.label}</span>
+              {typeof t.count === 'number' && <span className="bp-tab-count bp-tnum">{t.count}</span>}
+            </button>
+          ))}
+        </nav>
+
+        {/* Contextual Status Banners */}
+        {toast && (
+          <div className="bp-banner bp-banner-pos">
+            <span>{toast}</span>
+            <button type="button" className="bp-icon-btn" onClick={() => setToast(null)}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+        {error && (
+          <div className="bp-banner bp-banner-neg">
+            <span>{error}</span>
+            <button type="button" className="bp-icon-btn" onClick={() => setError(null)}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {/* Horizontal KPI Strip */}
+        <section className="bp-kpi-strip" aria-label="Indicadores principais Contas PJ">
+          <div className="bp-kpi-cell">
+            <div className="bp-kpi-lbl">Spending Power (Tenant Rain)</div>
+            <div className="bp-kpi-val bp-tnum" style={{ color: 'var(--bp-pos)' }}>
+              {loading ? <span className="bp-skel" style={{ display: 'inline-block', width: 110, height: 28 }} /> : `$${fmtUsd(spendingPowerUsd)}`}
+            </div>
+            <div className="bp-kpi-sub">Colateral líquido disponível no programa</div>
+          </div>
+
+          <div className="bp-kpi-cell">
+            <div className="bp-kpi-lbl">Limite de crédito</div>
+            <div className="bp-kpi-val bp-tnum">
+              {loading ? <span className="bp-skel" style={{ display: 'inline-block', width: 110, height: 28 }} /> : `$${fmtUsd(creditLimitUsd)}`}
+            </div>
+            <div className="bp-kpi-sub bp-tnum">Em aberto (Due): ${fmtUsd(balanceDueUsd)}</div>
+          </div>
+
+          <div className="bp-kpi-cell">
+            <div className="bp-kpi-lbl">Passivo total contas PJ</div>
+            <div className="bp-kpi-val bp-tnum">
+              {loading ? <span className="bp-skel" style={{ display: 'inline-block', width: 100, height: 28 }} /> : `$${fmtUsd(totalLiabilityUsd)}`}
+            </div>
+            <div className="bp-kpi-sub bp-tnum">
+              Cobertura do colateral: <span style={{ color: 'var(--bp-text)' }}>{coveragePct.toFixed(1)}%</span>
+            </div>
+          </div>
+
+          <div className="bp-kpi-cell">
+            <div className="bp-kpi-lbl">Empresas ativas</div>
+            <div className="bp-kpi-val bp-tnum">
+              {loading ? <span className="bp-skel" style={{ display: 'inline-block', width: 50, height: 28 }} /> : companies.length}
+            </div>
+            <div className="bp-kpi-sub bp-tnum">{linkedCount} vinculada(s) a login Privy</div>
+          </div>
+        </section>
+
+        {/* ═══════════════ TAB: VISÃO GERAL ═══════════════ */}
+        {activeTab === 'overview' && (
+          <>
+            <div className="bp-split-2">
+              {/* Left Surface: Program Balances & Coverage */}
+              <section className="bp-surface">
+                <div className="bp-section-head">
+                  <div>
+                    <h2 className="bp-section-title">Colateral do programa</h2>
+                    <p className="bp-section-sub">Saldos em nível de tenant (GET /issuing/balances)</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="bp-btn bp-btn-sm"
+                    onClick={refreshCollateralOnly}
+                    disabled={refreshingBalances}
+                  >
+                    <RefreshCw size={12} className={refreshingBalances ? 'spin' : undefined} />
+                    Conferir saldo
+                  </button>
+                </div>
+
+                <div className="bp-alloc-wrap">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                    <span style={{ color: 'var(--bp-muted)' }}>Cobertura sobre passivo PJ</span>
+                    <span className="bp-mono" style={{ color: 'var(--bp-text)' }}>
+                      ${fmtUsd(spendingPowerUsd)} / ${fmtUsd(totalLiabilityUsd)} ({coveragePct.toFixed(1)}%)
+                    </span>
+                  </div>
+                  <div className="bp-alloc-track">
+                    <div
+                      className="bp-alloc-fill"
+                      style={{
+                        width: `${coverageBarPct}%`,
+                        background: coveragePct >= 100 ? 'var(--bp-pos)' : 'var(--bp-accent)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  {[
+                    { k: 'Spending Power', v: `$${fmtUsd(spendingPowerUsd)}`, color: 'var(--bp-pos)' },
+                    { k: 'Credit Limit', v: `$${fmtUsd(creditLimitUsd)}`, color: 'var(--bp-text)' },
+                    { k: 'Pending Charges', v: `$${fmtUsd(pendingChargesUsd)}`, color: pendingChargesUsd > 0 ? 'var(--bp-warn)' : 'var(--bp-muted)' },
+                    { k: 'Posted Charges', v: `$${fmtUsd(postedChargesUsd)}`, color: 'var(--bp-muted)' },
+                    { k: 'Balance Due', v: `$${fmtUsd(balanceDueUsd)}`, color: balanceDueUsd > 0 ? 'var(--bp-neg)' : 'var(--bp-muted)' },
+                  ].map((item) => (
+                    <div key={item.k} className="bp-kv-row">
+                      <span className="bp-kv-k">{item.k}</span>
+                      <span className="bp-kv-v bp-mono" style={{ color: item.color }}>
+                        {item.v}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Right Surface: Collateral Contract Details */}
+              <section className="bp-surface">
+                <div className="bp-section-head">
+                  <div>
+                    <h2 className="bp-section-title">Contrato on-chain · Base Sepolia</h2>
+                    <p className="bp-section-sub">Parâmetros do contrato de colateral (Chain 84532)</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="bp-btn bp-btn-sm"
+                    onClick={openFundDrawer}
+                    disabled={!baseContract?.id}
+                  >
+                    Simular funding
+                  </button>
+                </div>
+
+                <div>
+                  <div className="bp-kv-row">
+                    <span className="bp-kv-k">Endpoint contratos</span>
+                    <span className="bp-kv-v bp-mono" style={{ fontSize: 12, color: 'var(--bp-muted)' }}>
+                      GET /issuing/tenants/contracts
+                    </span>
+                  </div>
+                  <div className="bp-kv-row">
+                    <span className="bp-kv-k">Contract ID (84532)</span>
+                    <span className="bp-kv-v bp-mono" style={{ fontSize: 12 }}>
+                      {baseContract?.id ? `${baseContract.id.slice(0, 20)}...` : '—'}
+                      {baseContract?.id && (
+                        <button
+                          type="button"
+                          className="bp-icon-btn"
+                          onClick={() => copyText('cid', baseContract.id)}
+                          title={baseContract.id}
+                        >
+                          {copiedKey === 'cid' ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                  <div className="bp-kv-row">
+                    <span className="bp-kv-k">Deposit Address</span>
+                    <span className="bp-kv-v bp-mono" style={{ fontSize: 12 }}>
+                      {baseContract?.depositAddress
+                        ? `${baseContract.depositAddress.slice(0, 12)}...${baseContract.depositAddress.slice(-8)}`
+                        : '—'}
+                      {baseContract?.depositAddress && (
+                        <>
+                          <button
+                            type="button"
+                            className="bp-icon-btn"
+                            onClick={() => copyText('dep', baseContract.depositAddress)}
+                            title={baseContract.depositAddress}
+                          >
+                            {copiedKey === 'dep' ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
+                          </button>
+                          <a
+                            href={`https://sepolia.basescan.org/address/${baseContract.depositAddress}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="bp-icon-btn"
+                            title="Abrir no BaseScan"
+                          >
+                            <ExternalLink size={12} />
+                          </a>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="bp-kv-row">
+                    <span className="bp-kv-k">Mint rUSD (máx 100/tx)</span>
+                    <span className="bp-kv-v bp-mono" style={{ fontSize: 12 }}>
+                      {`${rusdMintContract.slice(0, 12)}...${rusdMintContract.slice(-8)}`}
+                      <button
+                        type="button"
+                        className="bp-icon-btn"
+                        onClick={() => copyText('mint', rusdMintContract)}
+                        title={rusdMintContract}
+                      >
+                        {copiedKey === 'mint' ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
+                      </button>
+                    </span>
+                  </div>
+                  <div className="bp-kv-row">
+                    <span className="bp-kv-k">Simulação de funding</span>
+                    <span className="bp-kv-v bp-mono" style={{ fontSize: 12, color: 'var(--bp-muted)' }}>
+                      POST /simulate/collateral/fund
+                    </span>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            {renderCompaniesTable(
+              'Contas PJ & saldos individuais',
+              'Saldos isolados no livro-razão KorePay sem mistura com o colateral global ou contas PF.',
+              false
+            )}
+          </>
+        )}
+
+        {/* ═══════════════ TAB: CONTAS PJ ═══════════════ */}
+        {activeTab === 'companies' &&
+          renderCompaniesTable(
+            'Diretório completo de contas PJ',
+            'Clique em qualquer linha para abrir o painel de inspeção ou ajuste o saldo individual.',
+            true
+          )}
+
+        {/* ═══════════════ TAB: COLATERAL & CONTRATO ═══════════════ */}
+        {activeTab === 'collateral' && (
+          <div className="bp-split-2">
+            <section className="bp-surface">
+              <div className="bp-section-head">
+                <div>
+                  <h2 className="bp-section-title">Contratos do tenant ({contracts.length})</h2>
+                  <p className="bp-section-sub">Retorno bruto de GET /issuing/tenants/contracts</p>
+                </div>
+                <button
+                  type="button"
+                  className="bp-btn bp-btn-primary bp-btn-sm"
+                  onClick={openFundDrawer}
+                  disabled={!baseContract?.id}
+                >
+                  Depositar colateral
+                </button>
+              </div>
+              <div className="bp-table-wrap">
+                <table className="bp-table">
+                  <thead>
+                    <tr>
+                      <th>Chain</th>
+                      <th>Contract ID</th>
+                      <th>Deposit Address</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {contracts.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} style={{ padding: 24, textAlign: 'center', color: 'var(--bp-dim)' }}>
+                          Nenhum contrato retornado pela Rain.
+                        </td>
+                      </tr>
+                    ) : (
+                      contracts.map((c) => (
+                        <tr key={c.id}>
+                          <td>
+                            <span className={Number(c.chainId) === 84532 ? 'bp-tag bp-tag-pos' : 'bp-tag'}>
+                              {c.chainId ?? '—'}
+                            </span>
+                          </td>
+                          <td className="bp-mono" style={{ fontSize: 12 }}>
+                            {c.id}
+                          </td>
+                          <td className="bp-mono" style={{ fontSize: 12 }}>
+                            <span style={{ marginRight: 6 }}>{c.depositAddress || '—'}</span>
+                            {c.depositAddress && (
+                              <button
+                                type="button"
+                                className="bp-icon-btn"
+                                onClick={() => copyText(`ct-${c.id}`, c.depositAddress)}
+                              >
+                                {copiedKey === `ct-${c.id}` ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="bp-surface">
+              <div className="bp-section-head">
+                <div>
+                  <h2 className="bp-section-title">Métricas de crédito (GET /issuing/balances)</h2>
+                  <p className="bp-section-sub">Valores em USD convertidos da base em centavos da Rain</p>
+                </div>
+                <button
+                  type="button"
+                  className="bp-btn bp-btn-sm"
+                  onClick={refreshCollateralOnly}
+                  disabled={refreshingBalances}
+                >
+                  <RefreshCw size={12} className={refreshingBalances ? 'spin' : undefined} />
+                  Sincronizar
+                </button>
+              </div>
               <div>
-                <div style={{ fontSize: 16, fontWeight: 600 }}>Ajustar Saldo PJ</div>
-                <div style={{ fontSize: 12, color: '#8C929C', marginTop: 2 }}>
-                  {adjustTarget.name} · Atual: ${fmtUsd(adjustTarget.companyBalance.availableUsd)} USD
+                {[
+                  { k: 'Spending Power', v: `$${fmtUsd(spendingPowerUsd)} USD`, color: 'var(--bp-pos)' },
+                  { k: 'Credit Limit', v: `$${fmtUsd(creditLimitUsd)} USD`, color: 'var(--bp-text)' },
+                  { k: 'Pending Charges', v: `$${fmtUsd(pendingChargesUsd)} USD`, color: 'var(--bp-warn)' },
+                  { k: 'Posted Charges', v: `$${fmtUsd(postedChargesUsd)} USD`, color: 'var(--bp-muted)' },
+                  { k: 'Balance Due', v: `$${fmtUsd(balanceDueUsd)} USD`, color: balanceDueUsd > 0 ? 'var(--bp-neg)' : 'var(--bp-muted)' },
+                  { k: 'Contrato Mint rUSD (84532)', v: rusdMintContract, color: 'var(--bp-muted)' },
+                ].map((row) => (
+                  <div key={row.k} className="bp-kv-row">
+                    <span className="bp-kv-k">{row.k}</span>
+                    <span className="bp-kv-v bp-mono" style={{ fontSize: 12.5, color: row.color }}>
+                      {row.v}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: MANUTENÇÃO ═══════════════ */}
+        {activeTab === 'maintenance' && (
+          <section className="bp-surface">
+            <div className="bp-section-head">
+              <div>
+                <h2 className="bp-section-title">Manutenção do ambiente Sandbox PJ</h2>
+                <p className="bp-section-sub">Ações administrativas destrutivas restritas ao ambiente de testes.</p>
+              </div>
+            </div>
+
+            <div className="bp-kv-row" style={{ alignItems: 'flex-start', padding: '18px 20px', flexWrap: 'wrap' }}>
+              <div style={{ maxWidth: 680 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--bp-text)', marginBottom: 4 }}>
+                  Zerar todas as contas PJ do Sandbox
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--bp-muted)', lineHeight: 1.55 }}>
+                  Arquiva todos os Company IDs atuais em <code className="bp-mono">[BIZ_ARCHIVE_JSON]</code>, remove
+                  lançamentos de saldo PJ (<code className="bp-mono">[BIZ_LEDGER_JSON]</code>) para iniciar novas empresas
+                  com saldo <strong style={{ color: 'var(--bp-text)' }}>$0.00</strong> e desvincula as empresas dos
+                  usuários Privy. Contas PF e transações de produção não são afetadas.
+                </div>
+              </div>
+
+              {!confirmResetStep ? (
+                <button
+                  type="button"
+                  className="bp-btn bp-btn-danger"
+                  onClick={() => setConfirmResetStep(true)}
+                >
+                  <Trash2 size={14} /> Zerar Sandbox PJ
+                </button>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="bp-btn"
+                    disabled={resetBusy}
+                    onClick={() => setConfirmResetStep(false)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="bp-btn bp-btn-danger"
+                    disabled={resetBusy}
+                    onClick={handleResetSandboxCompanies}
+                  >
+                    <Trash2 size={14} /> {resetBusy ? 'Zerando...' : 'Confirmar reset completo'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* ═══════════════ DRAWER 1: DEPOSITAR COLATERAL ═══════════════ */}
+      {fundDrawerOpen && (
+        <div
+          className="bp-drawer-backdrop"
+          onClick={() => !fundingBusy && setFundDrawerOpen(false)}
+        >
+          <div className="bp-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="bp-drawer-head">
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>Depositar colateral (rUSD)</div>
+                <div style={{ fontSize: 12, color: 'var(--bp-muted)', marginTop: 3 }}>
+                  Simulação Base Sepolia · POST /simulate/collateral/fund
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setAdjustTarget(null)}
-                style={{ background: 'none', border: 'none', color: '#8C929C', cursor: 'pointer' }}
-              >
-                <X size={17} />
-              </button>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, background: '#0C0D0F', padding: 4, borderRadius: 9, border: '1px solid #26282D' }}>
-              <button
-                type="button"
-                onClick={() => setAdjustDirection('credit')}
-                style={{
-                  padding: 8,
-                  borderRadius: 7,
-                  border: 'none',
-                  background: adjustDirection === 'credit' ? 'rgba(52, 211, 153, 0.16)' : 'transparent',
-                  color: adjustDirection === 'credit' ? '#34D399' : '#8C929C',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                + Creditar Saldo
-              </button>
-              <button
-                type="button"
-                onClick={() => setAdjustDirection('debit')}
-                style={{
-                  padding: 8,
-                  borderRadius: 7,
-                  border: 'none',
-                  background: adjustDirection === 'debit' ? 'rgba(248, 113, 113, 0.16)' : 'transparent',
-                  color: adjustDirection === 'debit' ? '#F87171' : '#8C929C',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                - Debitar Saldo
-              </button>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 12, color: '#A1A1AA', marginBottom: 6 }}>Valor (USD)</label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                value={adjustAmount}
-                onChange={(e) => setAdjustAmount(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 40,
-                  background: '#0C0D0F',
-                  border: '1px solid #26282D',
-                  borderRadius: 8,
-                  color: '#FAFAFA',
-                  padding: '0 12px',
-                  fontSize: 14,
-                  fontFamily: 'var(--font-mono)',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 12, color: '#A1A1AA', marginBottom: 6 }}>Motivo / Referência</label>
-              <input
-                placeholder="Ex: Aporte inicial PJ / Reconciliação"
-                value={adjustNote}
-                onChange={(e) => setAdjustNote(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 40,
-                  background: '#0C0D0F',
-                  border: '1px solid #26282D',
-                  borderRadius: 8,
-                  color: '#FAFAFA',
-                  padding: '0 12px',
-                  fontSize: 13,
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
-
-            <button type="submit" disabled={adjustingBusy} style={{ ...primaryBtnStyle, width: '100%', height: 42, justifyContent: 'center' }}>
-              {adjustingBusy ? 'Aplicando...' : 'Confirmar Ajuste no Saldo PJ'}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {/* Drawer: Inspecionar Empresa PJ */}
-      {inspectCompany && (
-        <div
-          onClick={() => setInspectCompany(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 2000,
-            background: 'rgba(0,0,0,0.72)',
-            display: 'flex',
-            justifyContent: 'flex-end',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 480,
-              height: '100%',
-              background: '#141518',
-              borderLeft: '1px solid #26282D',
-              padding: 22,
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 16,
-              boxSizing: 'border-box',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #26282D', paddingBottom: 14 }}>
-              <div>
-                <div style={{ fontSize: 16, fontWeight: 600 }}>{inspectCompany.name || 'Inspeção PJ'}</div>
-                <code style={{ fontSize: 11, color: '#71717A' }}>{inspectCompany.id}</code>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectCompany(null)}
-                style={{ background: 'none', border: 'none', color: '#8C929C', cursor: 'pointer' }}
+                className="bp-icon-btn"
+                disabled={fundingBusy}
+                onClick={() => setFundDrawerOpen(false)}
               >
                 <X size={18} />
               </button>
             </div>
 
-            {inspectLoading ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#8C929C' }}>
-                <Loader2 size={20} className="spin" />
-              </div>
-            ) : (
-              <>
-                <div style={innerPanelStyle}>
-                  <div style={panelEyebrowStyle}>Saldo Próprio PJ</div>
-                  <div style={{ fontSize: 26, fontWeight: 700, color: '#34D399', fontFamily: 'var(--font-mono)' }}>
-                    ${fmtUsd(inspectCompany.companyBalance?.availableUsd || 0)} USD
-                  </div>
-                </div>
-
-                {inspectCompany.tronDepositAddress && (
-                  <div style={innerPanelStyle}>
-                    <div style={panelEyebrowStyle}>Carteira TRON (TRC-20 USDT)</div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                      <code style={{ fontSize: 11.5, color: '#FAFAFA', wordBreak: 'break-all' }}>
-                        {inspectCompany.tronDepositAddress}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => copyText('insp-tron', inspectCompany.tronDepositAddress)}
-                        style={miniCopyBtnStyle}
-                      >
-                        {copiedKey === 'insp-tron' ? <Check size={12} color="#34D399" /> : <Copy size={12} />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div style={innerPanelStyle}>
-                  <div style={panelEyebrowStyle}>Virtual Accounts / Payment Routes ({(inspectCompany.paymentRoutes || []).length})</div>
-                  {(inspectCompany.paymentRoutes || []).length === 0 ? (
-                    <div style={{ fontSize: 12, color: '#71717A' }}>Nenhuma rota criada ainda.</div>
-                  ) : (
-                    (inspectCompany.paymentRoutes || []).map((rt: any) => (
-                      <div key={rt.id} style={{ fontSize: 12, padding: '8px 0', borderBottom: '1px solid #22242A' }}>
-                        <strong>{rt.source?.currency?.toUpperCase()} ({rt.source?.rail})</strong> →{' '}
-                        <strong>{rt.destination?.currency?.toUpperCase()} ({rt.destination?.rail})</strong>
-                        {rt.depositAddress?.accountNumber && (
-                          <div style={{ fontFamily: 'var(--font-mono)', color: '#8C929C', marginTop: 2 }}>
-                            Acc: {rt.depositAddress.accountNumber} · ABA: {rt.depositAddress.routingNumber}
-                          </div>
-                        )}
+            <div className="bp-drawer-body">
+              {fundStage === 'config' && (
+                <>
+                  <div className="bp-drawer-section">
+                    <div className="bp-drawer-section-head">Etapa 1 · Configuração</div>
+                    <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, color: 'var(--bp-muted)', marginBottom: 6 }}>
+                          Valores rápidos (USD)
+                        </label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                          {['100', '500', '1000', '5000'].map((p) => (
+                            <button
+                              key={p}
+                              type="button"
+                              className="bp-btn bp-btn-sm"
+                              style={{
+                                borderColor: fundAmountUsd === p ? 'var(--bp-accent)' : undefined,
+                                color: fundAmountUsd === p ? 'var(--bp-accent)' : undefined,
+                              }}
+                              onClick={() => setFundAmountUsd(p)}
+                            >
+                              ${p}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    ))
-                  )}
-                </div>
 
-                <div style={innerPanelStyle}>
-                  <div style={panelEyebrowStyle}>
-                    <Users size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />
-                    Authorized Users ({(inspectCompany.users || []).length}) ·{' '}
-                    <CreditCard size={12} style={{ verticalAlign: 'middle', margin: '0 4px' }} />
-                    Cartões ({(inspectCompany.cards || []).length})
-                  </div>
-                  {(inspectCompany.cards || []).map((card: any) => (
-                    <div key={card.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '6px 0', borderBottom: '1px solid #22242A' }}>
-                      <span>•••• {card.last4 || '0000'} · {card.configuration?.displayName || 'Corporate'}</span>
-                      <span style={{ fontFamily: 'var(--font-mono)' }}>${fmtUsd(card.limit?.amount || 0, true)} ({card.status})</span>
+                      <div>
+                        <label style={{ display: 'block', fontSize: 12, color: 'var(--bp-muted)', marginBottom: 6 }}>
+                          Valor do aporte (USD)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          step="1"
+                          className="bp-input bp-mono"
+                          value={fundAmountUsd}
+                          onChange={(e) => setFundAmountUsd(e.target.value)}
+                        />
+                        <div style={{ fontSize: 11.5, color: 'var(--bp-dim)', marginTop: 6 }} className="bp-tnum">
+                          Payload enviado: <span className="bp-mono">{fundCentsPreview.toLocaleString('en-US')}</span> centavos (currency: rusd)
+                        </div>
+                      </div>
                     </div>
-                  ))}
-                </div>
+                  </div>
 
-                <div style={innerPanelStyle}>
-                  <div style={panelEyebrowStyle}>Movimentações Isoladas desta PJ ({(inspectCompany.ledgerEntries || []).length})</div>
-                  {(inspectCompany.ledgerEntries || []).length === 0 ? (
-                    <div style={{ fontSize: 12, color: '#71717A' }}>Sem lançamentos no livro-razão desta PJ.</div>
-                  ) : (
-                    (inspectCompany.ledgerEntries || []).slice(0, 15).map((le: any) => (
-                      <div key={le.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '6px 0', borderBottom: '1px solid #22242A' }}>
-                        <span style={{ color: '#D4D4D8' }}>{le.note || le.type}</span>
-                        <span style={{ fontFamily: 'var(--font-mono)', color: le.amountUsd >= 0 ? '#34D399' : '#F87171' }}>
-                          {le.amountUsd >= 0 ? '+' : ''}${fmtUsd(le.amountUsd)}
+                  <div className="bp-drawer-section">
+                    <div className="bp-drawer-section-head">Destino (Chain 84532)</div>
+                    <div>
+                      <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                        <span className="bp-kv-k">Contract ID</span>
+                        <span className="bp-kv-v bp-mono" style={{ fontSize: 11.5 }}>
+                          {baseContract?.id ? `${baseContract.id.slice(0, 18)}...` : '—'}
                         </span>
                       </div>
-                    ))
-                  )}
+                      <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                        <span className="bp-kv-k">Spending Power atual</span>
+                        <span className="bp-kv-v bp-mono" style={{ color: 'var(--bp-pos)' }}>
+                          ${fmtUsd(spendingPowerUsd)}
+                        </span>
+                      </div>
+                      <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                        <span className="bp-kv-k">Spending Power estimado</span>
+                        <span className="bp-kv-v bp-mono">
+                          ${fmtUsd(spendingPowerUsd + fundNumericUsd)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {fundStage === 'review' && (
+                <div className="bp-drawer-section">
+                  <div className="bp-drawer-section-head">Etapa 2 · Revisão &amp; Confirmação</div>
+                  <div>
+                    <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                      <span className="bp-kv-k">Operação</span>
+                      <span className="bp-kv-v">Simulação de colateral rUSD</span>
+                    </div>
+                    <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                      <span className="bp-kv-k">Contrato (Base Sepolia)</span>
+                      <span className="bp-kv-v bp-mono" style={{ fontSize: 11.5 }}>{baseContract?.id}</span>
+                    </div>
+                    <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                      <span className="bp-kv-k">Valor</span>
+                      <span className="bp-kv-v bp-mono" style={{ color: 'var(--bp-accent)' }}>
+                        +${fmtUsd(fundNumericUsd)} USD ({fundCentsPreview.toLocaleString('en-US')} cents)
+                      </span>
+                    </div>
+                    <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                      <span className="bp-kv-k">Novo Spending Power</span>
+                      <span className="bp-kv-v bp-mono" style={{ color: 'var(--bp-pos)' }}>
+                        ${fmtUsd(spendingPowerUsd + fundNumericUsd)}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </>
-            )}
+              )}
+
+              {fundStage === 'result' && (
+                <div className="bp-banner bp-banner-pos">
+                  <div>
+                    <div style={{ fontWeight: 600, marginBottom: 4 }}>Colateral simulado com sucesso</div>
+                    <div style={{ fontSize: 12.5 }}>{fundResultMsg}</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="bp-drawer-foot">
+              {fundStage === 'config' && (
+                <>
+                  <button type="button" className="bp-btn" onClick={() => setFundDrawerOpen(false)}>
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="bp-btn bp-btn-primary"
+                    disabled={!baseContract?.id || fundNumericUsd < 1}
+                    onClick={() => setFundStage('review')}
+                  >
+                    Revisar operação
+                  </button>
+                </>
+              )}
+              {fundStage === 'review' && (
+                <>
+                  <button
+                    type="button"
+                    className="bp-btn"
+                    disabled={fundingBusy}
+                    onClick={() => setFundStage('config')}
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    type="button"
+                    className="bp-btn bp-btn-primary"
+                    disabled={fundingBusy}
+                    onClick={handleConfirmFundCollateral}
+                  >
+                    {fundingBusy ? 'Processando...' : 'Confirmar depósito'}
+                  </button>
+                </>
+              )}
+              {fundStage === 'result' && (
+                <button
+                  type="button"
+                  className="bp-btn bp-btn-primary"
+                  onClick={() => setFundDrawerOpen(false)}
+                >
+                  Concluir
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
-      {/* Modal: Confirmar Zerar Sandbox PJ */}
-      {resetConfirmOpen && (
+
+      {/* ═══════════════ DRAWER 2: AJUSTAR SALDO PJ ═══════════════ */}
+      {adjustTarget && (
         <div
-          onClick={() => !resetBusy && setResetConfirmOpen(false)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 2100,
-            background: 'rgba(0,0,0,0.8)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 16,
-          }}
+          className="bp-drawer-backdrop"
+          onClick={() => !adjustingBusy && setAdjustTarget(null)}
         >
-          <div
+          <form
+            className="bp-drawer"
             onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: 430,
-              background: '#141518',
-              border: '1px solid rgba(248, 113, 113, 0.35)',
-              borderRadius: 16,
-              padding: 22,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
+            onSubmit={handleAdjustBalanceSubmit}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: '#FCA5A5' }}>
-                Zerar Todas as Contas PJ (Sandbox)?
+            <div className="bp-drawer-head">
+              <div>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>Ajustar saldo PJ</div>
+                <div style={{ fontSize: 12, color: 'var(--bp-muted)', marginTop: 3 }}>
+                  {adjustTarget.name} · Atual: ${fmtUsd(adjustTarget.companyBalance.availableUsd)} USD
+                </div>
               </div>
               <button
                 type="button"
-                disabled={resetBusy}
-                onClick={() => setResetConfirmOpen(false)}
-                style={{ background: 'none', border: 'none', color: '#8C929C', cursor: 'pointer' }}
+                className="bp-icon-btn"
+                disabled={adjustingBusy}
+                onClick={() => setAdjustTarget(null)}
               >
-                <X size={17} />
+                <X size={18} />
               </button>
             </div>
-            <p style={{ fontSize: 13, color: '#D4D4D8', lineHeight: 1.5, margin: 0 }}>
-              Esta ação arquiva todas as empresas atuais do sandbox, limpa todos os lançamentos isolados de saldo PJ (<code>[BIZ_LEDGER_JSON]</code>) e desvincula as empresas dos usuários Privy para recomeçar do zero com saldo <strong>$0.00</strong>. As contas pessoais (PF) não são afetadas.
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
+
+            <div className="bp-drawer-body">
+              <div className="bp-seg" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+                <button
+                  type="button"
+                  className={`bp-seg-btn ${adjustDirection === 'credit' ? 'active' : ''}`}
+                  style={{ color: adjustDirection === 'credit' ? 'var(--bp-pos)' : undefined, padding: '8px 10px' }}
+                  onClick={() => setAdjustDirection('credit')}
+                >
+                  + Creditar saldo
+                </button>
+                <button
+                  type="button"
+                  className={`bp-seg-btn ${adjustDirection === 'debit' ? 'active' : ''}`}
+                  style={{ color: adjustDirection === 'debit' ? 'var(--bp-neg)' : undefined, padding: '8px 10px' }}
+                  onClick={() => setAdjustDirection('debit')}
+                >
+                  − Debitar saldo
+                </button>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--bp-muted)', marginBottom: 6 }}>
+                  Valor (USD)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  className="bp-input bp-mono"
+                  value={adjustAmount}
+                  onChange={(e) => setAdjustAmount(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, color: 'var(--bp-muted)', marginBottom: 6 }}>
+                  Motivo / referência contábil
+                </label>
+                <input
+                  className="bp-input"
+                  placeholder="Ex: Aporte inicial PJ / Reconciliação"
+                  value={adjustNote}
+                  onChange={(e) => setAdjustNote(e.target.value)}
+                />
+              </div>
+
+              <div className="bp-drawer-section">
+                <div className="bp-drawer-section-head">Impacto estimado</div>
+                <div>
+                  <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                    <span className="bp-kv-k">Saldo atual</span>
+                    <span className="bp-kv-v bp-mono">${fmtUsd(adjustTarget.companyBalance.availableUsd)}</span>
+                  </div>
+                  <div className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                    <span className="bp-kv-k">Saldo projetado</span>
+                    <span className="bp-kv-v bp-mono">
+                      $
+                      {fmtUsd(
+                        Math.max(
+                          0,
+                          adjustTarget.companyBalance.availableUsd +
+                            (adjustDirection === 'credit' ? Number(adjustAmount || 0) : -Number(adjustAmount || 0))
+                        )
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bp-drawer-foot">
               <button
                 type="button"
-                disabled={resetBusy}
-                onClick={() => setResetConfirmOpen(false)}
-                style={secondaryBtnStyle}
+                className="bp-btn"
+                disabled={adjustingBusy}
+                onClick={() => setAdjustTarget(null)}
               >
                 Cancelar
               </button>
               <button
-                type="button"
-                disabled={resetBusy}
-                onClick={handleResetSandboxCompanies}
-                style={{
-                  ...primaryBtnStyle,
-                  background: '#DC2626',
-                }}
+                type="submit"
+                className="bp-btn bp-btn-primary"
+                disabled={adjustingBusy}
               >
-                {resetBusy ? <Loader2 size={14} className="spin" /> : <Trash2 size={14} />}
-                {resetBusy ? 'Zerando...' : 'Confirmar Reset'}
+                {adjustingBusy ? 'Aplicando...' : 'Confirmar ajuste'}
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ═══════════════ DRAWER 3: INSPECIONAR EMPRESA PJ ═══════════════ */}
+      {inspectCompany && (
+        <div
+          className="bp-drawer-backdrop"
+          onClick={() => setInspectCompany(null)}
+        >
+          <div className="bp-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="bp-drawer-head">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 16, fontWeight: 600 }}>{inspectCompany.name || 'Inspeção PJ'}</div>
+                <div className="bp-mono" style={{ fontSize: 11.5, color: 'var(--bp-dim)', marginTop: 3 }}>
+                  {inspectCompany.id}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="bp-icon-btn"
+                onClick={() => setInspectCompany(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="bp-drawer-body">
+              {inspectLoading ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="bp-skel" style={{ width: '100%', height: 54 }} />
+                  <div className="bp-skel" style={{ width: '90%', height: 54 }} />
+                  <div className="bp-skel" style={{ width: '75%', height: 54 }} />
+                </div>
+              ) : (
+                <>
+                  <div className="bp-drawer-section">
+                    <div className="bp-drawer-section-head">Saldo próprio PJ</div>
+                    <div style={{ padding: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span className="bp-mono" style={{ fontSize: 24, fontWeight: 600, color: 'var(--bp-pos)' }}>
+                        ${fmtUsd(inspectCompany.companyBalance?.availableUsd || 0)} USD
+                      </span>
+                      <button
+                        type="button"
+                        className="bp-btn bp-btn-sm"
+                        onClick={() => {
+                          const found = companies.find((c) => c.id === inspectCompany.id);
+                          if (found) {
+                            setInspectCompany(null);
+                            setAdjustTarget(found);
+                            setAdjustDirection('credit');
+                            setAdjustAmount('100');
+                            setAdjustNote('');
+                          }
+                        }}
+                      >
+                        <Coins size={12} color="#FF6B2B" /> Ajustar
+                      </button>
+                    </div>
+                  </div>
+
+                  {inspectCompany.tronDepositAddress && (
+                    <div className="bp-drawer-section">
+                      <div className="bp-drawer-section-head">Carteira TRON (TRC-20 USDT)</div>
+                      <div style={{ padding: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <span className="bp-mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                          {inspectCompany.tronDepositAddress}
+                        </span>
+                        <button
+                          type="button"
+                          className="bp-icon-btn"
+                          onClick={() => copyText('insp-tron', inspectCompany.tronDepositAddress)}
+                        >
+                          {copiedKey === 'insp-tron' ? <Check size={13} color="#34D399" /> : <Copy size={13} />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="bp-drawer-section">
+                    <div className="bp-drawer-section-head">
+                      <span>Virtual Accounts / Payment Routes ({(inspectCompany.paymentRoutes || []).length})</span>
+                    </div>
+                    {(inspectCompany.paymentRoutes || []).length === 0 ? (
+                      <div style={{ padding: 14, fontSize: 12.5, color: 'var(--bp-dim)' }}>Nenhuma rota criada ainda.</div>
+                    ) : (
+                      (inspectCompany.paymentRoutes || []).map((rt: any) => (
+                        <div key={rt.id} className="bp-kv-row" style={{ padding: '10px 14px', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+                          <span style={{ fontSize: 12.5, fontWeight: 500 }}>
+                            {rt.source?.currency?.toUpperCase()} ({rt.source?.rail}) → {rt.destination?.currency?.toUpperCase()} ({rt.destination?.rail})
+                          </span>
+                          {rt.depositAddress?.accountNumber && (
+                            <span className="bp-mono" style={{ fontSize: 11.5, color: 'var(--bp-muted)' }}>
+                              Acc: {rt.depositAddress.accountNumber} · ABA: {rt.depositAddress.routingNumber}
+                            </span>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="bp-drawer-section">
+                    <div className="bp-drawer-section-head">
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                        <Users size={12} /> Colaboradores ({(inspectCompany.users || []).length}) ·{' '}
+                        <CreditCard size={12} /> Cartões ({(inspectCompany.cards || []).length})
+                      </span>
+                    </div>
+                    {(inspectCompany.cards || []).length === 0 ? (
+                      <div style={{ padding: 14, fontSize: 12.5, color: 'var(--bp-dim)' }}>Nenhum cartão emitido.</div>
+                    ) : (
+                      (inspectCompany.cards || []).map((card: any) => (
+                        <div key={card.id} className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                          <span style={{ fontSize: 12.5 }}>
+                            •••• {card.last4 || '0000'} · {card.configuration?.displayName || 'Corporate'}
+                          </span>
+                          <span className="bp-kv-v bp-mono" style={{ fontSize: 12 }}>
+                            ${fmtUsd(card.limit?.amount || 0, true)} ({card.status})
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="bp-drawer-section">
+                    <div className="bp-drawer-section-head">
+                      Movimentações isoladas ({(inspectCompany.ledgerEntries || []).length})
+                    </div>
+                    {(inspectCompany.ledgerEntries || []).length === 0 ? (
+                      <div style={{ padding: 14, fontSize: 12.5, color: 'var(--bp-dim)' }}>
+                        Sem lançamentos no livro-razão desta PJ.
+                      </div>
+                    ) : (
+                      (inspectCompany.ledgerEntries || []).slice(0, 15).map((le: any) => (
+                        <div key={le.id} className="bp-kv-row" style={{ padding: '10px 14px' }}>
+                          <span style={{ color: 'var(--bp-muted)', fontSize: 12.5 }}>{le.note || le.type}</span>
+                          <span
+                            className="bp-kv-v bp-mono"
+                            style={{ fontSize: 12.5, color: le.amountUsd >= 0 ? 'var(--bp-pos)' : 'var(--bp-neg)' }}
+                          >
+                            {le.amountUsd >= 0 ? '+' : ''}${fmtUsd(le.amountUsd)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
       )}
     </div>
   );
-};
-
-const surfaceBoxStyle: React.CSSProperties = {
-  background: '#141518',
-  border: '1px solid #26282D',
-  borderRadius: 12,
-  padding: '16px 18px',
-};
-
-const innerPanelStyle: React.CSSProperties = {
-  background: '#191A1E',
-  border: '1px solid #26282D',
-  borderRadius: 10,
-  padding: 14,
-};
-
-const kpiLabelStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: '#8C929C',
-  fontWeight: 500,
-};
-
-const kpiValStyle: React.CSSProperties = {
-  fontSize: 26,
-  fontWeight: 600,
-  marginTop: 6,
-  fontFamily: 'var(--font-mono)',
-  fontVariantNumeric: 'tabular-nums',
-};
-
-const kpiSubStyle: React.CSSProperties = {
-  fontSize: 11.5,
-  color: '#71717A',
-  marginTop: 4,
-};
-
-const panelEyebrowStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 600,
-  color: '#FAFAFA',
-  marginBottom: 6,
-};
-
-const kvRowStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  background: '#0C0D0F',
-  border: '1px solid #26282D',
-  borderRadius: 8,
-  padding: '8px 10px',
-};
-
-const primaryBtnStyle: React.CSSProperties = {
-  height: 38,
-  padding: '0 14px',
-  borderRadius: 8,
-  background: EMBER,
-  border: 'none',
-  color: '#FFFFFF',
-  fontSize: 13,
-  fontWeight: 600,
-  cursor: 'pointer',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-};
-
-const secondaryBtnStyle: React.CSSProperties = {
-  height: 38,
-  padding: '0 12px',
-  borderRadius: 8,
-  background: '#191A1E',
-  border: '1px solid #26282D',
-  color: '#E4E4E7',
-  fontSize: 12.5,
-  fontWeight: 600,
-  cursor: 'pointer',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-};
-
-const miniCopyBtnStyle: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.06)',
-  border: 'none',
-  borderRadius: 6,
-  padding: '4px 6px',
-  color: '#A1A1AA',
-  cursor: 'pointer',
-  display: 'inline-flex',
-  alignItems: 'center',
-};
-
-const thStyle: React.CSSProperties = {
-  padding: '11px 16px',
-  fontSize: 11.5,
-  fontWeight: 600,
-  color: '#8C929C',
-};
-
-const tdStyle: React.CSSProperties = {
-  padding: '13px 16px',
-  verticalAlign: 'middle',
 };
