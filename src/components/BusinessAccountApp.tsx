@@ -898,6 +898,12 @@ export const BusinessAccountApp: React.FC = () => {
     lastName: '',
     email: '',
   });
+  const [lastAddedUserInvite, setLastAddedUserInvite] = useState<{
+    userId: string;
+    name: string;
+    email: string;
+    url: string;
+  } | null>(null);
 
   const [isCardModalOpen, setIsCardModalOpen] = useState(false);
   const [cardModalStep, setCardModalStep] = useState<'form' | 'wallet'>('form');
@@ -1336,12 +1342,23 @@ export const BusinessAccountApp: React.FC = () => {
     setActionBusy('add-user');
     setError(null);
     try {
-      await callBusinessApi('business-add-company-user', {
+      const fn = addUserForm.firstName.trim();
+      const ln = addUserForm.lastName.trim() || 'UserApproved';
+      const em = addUserForm.email.trim();
+      const res = await callBusinessApi('business-add-company-user', {
         companyId: selectedCompanyId,
-        firstName: addUserForm.firstName.trim(),
-        lastName: addUserForm.lastName.trim() || 'UserApproved',
-        email: addUserForm.email.trim(),
+        firstName: fn,
+        lastName: ln,
+        email: em,
       });
+      if (res?.id) {
+        setLastAddedUserInvite({
+          userId: String(res.id),
+          name: `${fn} ${ln}`.trim(),
+          email: em,
+          url: `/account/business/user?companyId=${encodeURIComponent(selectedCompanyId)}&userId=${encodeURIComponent(String(res.id))}`,
+        });
+      }
       setIsAddUserOpen(false);
       setAddUserForm({ firstName: '', lastName: '', email: '' });
       await fetchCompanyDetails(selectedCompanyId);
@@ -3866,6 +3883,88 @@ export const BusinessAccountApp: React.FC = () => {
                     <UserPlus size={16} /> Add Team Member
                   </button>
 
+                  {lastAddedUserInvite && (
+                    <div
+                      style={{
+                        background: 'rgba(16, 185, 129, 0.1)',
+                        border: '1px solid rgba(52, 211, 153, 0.35)',
+                        borderRadius: 16,
+                        padding: '12px 14px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 12.5, fontWeight: 700, color: '#A7F3D0' }}>
+                            Authorized User Added: {lastAddedUserInvite.name}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#6EE7B7', opacity: 0.85, marginTop: 2 }}>
+                            {lastAddedUserInvite.email} · Ready for Authorized User Agreement acceptance
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setLastAddedUserInvite(null)}
+                          style={{ background: 'none', border: 'none', color: '#6EE7B7', cursor: 'pointer', padding: 2 }}
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <a
+                          href={lastAddedUserInvite.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            flex: 1,
+                            padding: '9px 12px',
+                            borderRadius: 10,
+                            background: EMBER,
+                            color: '#FFFFFF',
+                            fontSize: 12,
+                            fontWeight: 700,
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          <ExternalLink size={13} /> Open Authorized User Flow
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fullUrl =
+                              typeof window !== 'undefined'
+                                ? `${window.location.origin}${lastAddedUserInvite.url}`
+                                : lastAddedUserInvite.url;
+                            copyText('au-invite', fullUrl);
+                            showToast('Authorized User invite link copied!');
+                          }}
+                          style={{
+                            padding: '9px 12px',
+                            borderRadius: 10,
+                            background: '#1C1D22',
+                            border: '1px solid #2D3039',
+                            color: copiedKey === 'au-invite' ? '#4ADE80' : '#FAFAFA',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 5,
+                          }}
+                        >
+                          {copiedKey === 'au-invite' ? <Check size={13} /> : <Copy size={13} />}
+                          {copiedKey === 'au-invite' ? 'Copied' : 'Copy Link'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {users.length === 0 ? (
                     <div
                       style={{
@@ -3986,23 +4085,68 @@ export const BusinessAccountApp: React.FC = () => {
                               </div>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => openIssueCardModal(u.id)}
-                            style={{
-                              padding: '7px 11px',
-                              borderRadius: 10,
-                              background: 'rgba(255, 107, 43, 0.15)',
-                              border: '1px solid rgba(255, 107, 43, 0.35)',
-                              color: '#FF9E75',
-                              fontSize: 11.5,
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              flexShrink: 0,
-                            }}
-                          >
-                            + Card
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                            <a
+                              href={`/account/business/user?companyId=${encodeURIComponent(selectedCompanyId)}&userId=${encodeURIComponent(u.id)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open Authorized User Onboarding Flow"
+                              style={{
+                                padding: '7px 9px',
+                                borderRadius: 10,
+                                background: '#222228',
+                                border: '1px solid #303038',
+                                color: '#E4E4E7',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                            >
+                              <ExternalLink size={12} /> User Link
+                            </a>
+                            <button
+                              type="button"
+                              title="Copy Authorized User Link"
+                              onClick={() => {
+                                const path = `/account/business/user?companyId=${encodeURIComponent(selectedCompanyId)}&userId=${encodeURIComponent(u.id)}`;
+                                const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${path}` : path;
+                                copyText(`u-link-${u.id}`, fullUrl);
+                                showToast('Authorized User link copied!');
+                              }}
+                              style={{
+                                padding: '7px 8px',
+                                borderRadius: 10,
+                                background: '#222228',
+                                border: '1px solid #303038',
+                                color: copiedKey === `u-link-${u.id}` ? '#4ADE80' : '#A1A1AA',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {copiedKey === `u-link-${u.id}` ? <Check size={12} /> : <Copy size={12} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openIssueCardModal(u.id)}
+                              style={{
+                                padding: '7px 11px',
+                                borderRadius: 10,
+                                background: 'rgba(255, 107, 43, 0.15)',
+                                border: '1px solid rgba(255, 107, 43, 0.35)',
+                                color: '#FF9E75',
+                                fontSize: 11.5,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              + Card
+                            </button>
+                          </div>
                         </div>
                       );
                     })

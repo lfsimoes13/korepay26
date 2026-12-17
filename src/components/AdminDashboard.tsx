@@ -1855,6 +1855,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         desc.startsWith('[PLATFORM_SETTINGS_JSON]') ||
         desc.startsWith('[BIZ_LEDGER_JSON]') ||
         desc.startsWith('[BIZ_ARCHIVE_JSON]') ||
+        desc.startsWith('[BIZ_AU_CONSENT_JSON]') ||
         desc.startsWith('[ABASTECIMENTO]') ||
         desc.startsWith('[AUTOPILOT]') ||
         desc.startsWith('[BACKUP_KEY_ACCESS]')
@@ -3745,6 +3746,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 desc.startsWith('[PLATFORM_SETTINGS_JSON]') ||
                 desc.startsWith('[BIZ_LEDGER_JSON]') ||
                 desc.startsWith('[BIZ_ARCHIVE_JSON]') ||
+                desc.startsWith('[BIZ_AU_CONSENT_JSON]') ||
                 desc.startsWith('[ABASTECIMENTO]') ||
                 desc.startsWith('[AUTOPILOT]') ||
                 desc.startsWith('[BACKUP_KEY_ACCESS]') ||
@@ -3943,6 +3945,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 desc.startsWith('[PLATFORM_SETTINGS_JSON]') ||
                 desc.startsWith('[BIZ_LEDGER_JSON]') ||
                 desc.startsWith('[BIZ_ARCHIVE_JSON]') ||
+                desc.startsWith('[BIZ_AU_CONSENT_JSON]') ||
                 desc.startsWith('[ABASTECIMENTO]') ||
                 desc.startsWith('[AUTOPILOT]') ||
                 desc.startsWith('[BACKUP_KEY_ACCESS]') ||

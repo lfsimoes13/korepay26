@@ -9,6 +9,11 @@ import { InviteGateScreen } from './components/InviteGateScreen';
 import { KYCScreen } from './components/KYCScreen';
 import { KorePayLoader } from './components/KorePayLoader';
 import { IosInstallGuide } from './components/IosInstallGuide';
+import { BusinessPortal } from './components/BusinessPortal';
+import { BusinessAccountApp } from './components/BusinessAccountApp';
+import { BusinessAuthorizedUserApp } from './components/BusinessAuthorizedUserApp';
+import { LegalDocumentPage } from './components/LegalDocumentPage';
+import { AdminBusinessAccountsPanel } from './components/AdminBusinessAccountsPanel';
 import type { AppUser, LedgerData, Transaction } from './types';
 import { getSolanaKeypair } from './utils/solanaWeb3';
 import { identifyAnalyticsUser, resetAnalytics } from './utils/analytics';
@@ -43,6 +48,14 @@ export const App: React.FC = () => {
     const interval = setInterval(pingWebhook, 3 * 60 * 1000); // a cada 3 minutos
     return () => clearInterval(interval);
   }, []);
+
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const isLegalRoute = /^\/legal\/(authorized-user-agreement|e-sign-consent|card-terms|issuer-privacy-policy)(\/|$)/i.test(pathname);
+  const isBusinessRoute = /^\/account\/business(\/|$)/i.test(pathname) || /^\/business(\/|$)/i.test(pathname);
+
+  if (isLegalRoute) {
+    return <LegalDocumentPage pathname={pathname} />;
+  }
 
   return (
     <>
@@ -82,7 +95,11 @@ export const App: React.FC = () => {
         </div>
       }>
         <PrivyProviderWrapper appId={privyAppId}>
-          <KorePayApp appId={privyAppId} onOpenSettings={() => setIsSettingsOpen(true)} />
+          {isBusinessRoute ? (
+            <BusinessRouteShell pathname={pathname} />
+          ) : (
+            <KorePayApp appId={privyAppId} onOpenSettings={() => setIsSettingsOpen(true)} />
+          )}
         </PrivyProviderWrapper>
       </ErrorBoundary>
     </>
@@ -200,6 +217,31 @@ function installPrivyFetchInterceptor() {
     }
     return originalFetch(input, init);
   };
+}
+
+function BusinessRouteShell({ pathname }: { pathname: string }) {
+  const { authenticated, ready, getAccessToken } = usePrivy();
+  const { identityToken } = useIdentityToken();
+
+  currentGetAccessToken = getAccessToken;
+  currentHookIdentityToken = identityToken || null;
+  if (!authenticated) {
+    cachedAccessToken = null;
+    cachedIdToken = null;
+  }
+  installPrivyFetchInterceptor();
+
+  if (!ready) {
+    return <KorePayLoader />;
+  }
+
+  if (/^\/account\/business\/user(\/|$)/i.test(pathname)) {
+    return <BusinessAuthorizedUserApp />;
+  }
+  if (/^\/account\/business(\/|$)/i.test(pathname)) {
+    return <BusinessAccountApp />;
+  }
+  return <BusinessPortal />;
 }
 
 function KorePayApp({ appId, onOpenSettings }: { appId: string; onOpenSettings: () => void }) {
@@ -722,6 +764,17 @@ const getPrivyEmail = (u: any): string => {
             </div>
           </div>
         </div>
+      );
+    }
+
+    if (/^\/admin\/business(\/accounts)?(\/|$)/i.test(currentPath)) {
+      return (
+        <AdminBusinessAccountsPanel
+          adminEmail={user?.email?.address || ''}
+          onBack={() => {
+            window.location.href = '/admin';
+          }}
+        />
       );
     }
 

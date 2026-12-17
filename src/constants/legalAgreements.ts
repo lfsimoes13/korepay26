@@ -4,7 +4,7 @@ export interface LegalDocumentSection {
 }
 
 export interface LegalDocument {
-  id: 'esign' | 'card_terms' | 'privacy_policy';
+  id: 'esign' | 'card_terms' | 'privacy_policy' | 'authorized_user';
   title: string;
   subtitle: string;
   lastUpdated: string;
@@ -223,6 +223,65 @@ export const LEGAL_DOCUMENTS: Record<LegalDocument['id'], LegalDocument> = {
         paragraphs: [
           'Depending on your jurisdiction (including Brazil LGPD, EEA/UK GDPR, and U.S. State privacy laws), you may have rights to access, correct, delete, or port your personal information, subject to legal retention obligations.',
           'For full details or to exercise your privacy rights with the Issuer, please review the official policy at https://legal.raincards.xyz/legal/privacy-policy.'
+        ]
+      }
+    ]
+  },
+
+  authorized_user: {
+    id: 'authorized_user',
+    title: 'KorePay Authorized User Agreement',
+    subtitle: 'Corporate Spend Card Authorized User Terms',
+    lastUpdated: 'May 7, 2026',
+    externalUrl: '/legal/authorized-user-agreement',
+    sections: [
+      {
+        heading: '1. Authorization & Scope of Use',
+        paragraphs: [
+          'By accepting this Authorized User Agreement (“Agreement”) and activating or using a corporate KorePay Spend Card issued under your company’s KorePay Business account (“Company”), you (“Authorized User”) confirm that you have been duly designated by an authorized administrator of the Company to initiate commercial and business expenses up to the assigned periodic spending limit.',
+          'Each corporate card remains the property of the Company and our authorized Visa card issuer partner (“Issuer”). Use of the corporate card is strictly restricted to legitimate business-related purchases, SaaS subscriptions, travel, and permitted commercial expenses authorized by the Company.'
+        ]
+      },
+      {
+        heading: '2. Card Security, Credentials & Safekeeping',
+        paragraphs: [
+          'You are personally responsible for safeguarding your card number (PAN), expiration date, security verification code (CVV), PIN, and KorePay access credentials. You may not share card secrets, screenshots, or credentials with unauthorized third parties, nor permit another individual to transact on your issued card.',
+          'If you suspect unauthorized use, loss, theft, or compromise of your corporate card credentials, you must freeze the card immediately inside the KorePay Business Authorized User portal and notify both your Company administrator and KorePay Support without delay.'
+        ]
+      },
+      {
+        heading: '3. Spending Limits, Approvals & Company Liability',
+        paragraphs: [
+          'Transactions are subject to the periodic spending limit configured by your Company administrator (per 30-day period or custom rule), merchant category controls, available Company collateral, and applicable network and program limits.',
+          'The Company remains financially liable to KorePay and the Issuer for all authorized transactions, foreign exchange conversions, network fees, and settled obligations incurred through your Authorized User corporate card.'
+        ]
+      },
+      {
+        heading: '4. Compliance, Sanctions & Prohibited Transactions',
+        paragraphs: [
+          'You agree to comply with the KorePay Card Terms, applicable anti-money laundering (AML), counter-terrorist financing (CTF), sanctions regulations (including OFAC), and card network rules. You confirm you are not located in, organized in, or ordinarily resident in a sanctioned or restricted jurisdiction.',
+          'The corporate card may never be used for illegal goods or services, cash-equivalent quasi-cash abuse, personal peer-to-peer transfers, gambling, sanctioned merchants, or any prohibited activity defined by the Company, KorePay, or the Issuer.'
+        ]
+      },
+      {
+        heading: '5. Electronic Communications & Privacy Notice',
+        paragraphs: [
+          'By accepting this Agreement, you consent to receive transaction alerts, card disclosures, security notices, and updates electronically through the KorePay platform and your registered corporate email address, and acknowledge the Issuer Privacy Policy governing card issuance and payment processing.',
+          'KorePay and the Issuer retain acceptance records, timestamps, IP metadata, and card transaction telemetry for regulatory compliance, auditability, and fraud prevention for at least five (5) years as required by law.'
+        ]
+      },
+      {
+        heading: '6. Disputed Transactions & Expense Reporting',
+        paragraphs: [
+          'You agree to promptly review transaction notifications and statements in your Authorized User Card Wallet and report any unrecognized, duplicate, or erroneous charges to your Company administrator and KorePay Support so timely chargeback or dispute workflows can be initiated under Visa rules.',
+          'Receipts, invoices, and business justification documentation must be retained and submitted in accordance with your Company’s internal expense policies.'
+        ]
+      },
+      {
+        heading: '7. Revocation, Suspension & Governing Terms',
+        paragraphs: [
+          'Your Company administrator, KorePay, or the Issuer may freeze, reduce spending limits on, suspend, or permanently terminate your Authorized User card access at any time, with or without prior notice, including upon termination of your employment or relationship with the Company.',
+          'Upon termination or revocation, you must immediately cease all use of the corporate card (including recurring merchant authorizations and subscriptions tied to the card number).'
         ]
       }
     ]

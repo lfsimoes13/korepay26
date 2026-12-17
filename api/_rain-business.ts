@@ -17,6 +17,7 @@ const SUPABASE_URL = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.s
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
 const BIZ_LEDGER_PREFIX = '[BIZ_LEDGER_JSON]';
 const BIZ_ARCHIVE_PREFIX = '[BIZ_ARCHIVE_JSON]';
+const BIZ_AU_CONSENT_PREFIX = '[BIZ_AU_CONSENT_JSON]';
 const BASE_SEPOLIA_RUSD_MINT = '0x10b5Be494C2962A7B318aFB63f0Ee30b959D000b';
 
 export function getCompanyTronWallet(companyId: string): { address: string; privateKeyHex: string } {
@@ -314,6 +315,56 @@ async function archiveBizCompanyIds(ids: string[], actor: string): Promise<strin
     );
   }
   return merged;
+}
+
+interface AuthorizedUserConsentRecord {
+  companyId: string;
+  userId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  agreementVersion: string;
+  agreementUrl: string;
+  acceptedAt: string;
+  ipAddress: string;
+}
+
+async function fetchAuthorizedUserConsents(userId?: string): Promise<AuthorizedUserConsentRecord[]> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/journal_entries?description=like.${encodeURIComponent(BIZ_AU_CONSENT_PREFIX + '*')}&select=id,timestamp,description&order=timestamp.desc&limit=500`,
+    { headers: getSupabaseHeaders() }
+  ).catch(() => null);
+  if (!res || !res.ok) return [];
+  const rows = await res.json().catch(() => []);
+  if (!Array.isArray(rows)) return [];
+
+  const parsed: AuthorizedUserConsentRecord[] = [];
+  const cleanFilterUserId = String(userId || '').trim();
+  for (const r of rows) {
+    const desc = String(r?.description || '');
+    if (!desc.startsWith(BIZ_AU_CONSENT_PREFIX)) continue;
+    try {
+      const data = JSON.parse(desc.slice(BIZ_AU_CONSENT_PREFIX.length));
+      const uid = String(data?.userId || '').trim();
+      if (!uid) continue;
+      if (cleanFilterUserId && uid !== cleanFilterUserId) continue;
+      parsed.push({
+        companyId: String(data?.companyId || '').trim(),
+        userId: uid,
+        email: String(data?.email || '').trim(),
+        firstName: String(data?.firstName || '').trim(),
+        lastName: String(data?.lastName || '').trim(),
+        agreementVersion: String(data?.agreementVersion || '2026-05-07'),
+        agreementUrl: String(data?.agreementUrl || '/legal/authorized-user-agreement'),
+        acceptedAt: String(data?.acceptedAt || r?.timestamp || new Date().toISOString()),
+        ipAddress: String(data?.ipAddress || ''),
+      });
+    } catch {
+      // ignore malformed consent entry
+    }
+  }
+  return parsed;
 }
 
 export async function resetAllSandboxCompanies(actor: string) {
@@ -1335,6 +1386,237 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         creditedAmount: Number(creditedAmount.toFixed(2)),
         sweepTxHash: sweepTxHash || undefined,
         companyBalance,
+      });
+    }
+
+    if (action === 'get-authorized-user') {
+      const companyId = String(req.query.companyId || req.body?.companyId || '').trim();
+      const userId = String(req.query.userId || req.body?.userId || '').trim();
+      const email = String(req.query.email || req.body?.email || '').trim().toLowerCase();
+      const listCompanies = String(req.query.listCompanies || req.body?.listCompanies || '').trim() === '1';
+      const archivedIds = await fetchArchivedBizCompanyIds();
+
+      const loadUserScope = async (targetCompanyId: string, targetUserId: string) => {
+        if (archivedIds.has(targetCompanyId)) {
+          return { status: 404, body: { error: 'Company has been removed/archived from sandbox.' } };
+        }
+        const [compRes, usersRes, cardsRes, txsRes, consents] = await Promise.all([
+          rainFetch(`/issuing/companies/${encodeURIComponent(targetCompanyId)}`),
+          rainFetch(`/issuing/users?companyId=${encodeURIComponent(targetCompanyId)}&limit=100`),
+          rainFetch(`/issuing/cards?companyId=${encodeURIComponent(targetCompanyId)}&limit=100`),
+          rainFetch(`/issuing/transactions?companyId=${encodeURIComponent(targetCompanyId)}&limit=50`),
+          fetchAuthorizedUserConsents(targetUserId),
+        ]);
+        if (!compRes.ok) {
+          return { status: compRes.status, body: compRes.data || { error: 'Company not found on Rain.' } };
+        }
+        const usersList = Array.isArray(usersRes.data) ? usersRes.data : [];
+        const matchedUser = usersList.find((u: any) => String(u?.id || '').trim() === targetUserId);
+        if (!matchedUser) {
+          return { status: 404, body: { error: 'Authorized User not found in this company.' } };
+        }
+        const allCards = Array.isArray(cardsRes.data) ? cardsRes.data : [];
+        const userCards = allCards.filter((c: any) => String(c?.userId || '').trim() === targetUserId);
+        const userCardIds = new Set(userCards.map((c: any) => String(c?.id || '').trim()).filter(Boolean));
+        const allTxs = Array.isArray(txsRes.data) ? txsRes.data : [];
+        const userTransactions = allTxs.filter((tx: any) => {
+          const cid = String(tx?.spend?.cardId || tx?.cardId || '').trim();
+          const uid = String(tx?.spend?.userId || tx?.userId || '').trim();
+          return (cid && userCardIds.has(cid)) || uid === targetUserId;
+        });
+
+        const matchedConsent =
+          consents.find((c) => c.userId === targetUserId && (!c.companyId || c.companyId === targetCompanyId)) ||
+          null;
+
+        const compAddr = compRes.data?.address || null;
+        return {
+          status: 200,
+          body: {
+            company: {
+              id: compRes.data.id,
+              name: compRes.data.name,
+              status: compRes.data.applicationStatus || 'approved',
+              address: compAddr,
+            },
+            user: matchedUser,
+            cards: userCards,
+            transactions: userTransactions,
+            consent: matchedConsent,
+          },
+        };
+      };
+
+      if (companyId && userId) {
+        const result = await loadUserScope(companyId, userId);
+        return res.status(result.status).json(result.body);
+      }
+
+      if (email) {
+        const listRes = await rainFetch('/issuing/companies?limit=100');
+        const rawCompanies = Array.isArray(listRes.data) ? listRes.data : [];
+        const activeCompanies = rawCompanies.filter(
+          (c: any) =>
+            c?.id &&
+            !archivedIds.has(String(c.id).trim()) &&
+            String(c.applicationStatus || 'approved').toLowerCase() === 'approved'
+        );
+
+        let targetCompanyId = companyId;
+        let foundUserId = '';
+        const candidates = targetCompanyId
+          ? [{ id: targetCompanyId }]
+          : activeCompanies.slice(0, 20);
+
+        for (const comp of candidates) {
+          const cid = String(comp.id).trim();
+          const uRes = await rainFetch(`/issuing/users?companyId=${encodeURIComponent(cid)}&limit=100`);
+          const uList = Array.isArray(uRes.data) ? uRes.data : [];
+          const hit = uList.find((u: any) => String(u?.email || '').trim().toLowerCase() === email);
+          if (hit?.id) {
+            targetCompanyId = cid;
+            foundUserId = String(hit.id).trim();
+            break;
+          }
+        }
+
+        if (!targetCompanyId || !foundUserId) {
+          return res.status(404).json({ error: 'No Authorized User found for this email in any approved company.' });
+        }
+
+        const result = await loadUserScope(targetCompanyId, foundUserId);
+        return res.status(result.status).json(result.body);
+      }
+
+      if (listCompanies) {
+        const listRes = await rainFetch('/issuing/companies?limit=100');
+        const rawCompanies = Array.isArray(listRes.data) ? listRes.data : [];
+        const approvedCompanies = rawCompanies
+          .filter(
+            (c: any) =>
+              c?.id &&
+              !archivedIds.has(String(c.id).trim()) &&
+              String(c.applicationStatus || 'approved').toLowerCase() === 'approved'
+          )
+          .slice(0, 15);
+
+        const enriched = await Promise.all(
+          approvedCompanies.map(async (c: any) => {
+            const cid = String(c.id).trim();
+            const uRes = await rainFetch(`/issuing/users?companyId=${encodeURIComponent(cid)}&limit=50`);
+            const users = Array.isArray(uRes.data) ? uRes.data : [];
+            return {
+              id: cid,
+              name: c.name || `Company ${cid.slice(0, 6)}`,
+              status: c.applicationStatus || 'approved',
+              users: users.map((u: any) => ({
+                id: String(u.id),
+                firstName: String(u.firstName || ''),
+                lastName: String(u.lastName || ''),
+                email: String(u.email || ''),
+                applicationStatus: String(u.applicationStatus || 'approved'),
+              })),
+            };
+          })
+        );
+
+        return res.status(200).json({ companies: enriched });
+      }
+
+      return res.status(400).json({ error: 'Provide companyId & userId, email, or listCompanies=1.' });
+    }
+
+    if (action === 'accept-authorized-user') {
+      const {
+        companyId,
+        userId,
+        accepted,
+        agreementUrl = '/legal/authorized-user-agreement',
+        displayName,
+        limitAmount = 50000,
+      } = req.body || {};
+
+      const cleanCompanyId = String(companyId || '').trim();
+      const cleanUserId = String(userId || '').trim();
+      if (!cleanCompanyId || !cleanUserId) {
+        return res.status(400).json({ error: 'companyId and userId are required.' });
+      }
+      if (accepted !== true) {
+        return res.status(400).json({ error: 'You must accept the Authorized User Agreement before receiving a card.' });
+      }
+
+      const archivedIds = await fetchArchivedBizCompanyIds();
+      if (archivedIds.has(cleanCompanyId)) {
+        return res.status(404).json({ error: 'Company has been removed/archived from sandbox.' });
+      }
+
+      const [compRes, usersRes, cardsRes] = await Promise.all([
+        rainFetch(`/issuing/companies/${encodeURIComponent(cleanCompanyId)}`),
+        rainFetch(`/issuing/users?companyId=${encodeURIComponent(cleanCompanyId)}&limit=100`),
+        rainFetch(`/issuing/cards?companyId=${encodeURIComponent(cleanCompanyId)}&limit=100`),
+      ]);
+      if (!compRes.ok) {
+        return res.status(compRes.status).json(compRes.data || { error: 'Company not found on Rain.' });
+      }
+      const usersList = Array.isArray(usersRes.data) ? usersRes.data : [];
+      const targetUser = usersList.find((u: any) => String(u?.id || '').trim() === cleanUserId);
+      if (!targetUser) {
+        return res.status(404).json({ error: 'Authorized User not found in this company.' });
+      }
+
+      const clientIp = String(req.headers['x-forwarded-for'] || '8.8.8.8').split(',')[0].trim();
+      const consentRecord: AuthorizedUserConsentRecord = {
+        companyId: cleanCompanyId,
+        userId: cleanUserId,
+        email: String(targetUser.email || '').trim(),
+        firstName: String(targetUser.firstName || '').trim(),
+        lastName: String(targetUser.lastName || '').trim(),
+        agreementVersion: '2026-05-07',
+        agreementUrl: String(agreementUrl || '/legal/authorized-user-agreement'),
+        acceptedAt: new Date().toISOString(),
+        ipAddress: clientIp,
+      };
+
+      await createJournalEntry(
+        `${BIZ_AU_CONSENT_PREFIX}${JSON.stringify(consentRecord)}`,
+        [{ accountId: 'treasury', book: 'treasury_cash', amount: 0 }],
+        `biz_au_consent_${cleanUserId}_${Date.now()}`
+      );
+
+      const existingCards = (Array.isArray(cardsRes.data) ? cardsRes.data : []).filter(
+        (c: any) => String(c?.userId || '').trim() === cleanUserId
+      );
+      if (existingCards.length > 0) {
+        return res.status(200).json({
+          ok: true,
+          consent: consentRecord,
+          card: existingCards[0],
+          alreadyHadCard: true,
+        });
+      }
+
+      const cleanDisplayName =
+        String(displayName || '').trim() ||
+        `${String(targetUser.firstName || 'Corporate').trim()} Card`.trim();
+      const safeLimit = Math.max(100, Math.round(Number(limitAmount || 50000)));
+      const cardRes = await rainFetch(`/issuing/users/${encodeURIComponent(cleanUserId)}/cards`, {
+        method: 'POST',
+        body: JSON.stringify({
+          type: 'virtual',
+          status: 'active',
+          limit: { amount: safeLimit, frequency: 'per30DayPeriod' },
+          configuration: { displayName: cleanDisplayName },
+        }),
+      });
+      if (!cardRes.ok) {
+        return res.status(cardRes.status).json(cardRes.data || { error: 'Failed to issue card on Rain.' });
+      }
+
+      return res.status(200).json({
+        ok: true,
+        consent: consentRecord,
+        card: cardRes.data,
+        alreadyHadCard: false,
       });
     }
 
