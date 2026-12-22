@@ -333,7 +333,7 @@ export const PixPanel: React.FC<PixPanelProps> = ({
     };
   }, [amountNum, amountStr, isDeposit, isAmountValid, step, showHistory]);
 
-  // Auto-poll active non-terminal order every 3s
+  // Auto-poll active non-terminal order every 5s (only when visible)
   useEffect(() => {
     if (pollTimerRef.current) {
       window.clearInterval(pollTimerRef.current);
@@ -343,8 +343,9 @@ export const PixPanel: React.FC<PixPanelProps> = ({
     if (TERMINAL_STATUSES.has(String(activeOrder.status || '').toLowerCase())) return;
 
     pollTimerRef.current = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       refreshSingleOrder(activeOrder.orderId);
-    }, 3000);
+    }, 5000);
 
     return () => {
       if (pollTimerRef.current) {

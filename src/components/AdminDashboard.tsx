@@ -1097,7 +1097,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return request;
   }, []);
   useEffect(() => {
-    const timer = setInterval(() => { if (!document.hidden) void fetchTreasuryPolicy(); }, 30_000);
+    const timer = setInterval(() => { if (!document.hidden) void fetchTreasuryPolicy(); }, 90_000);
     const onVisible = () => { if (!document.hidden) void fetchTreasuryPolicy(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
@@ -1288,7 +1288,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     fetchData();
     fetchSolPrice();
-    const interval = setInterval(fetchSolPrice, 30_000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchSolPrice();
+    }, 120_000);
     return () => clearInterval(interval);
   }, []);
 

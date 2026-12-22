@@ -752,11 +752,12 @@ export const KYCScreen: React.FC<Props> = ({
       setKycPortalUrl(portalUrl);
       setStatus('READY_TO_VERIFY');
 
-      // Start automatic polling every 4 seconds
+      // Start automatic polling every 12 seconds (only when tab is visible)
       if (pollRef.current) clearInterval(pollRef.current);
       pollRef.current = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         checkRainStatus(returnedId);
-      }, 4000);
+      }, 12000);
 
     } catch (err: any) {
       console.error('[Rain KYC Error]', err);
@@ -770,10 +771,17 @@ export const KYCScreen: React.FC<Props> = ({
     if (step === 'KYC' && !hasInitializedRainRef.current) {
       initRainKyc();
     }
+    const onVisible = () => {
+      if (step === 'KYC' && typeof document !== 'undefined' && !document.hidden && rainUserIdRef.current) {
+        checkRainStatus(rainUserIdRef.current);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
       if (pollRef.current) clearInterval(pollRef.current);
     };
-  }, [step, initRainKyc]);
+  }, [step, initRainKyc, checkRainStatus]);
 
   // ── Submit Agreements ──────────────────────────────────────────────────────
   const handleAcceptAgreements = async () => {

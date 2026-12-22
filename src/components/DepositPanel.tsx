@@ -299,12 +299,20 @@ export default function DepositPanel({
 
   useEffect(() => {
     isMounted.current = true;
-    if (step !== 2 || mode !== 'stablecoin' || !userId || !activeAddress) return;
+    if (step !== 2 || mode !== 'stablecoin' || selectedNetwork === 'usd_va' || !userId || !activeAddress) return;
     checkForDeposits(true);
-    const interval = setInterval(() => checkForDeposits(true), 5000);
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      checkForDeposits(true);
+    }, 15000);
+    const onVisible = () => {
+      if (typeof document !== 'undefined' && !document.hidden) checkForDeposits(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       isMounted.current = false;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [step, mode, userId, activeAddress, selectedNetwork]);
 

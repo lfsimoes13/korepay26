@@ -39,16 +39,6 @@ export const App: React.FC = () => {
   const privyAppId = import.meta.env.VITE_PRIVY_APP_ID || localStorage.getItem('veloce_config_privy_appid') || '';
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-  useEffect(() => {
-    // Keep-warm ping para o webhook da Rain (evita cold start ao passar o cartão na maquininha)
-    const pingWebhook = () => {
-      fetch('/api/rain-webhook?ping=1').catch(() => {});
-    };
-    pingWebhook();
-    const interval = setInterval(pingWebhook, 3 * 60 * 1000); // a cada 3 minutos
-    return () => clearInterval(interval);
-  }, []);
-
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
   const isLegalRoute = /^\/legal\/(authorized-user-agreement|e-sign-consent|card-terms|issuer-privacy-policy|virtual-account-terms)(\/|$)/i.test(pathname);
   const isBusinessRoute = /^\/account\/business(\/|$)/i.test(pathname) || /^\/business(\/|$)/i.test(pathname);
@@ -504,18 +494,35 @@ const getPrivyEmail = (u: any): string => {
     }
   }, [authenticated, currentUser, fetchLedger]);
 
+  const lastDepositCheckRef = useRef(0);
   useEffect(() => {
     if (!authenticated || !currentUser || !currentUser.solanaAddress) return;
 
+    const runCheck = () => {
+      lastDepositCheckRef.current = Date.now();
+      checkDepositsNow();
+    };
+
     // 1ª checagem imediata ao abrir o app (0s de espera)
-    checkDepositsNow();
+    runCheck();
 
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
-      checkDepositsNow();
-    }, 60000);
+      runCheck();
+    }, 180000); // 3 min em background visível (Vercel Pro CPU optimization)
 
-    return () => clearInterval(interval);
+    const onVisible = () => {
+      if (typeof document === 'undefined' || document.hidden) return;
+      if (Date.now() - lastDepositCheckRef.current >= 45_000) {
+        runCheck();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [authenticated, currentUser, checkDepositsNow]);
 
   // ── Persist user's preferred login method (frontend + backend) ────────────
