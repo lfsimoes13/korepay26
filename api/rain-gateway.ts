@@ -168,11 +168,12 @@ async function reconcileStaleHoldsForUser(userId: string, transactions: any[]): 
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const action = String(req.query?.action || req.body?.action || '');
-  if (['execute-rebalance-base', 'execute-swap-sol-gas', 'execute-swap-tron-gas'].includes(action)) {
+  if (['execute-rebalance-base', 'execute-swap-sol-gas', 'execute-swap-tron-gas', 'execute-treasury-bridge'].includes(action)) {
     if (applyCors(req, res)) return;
     if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
     if (!await requireAdmin(req, res)) return;
-    try { return await withTreasuryExecution(() => gatewayHandler(req, res), () => res.statusCode < 400); }
+    const forceFree = req.body?.manualOverride === true;
+    try { return await withTreasuryExecution(() => gatewayHandler(req, res), () => res.statusCode < 400, forceFree); }
     catch (e: any) { if (!res.headersSent) return res.status(409).json({ error: e.message }); return; }
   }
   return gatewayHandler(req, res);
@@ -208,6 +209,12 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
 
   if (!action) {
     return res.status(400).json({ error: 'Parâmetro action é obrigatório.' });
+  }
+
+  if (action.startsWith('business-')) {
+    const biz = await import('./_rain-business.js');
+    req.query.action = action.replace(/^business-/, '');
+    return biz.default(req, res);
   }
 
   if (action === 'resolve-username-email') {
@@ -332,6 +339,8 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
     'execute-swap-sol-gas',
     'quote-swap-tron-gas',
     'execute-swap-tron-gas',
+    'quote-treasury-bridge',
+    'execute-treasury-bridge',
     'clear-treasury-lock',
     'get-all-cards',
     'approve-application',
@@ -1414,19 +1423,105 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
 
   if (action === 'get-my-card-profile') {
     if (!auth.userId || !SUPABASE_URL || !SUPABASE_KEY) {
-      return res.status(200).json({ user: null });
+      return res.status(200).json({ user: null, maxAdditionalCards: 1, rainAddress: null, cardNicknames: {}, additionalCardIds: [], cardCreatedAtMap: {}, userCards: [] });
     }
     try {
+      const targetUid = await resolveInternalUserId(auth.userId).catch(() => auth.userId as string);
       const r = await fetch(
-        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(auth.userId)}&select=id,email,rain_user_id,kyc_status,kyc_data&limit=1`,
+        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUid)}&select=id,email,rain_user_id,kyc_status,kyc_data&limit=1`,
         { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
       );
       if (r.ok) {
         const rows = await r.json();
-        return res.status(200).json({ user: rows?.[0] || null });
+        const row = rows?.[0] || null;
+        const maxAdditionalCards = Math.min(3, Math.max(0, Number(row?.kyc_data?.max_additional_cards ?? 1)));
+        const cardNicknames: Record<string, string> =
+          row?.kyc_data?.card_nicknames && typeof row.kyc_data.card_nicknames === 'object'
+            ? row.kyc_data.card_nicknames
+            : {};
+        const additionalCardIds: string[] = Array.isArray(row?.kyc_data?.additional_card_ids)
+          ? row.kyc_data.additional_card_ids.map(String)
+          : [];
+        let rainAddress: any = row?.kyc_data?.billing_address || row?.kyc_data?.address || null;
+        let userCards: Array<{ id: string; last4: string; status: string; type: string; nickname: string }> = [];
+        const cardCreatedAtMap: Record<string, number> = {};
+        const rainKey = process.env.RAIN_API_KEY || '';
+        if (row?.rain_user_id && RAIN_API_URL && rainKey) {
+          try {
+            const rainBase = RAIN_API_URL.replace(/\/+$/, '').replace(/\/issuing$/i, '');
+            const cardsFilter = row?.rain_user_id
+              ? `or=(user_id.eq.${encodeURIComponent(row.id)},user_id.eq.${encodeURIComponent(row.rain_user_id)})`
+              : `user_id=eq.${encodeURIComponent(row.id)}`;
+            const [ruRes, rcRes, sbCardsRes] = await Promise.all([
+              fetch(`${rainBase}/issuing/users/${encodeURIComponent(row.rain_user_id)}`, {
+                headers: { 'Api-Key': rainKey, 'Accept': 'application/json' },
+                signal: AbortSignal.timeout(3500),
+              }).catch(() => null),
+              fetch(`${rainBase}/issuing/cards?userId=${encodeURIComponent(row.rain_user_id)}`, {
+                headers: { 'Api-Key': rainKey, 'Accept': 'application/json' },
+                signal: AbortSignal.timeout(3500),
+              }).catch(() => null),
+              fetch(`${SUPABASE_URL}/rest/v1/cards?${cardsFilter}&select=id,created_at`, {
+                headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                signal: AbortSignal.timeout(3500),
+              }).catch(() => null),
+            ]);
+            if (sbCardsRes && sbCardsRes.ok) {
+              const sbCards = await sbCardsRes.json().catch(() => []);
+              if (Array.isArray(sbCards)) {
+                for (const item of sbCards) {
+                  const cid = String(item?.id || '').trim();
+                  const ts = item?.created_at ? new Date(item.created_at).getTime() : 0;
+                  if (cid && Number.isFinite(ts) && ts > 0) {
+                    cardCreatedAtMap[cid] = ts;
+                  }
+                }
+              }
+            }
+            if (ruRes && ruRes.ok) {
+              const ru = await ruRes.json().catch(() => null);
+              if (ru?.address && (ru.address.line1 || ru.address.city || ru.address.postalCode)) {
+                rainAddress = ru.address;
+              }
+            }
+            if (rcRes && rcRes.ok) {
+              const rc = await rcRes.json().catch(() => null);
+              const rawList: any[] = Array.isArray(rc) ? rc : (rc?.cards || rc?.data || []);
+              const valid = rawList.filter((c: any) => {
+                const st = String(c?.status || '').toLowerCase();
+                return c?.id && st && !['canceled', 'cancelled', 'terminated'].includes(st);
+              });
+              const indexed = valid.map((c: any, origIdx: number) => ({ c, origIdx }));
+              indexed.sort((a, b) => {
+                const ta = cardCreatedAtMap[String(a.c?.id || '')] || (a.c?.createdAt ? new Date(a.c.createdAt).getTime() : 0);
+                const tb = cardCreatedAtMap[String(b.c?.id || '')] || (b.c?.createdAt ? new Date(b.c.createdAt).getTime() : 0);
+                if (Number.isFinite(ta) && Number.isFinite(tb) && ta > 0 && tb > 0 && ta !== tb) {
+                  return ta - tb;
+                }
+                const expA = Number(a.c?.expirationYear || 9999) * 12 + Number(a.c?.expirationMonth || 12);
+                const expB = Number(b.c?.expirationYear || 9999) * 12 + Number(b.c?.expirationMonth || 12);
+                if (expA !== expB) return expA - expB;
+                const idxA = additionalCardIds.indexOf(String(a.c?.id || ''));
+                const idxB = additionalCardIds.indexOf(String(b.c?.id || ''));
+                if (idxA === -1 && idxB >= 0) return -1;
+                if (idxB === -1 && idxA >= 0) return 1;
+                if (idxA >= 0 && idxB >= 0 && idxA !== idxB) return idxA - idxB;
+                return b.origIdx - a.origIdx;
+              });
+              userCards = indexed.map(({ c }, idx: number) => ({
+                id: String(c.id),
+                last4: String(c.last4 || ''),
+                status: String(c.status || '').toLowerCase(),
+                type: String(c.type || 'virtual').toLowerCase(),
+                nickname: idx === 0 ? 'Principal' : String(cardNicknames[c.id] || c?.configuration?.displayName || '').trim(),
+              }));
+            }
+          } catch {}
+        }
+        return res.status(200).json({ user: row, maxAdditionalCards, rainAddress, cardNicknames, additionalCardIds, cardCreatedAtMap, userCards });
       }
     } catch {}
-    return res.status(200).json({ user: null });
+    return res.status(200).json({ user: null, maxAdditionalCards: 1, rainAddress: null, cardNicknames: {}, additionalCardIds: [], cardCreatedAtMap: {}, userCards: [] });
   }
 
   if (action === 'get-my-invite-summary') {
@@ -1641,6 +1736,354 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
   // -----------------------------------------------------------------------
   // LEDGER ACTIONS (off-chain contábil)
   // -----------------------------------------------------------------------
+
+  if (action === 'get-virtual-account' || action === 'create-virtual-account' || action === 'create-payment-account' || action === 'create-offramp-route' || action === 'simulate-va-transfer') {
+    const vaEnv = {
+      supabaseUrl: SUPABASE_URL,
+      supabaseKey: SUPABASE_KEY,
+      rainApiUrl: process.env.RAIN_VA_API_URL || RAIN_API_URL,
+      rainApiKey: process.env.RAIN_VA_API_KEY || process.env.RAIN_API_KEY || '',
+    };
+    const vaMod = await import('./_virtual-accounts.js');
+    if (action === 'get-virtual-account') {
+      const r = await vaMod.handleGetVirtualAccount(auth.userId, vaEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'create-virtual-account') {
+      const r = await vaMod.handleCreateVirtualAccount(auth.userId, req.body || {}, vaEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'create-payment-account') {
+      const r = await vaMod.handleCreatePaymentAccount(auth.userId, req.body || {}, vaEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'create-offramp-route') {
+      const r = await vaMod.handleCreateOfframpRoute(auth.userId, req.body || {}, vaEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'simulate-va-transfer') {
+      if (!auth.isAdmin && !String(RAIN_API_URL).includes('api-dev.rain.xyz')) {
+        return res.status(403).json({ error: 'Simulação disponível apenas em sandbox.' });
+      }
+      const r = await vaMod.handleSimulateVaTransfer(req.body || {}, vaEnv);
+      return res.status(r.status).json(r.body);
+    }
+  }
+
+  if (action === 'admin-toggle-va') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    const targetUserId = String(req.body?.userId || '').trim();
+    const enabled = Boolean(req.body?.enabled);
+    if (!targetUserId) return res.status(400).json({ error: 'userId é obrigatório.' });
+    const uRes = await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}&select=kyc_data&limit=1`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    });
+    const rows = uRes.ok ? await uRes.json() : [];
+    const curKyc = rows?.[0]?.kyc_data || {};
+    await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({ kyc_data: { ...curKyc, va_enabled: enabled } }),
+    });
+    return res.status(200).json({ success: true, userId: targetUserId, va_enabled: enabled });
+  }
+
+  if (action === 'earn-status') {
+    if (!auth.userId) return res.status(401).json({ error: 'Sessão inválida.' });
+    try {
+      const earnMod = await import('./_earn-service.js');
+      const r = await earnMod.handleGetEarnStatus(auth.userId);
+      return res.status(r.status).json(r.body);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao carregar Cofre USD.' });
+    }
+  }
+
+  if (action === 'earn-deposit') {
+    if (!auth.userId) return res.status(401).json({ error: 'Sessão inválida.' });
+    try {
+      const earnMod = await import('./_earn-service.js');
+      const r = await earnMod.handleEarnDeposit(auth.userId, req.body?.amount);
+      return res.status(r.status).json(r.body);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao aplicar no Cofre USD.' });
+    }
+  }
+
+  if (action === 'earn-withdraw') {
+    if (!auth.userId) return res.status(401).json({ error: 'Sessão inválida.' });
+    try {
+      const earnMod = await import('./_earn-service.js');
+      const r = await earnMod.handleEarnWithdraw(auth.userId, req.body?.amount, Boolean(req.body?.withdrawAll));
+      return res.status(r.status).json(r.body);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao resgatar do Cofre USD.' });
+    }
+  }
+
+  if (action === 'admin-earn-overview') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    try {
+      const earnMod = await import('./_earn-service.js');
+      const data = await earnMod.handleAdminEarnOverview();
+      return res.status(200).json(data);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao carregar visão geral do Cofre USD.' });
+    }
+  }
+
+  if (action === 'admin-earn-config') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    try {
+      const cur = await getPlatformSettings(true);
+      const nextEarn = {
+        ...cur.earn,
+        ...(req.body?.apyPct !== undefined ? { apyPct: Number(req.body.apyPct) } : {}),
+        ...(req.body?.autoSyncApyFromKamino !== undefined
+          ? { autoSyncApyFromKamino: Boolean(req.body.autoSyncApyFromKamino) }
+          : {}),
+        ...(req.body?.korepaySpreadPct !== undefined
+          ? { korepaySpreadPct: Math.max(0, Math.min(10, Number(req.body.korepaySpreadPct) || 0)) }
+          : {}),
+        ...(req.body?.minDepositUsd !== undefined ? { minDepositUsd: Number(req.body.minDepositUsd) } : {}),
+        ...(req.body?.enabledGlobal !== undefined ? { enabledGlobal: Boolean(req.body.enabledGlobal) } : {}),
+        ...(req.body?.treasuryReserveTargetPct !== undefined
+          ? { treasuryReserveTargetPct: Number(req.body.treasuryReserveTargetPct) }
+          : {}),
+        ...(req.body?.liquidityMode !== undefined ? { liquidityMode: req.body.liquidityMode } : {}),
+        ...(req.body?.kaminoVaultAddress !== undefined
+          ? { kaminoVaultAddress: String(req.body.kaminoVaultAddress) }
+          : {}),
+        ...(req.body?.autoRebalanceKamino !== undefined
+          ? { autoRebalanceKamino: Boolean(req.body.autoRebalanceKamino) }
+          : {}),
+        ...(req.body?.autoBridgeTronToKamino !== undefined
+          ? { autoBridgeTronToKamino: Boolean(req.body.autoBridgeTronToKamino) }
+          : {}),
+        ...(req.body?.autoDistributeDailyYield !== undefined
+          ? { autoDistributeDailyYield: Boolean(req.body.autoDistributeDailyYield) }
+          : {}),
+      };
+      const saved = await savePlatformSettings({ ...cur, earn: nextEarn }, auth.email || auth.userId || 'admin');
+      return res.status(200).json({ success: true, earn: saved.earn });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao salvar configurações do Cofre USD.' });
+    }
+  }
+
+  if (action === 'admin-toggle-earn') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    const targetUserId = String(req.body?.userId || '').trim();
+    const enabled = Boolean(req.body?.enabled);
+    if (!targetUserId) return res.status(400).json({ error: 'userId é obrigatório.' });
+    const uRes = await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}&select=kyc_data&limit=1`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    });
+    const rows = uRes.ok ? await uRes.json() : [];
+    const curKyc = rows?.[0]?.kyc_data || {};
+    await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({ kyc_data: { ...curKyc, earn_enabled: enabled } }),
+    });
+    return res.status(200).json({ success: true, userId: targetUserId, earn_enabled: enabled });
+  }
+
+  if (action === 'admin-run-earn-yield') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    try {
+      const earnMod = await import('./_earn-service.js');
+      const result = await earnMod.accrueDailyEarnYield(req.body?.date, true);
+      return res.status(200).json({ success: true, ...result });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Erro ao processar rendimento diário.' });
+    }
+  }
+
+  if (action === 'admin-kamino-deposit') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    try {
+      const kaminoMod = await import('./_kamino-earn-service.js');
+      const result = await kaminoMod.depositTreasuryToKamino(Number(req.body?.amount), req.body?.vaultAddress);
+      return res.status(200).json(result);
+    } catch (err: any) {
+      console.error('[Admin Kamino] deposit error:', err?.message);
+      return res.status(400).json({ error: err?.message || 'Erro ao alocar USDT na Kamino.' });
+    }
+  }
+
+  if (action === 'admin-kamino-withdraw') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    try {
+      const kaminoMod = await import('./_kamino-earn-service.js');
+      const result = await kaminoMod.withdrawTreasuryFromKamino(
+        Number(req.body?.amount || 0),
+        Boolean(req.body?.withdrawAll),
+        req.body?.vaultAddress
+      );
+      return res.status(200).json(result);
+    } catch (err: any) {
+      console.error('[Admin Kamino] withdraw error:', err?.message);
+      return res.status(400).json({ error: err?.message || 'Erro ao resgatar USDT da Kamino.' });
+    }
+  }
+
+  if (action === 'admin-kamino-rebalance') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    try {
+      const [earnMod, kaminoMod] = await Promise.all([
+        import('./_earn-service.js'),
+        import('./_kamino-earn-service.js'),
+      ]);
+      const ov = await earnMod.handleAdminEarnOverview();
+      const force = req.body?.force !== undefined ? Boolean(req.body.force) : true;
+      const result = await kaminoMod.rebalanceKaminoVault(ov.suggestedDeployToYieldUsd, force);
+      return res.status(200).json({ success: true, ...result });
+    } catch (err: any) {
+      return res.status(400).json({ error: err?.message || 'Erro ao rebalancear vault Kamino.' });
+    }
+  }
+
+  if (action === 'admin-kamino-bridge-tron') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    try {
+      const kaminoMod = await import('./_kamino-earn-service.js');
+      const result = await kaminoMod.bridgeTronUsdtToSolanaForKamino(
+        Number(req.body?.amount),
+        Boolean(req.body?.skipCooldown)
+      );
+      return res.status(200).json(result);
+    } catch (err: any) {
+      return res.status(400).json({ error: err?.message || 'Erro ao iniciar bridge TRON → Solana.' });
+    }
+  }
+
+  if (action === 'admin-set-max-additional-cards') {
+    if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
+    const targetUserId = String(req.body?.userId || '').trim();
+    const rawMax = Number(req.body?.maxAdditionalCards);
+    if (!targetUserId) return res.status(400).json({ error: 'userId é obrigatório.' });
+    const maxAdditionalCards = Math.min(3, Math.max(0, Number.isFinite(rawMax) ? Math.floor(rawMax) : 0));
+    const uRes = await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}&select=kyc_data&limit=1`, {
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+    });
+    const rows = uRes.ok ? await uRes.json() : [];
+    const curKyc = rows?.[0]?.kyc_data || {};
+    const pRes = await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({ kyc_data: { ...curKyc, max_additional_cards: maxAdditionalCards } }),
+    });
+    if (!pRes.ok) {
+      return res.status(500).json({ error: 'Falha ao salvar limite de cartões adicionais no banco.' });
+    }
+    return res.status(200).json({ success: true, userId: targetUserId, maxAdditionalCards });
+  }
+
+  if (action === 'update-my-address') {
+    if (!auth.userId) return res.status(401).json({ error: 'Sessão inválida.' });
+    const line1 = String(req.body?.line1 || '').trim();
+    const city = String(req.body?.city || '').trim();
+    const region = String(req.body?.region || '').trim().toUpperCase().slice(0, 12);
+    const postalCode = String(req.body?.postalCode || '').replace(/[^a-zA-Z0-9-]/g, '').trim().slice(0, 12);
+    let countryCode = String(req.body?.countryCode || 'BR').trim().toUpperCase().slice(0, 3) || 'BR';
+
+    if (line1.length < 3 || city.length < 2 || !postalCode) {
+      return res.status(400).json({ error: 'Informe rua/número, cidade e CEP válidos.' });
+    }
+
+    const targetUid = await resolveInternalUserId(auth.userId).catch(() => auth.userId as string);
+    const uRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUid)}&select=id,rain_user_id,kyc_data&limit=1`,
+      { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+    );
+    const rows = uRes.ok ? await uRes.json() : [];
+    const userRow = rows?.[0];
+    if (!userRow) return res.status(404).json({ error: 'Usuário não encontrado.' });
+
+    const billingAddress = { line1, city, region, postalCode, countryCode };
+    const rainKey = process.env.RAIN_API_KEY || '';
+    let rainSynced = false;
+
+    if (userRow.rain_user_id && RAIN_API_URL && rainKey) {
+      const rainBase = RAIN_API_URL.replace(/\/+$/, '').replace(/\/issuing$/i, '');
+      const patchRain = async (cc: string) =>
+        fetch(`${rainBase}/issuing/users/${encodeURIComponent(userRow.rain_user_id)}`, {
+          method: 'PATCH',
+          headers: { 'Api-Key': rainKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ address: { line1, city, region, postalCode, countryCode: cc } }),
+        });
+
+      let rRes = await patchRain(countryCode);
+      if (rRes.status === 400 && (countryCode === 'BR' || countryCode === 'BRA')) {
+        const alt = countryCode === 'BR' ? 'BRA' : 'BR';
+        const rRetry = await patchRain(alt);
+        if (rRetry.ok) {
+          rRes = rRetry;
+          countryCode = alt;
+          billingAddress.countryCode = alt;
+        }
+      }
+      if (!rRes.ok && rRes.status === 400) {
+        const rErr = await rRes.json().catch(() => ({}));
+        return res.status(400).json({
+          error: rErr?.message || 'A emissora do cartão rejeitou o formato do endereço informado.',
+        });
+      }
+      rainSynced = rRes.ok;
+    }
+
+    const curKyc = userRow.kyc_data || {};
+    await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userRow.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({
+        kyc_data: {
+          ...curKyc,
+          billing_address: billingAddress,
+          address: { ...billingAddress, state: region },
+        },
+      }),
+    });
+
+    return res.status(200).json({ success: true, address: billingAddress, rainSynced });
+  }
+
+  if (action === 'rename-my-card') {
+    if (!auth.userId) return res.status(401).json({ error: 'Sessão inválida.' });
+    const cardId = String(req.body?.cardId || '').trim();
+    const nickname = String(req.body?.nickname || '').trim().slice(0, 26);
+    if (!cardId) return res.status(400).json({ error: 'cardId é obrigatório.' });
+
+    const targetUid = await resolveInternalUserId(auth.userId).catch(() => auth.userId as string);
+    const uRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUid)}&select=id,kyc_data&limit=1`,
+      { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } }
+    );
+    const rows = uRes.ok ? await uRes.json() : [];
+    const userRow = rows?.[0];
+    if (!userRow) return res.status(404).json({ error: 'Usuário não encontrado.' });
+
+    const curKyc = userRow.kyc_data || {};
+    const nextNicknames: Record<string, string> = {
+      ...(curKyc.card_nicknames && typeof curKyc.card_nicknames === 'object' ? curKyc.card_nicknames : {}),
+    };
+    if (nickname) {
+      nextNicknames[cardId] = nickname;
+    } else {
+      delete nextNicknames[cardId];
+    }
+
+    const pRes = await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(userRow.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({ kyc_data: { ...curKyc, card_nicknames: nextNicknames } }),
+    });
+    if (!pRes.ok) {
+      return res.status(500).json({ error: 'Erro ao salvar nome do cartão.' });
+    }
+    return res.status(200).json({ success: true, cardId, nickname, cardNicknames: nextNicknames });
+  }
 
   if (action === 'get-ledger-balance') {
     const userId = auth?.userId || (req.query.userId as string);
@@ -2201,23 +2644,6 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       console.error('[AdminAdjustBalance error]:', err);
       return res.status(500).json({ error: 'Falha ao ajustar saldo.', details: err.message });
     }
-  }
-
-  if (action === 'get-my-card-profile') {
-    if (!auth.userId || !SUPABASE_URL || !SUPABASE_KEY) {
-      return res.status(200).json({ user: null });
-    }
-    try {
-      const r = await fetch(
-        `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(auth.userId)}&select=id,email,rain_user_id,kyc_status,kyc_data&limit=1`,
-        { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
-      );
-      if (r.ok) {
-        const rows = await r.json();
-        return res.status(200).json({ user: rows?.[0] || null });
-      }
-    } catch {}
-    return res.status(200).json({ user: null });
   }
 
   if (action === 'save-login-pref') {
@@ -2807,7 +3233,8 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
         try {
           liquidity = await prepareTreasuryQuote(TREASURY_SOLANA, 'tron', rawAmount, estimatedOutUsdc, 'usdc');
         } catch (liqErr: any) {
-          if (!manualOverride) throw liqErr;
+          if (isExecute && !manualOverride) throw liqErr;
+          console.warn('[Treasury Quote] Snapshot auxiliar indisponível na cotação TRON → Base:', liqErr?.message);
         }
         if (!isExecute) {
           return res.status(200).json({
@@ -2966,7 +3393,8 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       try {
         liquidity = await prepareTreasuryQuote(TREASURY_SOLANA, 'solana', rawAmount, estimatedOutUsdc, 'usdc', fixFeeSol);
       } catch (liqErr: any) {
-        if (!manualOverride) throw liqErr;
+        if (isExecute && !manualOverride) throw liqErr;
+        console.warn('[Treasury Quote] Snapshot auxiliar indisponível na cotação:', liqErr?.message);
       }
 
       if (!isExecute) {
@@ -3096,7 +3524,8 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       try {
         liquidity = await prepareTreasuryQuote(TREASURY_SOLANA, 'solana', rawAmount, estimatedOutSol, 'sol');
       } catch (liqErr: any) {
-        if (!manualOverride) throw liqErr;
+        if (isExecute && !manualOverride) throw liqErr;
+        console.warn('[Treasury Quote] Snapshot auxiliar indisponível na cotação:', liqErr?.message);
       }
       if (!isExecute) {
         return res.status(200).json({
@@ -3228,7 +3657,8 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       try {
         liquidity = await prepareTreasuryQuote(TREASURY_SOLANA, 'tron', rawAmount, estimatedOutTrx, 'trx');
       } catch (liqErr: any) {
-        if (!manualOverride) throw liqErr;
+        if (isExecute && !manualOverride) throw liqErr;
+        console.warn('[Treasury Quote] Snapshot auxiliar indisponível na cotação:', liqErr?.message);
       }
       if (!isExecute) {
         return res.status(200).json({
@@ -3309,6 +3739,241 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
     } catch (err: any) {
       console.error('[Swap TRON Gas] Erro:', err);
       return res.status(500).json({ error: err?.message || 'Erro ao executar swap USDT → TRX.' });
+    }
+  }
+
+  if (action === 'quote-treasury-bridge' || action === 'execute-treasury-bridge') {
+    const isExecute = action === 'execute-treasury-bridge';
+    const route = String((req.body?.route ?? req.query.route) || '') as
+      | 'tron_to_sol_usdt'
+      | 'sol_to_tron_usdt'
+      | 'tron_to_sol_gas'
+      | 'sol_to_tron_gas';
+    const rawAmount = Number((req.body?.amountUsdt ?? req.query.amountUsdt) || 0);
+
+    if (!['tron_to_sol_usdt', 'sol_to_tron_usdt', 'tron_to_sol_gas', 'sol_to_tron_gas'].includes(route)) {
+      return res.status(400).json({ error: 'Rota inválida para bridge/swap da tesouraria.' });
+    }
+    if (!Number.isFinite(rawAmount) || !Number.isSafeInteger(rawAmount * 1_000_000) || rawAmount < 12 || rawAmount > 50000) {
+      return res.status(400).json({ error: 'Informe um valor entre $12 e $50.000 USDT.' });
+    }
+
+    const simpleSwapKey = (process.env.SIMPLESWAP_API_KEY || '').trim();
+    if (!simpleSwapKey) {
+      return res.status(500).json({ error: 'SIMPLESWAP_API_KEY não configurada no servidor.' });
+    }
+
+    try {
+      const tronKey = getAdminTronKey();
+      const adminKeypair = getAdminKeypair();
+      const solanaTreasuryAddr = adminKeypair ? adminKeypair.publicKey.toBase58() : TREASURY_SOLANA;
+
+      const ROUTE_MAP = {
+        tron_to_sol_usdt: {
+          source: 'tron' as const,
+          from: 'usdttrc20',
+          to: 'usdtsol',
+          outSymbol: 'USDT (Solana)',
+          destAddress: solanaTreasuryAddr,
+          refundAddress: tronKey.address,
+          label: 'TRON USDT → Solana USDT',
+        },
+        sol_to_tron_usdt: {
+          source: 'solana' as const,
+          from: 'usdtsol',
+          to: 'usdttrc20',
+          outSymbol: 'USDT (TRON)',
+          destAddress: tronKey.address,
+          refundAddress: solanaTreasuryAddr,
+          label: 'Solana USDT → TRON USDT',
+        },
+        tron_to_sol_gas: {
+          source: 'tron' as const,
+          from: 'usdttrc20',
+          to: 'sol',
+          outSymbol: 'SOL',
+          destAddress: solanaTreasuryAddr,
+          refundAddress: tronKey.address,
+          label: 'TRON USDT → Gás SOL',
+        },
+        sol_to_tron_gas: {
+          source: 'solana' as const,
+          from: 'usdtsol',
+          to: 'trx',
+          outSymbol: 'TRX',
+          destAddress: tronKey.address,
+          refundAddress: solanaTreasuryAddr,
+          label: 'Solana USDT → Gás TRX',
+        },
+      };
+
+      const cfg = ROUTE_MAP[route];
+
+      const [rangeRes, estRes] = await Promise.all([
+        fetch(`https://api.simpleswap.io/get_ranges?api_key=${encodeURIComponent(simpleSwapKey)}&fixed=false&currency_from=${cfg.from}&currency_to=${cfg.to}`, {
+          signal: AbortSignal.timeout(10000),
+        }),
+        fetch(`https://api.simpleswap.io/get_estimated?api_key=${encodeURIComponent(simpleSwapKey)}&fixed=false&currency_from=${cfg.from}&currency_to=${cfg.to}&amount=${encodeURIComponent(rawAmount)}`, {
+          signal: AbortSignal.timeout(10000),
+        }),
+      ]);
+
+      const rangeData = await rangeRes.json().catch(() => ({}));
+      const estRaw = await estRes.text();
+      let estimatedOut = 0;
+      try {
+        estimatedOut = Number(JSON.parse(estRaw));
+      } catch {
+        estimatedOut = Number(estRaw);
+      }
+
+      const minAmount = Number(rangeData?.min || 12);
+      if (!estRes.ok || !Number.isFinite(estimatedOut) || estimatedOut <= 0) {
+        return res.status(400).json({ error: `Falha ao cotar ${cfg.label} na SimpleSwap (mín. ~$${minAmount.toFixed(2)} USDT).` });
+      }
+      if (rawAmount < minAmount) {
+        return res.status(400).json({ error: `Valor abaixo do mínimo da SimpleSwap ($${minAmount.toFixed(2)} USDT).` });
+      }
+
+      if (!isExecute) {
+        return res.status(200).json({
+          route,
+          sourceNetwork: cfg.source,
+          amountInUsdt: rawAmount,
+          estimatedOut,
+          outSymbol: cfg.outSymbol,
+          minAmount,
+          provider: 'SimpleSwap',
+        });
+      }
+
+      const connection = getSolanaConnection();
+      if (cfg.source === 'tron') {
+        const tronBal = await getTronBalance(tronKey.address);
+        if (Number(tronBal.usdt || 0) < rawAmount) {
+          return res.status(400).json({ error: `Saldo USDT insuficiente na TRON ($${Number(tronBal.usdt || 0).toFixed(2)} disponíveis).` });
+        }
+        if (Number(tronBal.trx || 0) < 15) {
+          return res.status(400).json({ error: `TRX insuficiente na TRON (${Number(tronBal.trx || 0).toFixed(2)} TRX; mínimo: 15 TRX).` });
+        }
+      } else {
+        if (!adminKeypair) {
+          return res.status(500).json({ error: 'ADMIN_PRIVATE_KEY_SOLANA não configurada no servidor.' });
+        }
+        const solLamports = await connection.getBalance(adminKeypair.publicKey);
+        const solBalance = solLamports / 1e9;
+        let usdtBalance = 0;
+        try {
+          const srcAta = await getAssociatedTokenAddress(new PublicKey(SOLANA_USDT_MINT), adminKeypair.publicKey);
+          const tokenAcc = await getAccount(connection, srcAta);
+          usdtBalance = Number(tokenAcc.amount) / 1_000_000;
+        } catch {}
+        if (usdtBalance < rawAmount) {
+          return res.status(400).json({ error: `Saldo USDT insuficiente na Solana ($${usdtBalance.toFixed(2)} disponíveis).` });
+        }
+        if (solBalance < 0.005) {
+          return res.status(400).json({ error: `SOL insuficiente para taxa na Solana (${solBalance.toFixed(4)} SOL; mínimo: 0.005 SOL).` });
+        }
+      }
+
+      const createRes = await fetch(`https://api.simpleswap.io/create_exchange?api_key=${encodeURIComponent(simpleSwapKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fixed: false,
+          currency_from: cfg.from,
+          currency_to: cfg.to,
+          amount: String(rawAmount),
+          address_to: cfg.destAddress,
+          user_refund_address: cfg.refundAddress,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const exchange = await createRes.json().catch(() => ({}));
+      if (!createRes.ok || !exchange?.address_from || !exchange?.id) {
+        return res.status(400).json({ error: exchange?.description || exchange?.message || 'Falha ao criar ordem na SimpleSwap.' });
+      }
+
+      await markTreasuryBroadcast(rawAmount);
+
+      let txHash = '';
+      if (cfg.source === 'tron') {
+        const sendResult = await sendTronUsdt({
+          toAddress: exchange.address_from,
+          amount: rawAmount,
+          privateKeyHex: tronKey.privateKeyHex,
+          minTrxRequired: 15,
+          sourceLabel: `Tesouraria (${cfg.label})`,
+        });
+        if (!sendResult.success || !sendResult.txHash) {
+          return res.status(500).json({ error: sendResult.error || 'Falha ao enviar USDT TRC-20 para a SimpleSwap.' });
+        }
+        txHash = sendResult.txHash;
+        await confirmTreasuryTron(txHash);
+      } else {
+        let destPk: PublicKey;
+        try {
+          destPk = new PublicKey(exchange.address_from);
+        } catch {
+          return res.status(400).json({ error: 'Endereço de depósito Solana devolvido pela SimpleSwap é inválido.' });
+        }
+        const mintPk = new PublicKey(SOLANA_USDT_MINT);
+        const srcAta = await getAssociatedTokenAddress(mintPk, adminKeypair!.publicKey);
+        const dstAta = await getAssociatedTokenAddress(mintPk, destPk, true);
+        const tx = new Transaction();
+        const dstInfo = await connection.getAccountInfo(dstAta);
+        if (!dstInfo) {
+          tx.add(createAssociatedTokenAccountInstruction(adminKeypair!.publicKey, dstAta, destPk, mintPk));
+        }
+        tx.add(createTransferInstruction(srcAta, dstAta, adminKeypair!.publicKey, Math.round(rawAmount * 1_000_000)));
+        const latestBlockhash = await connection.getLatestBlockhash('confirmed');
+        tx.recentBlockhash = latestBlockhash.blockhash;
+        tx.feePayer = adminKeypair!.publicKey;
+        tx.sign(adminKeypair!);
+        txHash = await connection.sendRawTransaction(tx.serialize(), { skipPreflight: false, maxRetries: 3 });
+        const conf = await connection.confirmTransaction(
+          { signature: txHash, blockhash: latestBlockhash.blockhash, lastValidBlockHeight: latestBlockhash.lastValidBlockHeight },
+          'confirmed'
+        );
+        if (conf.value.err) {
+          return res.status(500).json({ error: 'Transação Solana não confirmada; verifique no Solscan.' });
+        }
+      }
+
+      await recordManualAdminExecution(txHash, {
+        sourceNetwork: cfg.source,
+        route,
+        amountInUsdt: rawAmount,
+        estimatedOut,
+        orderId: exchange.id,
+      });
+
+      const finalOut = Number(exchange.amount_to || estimatedOut);
+      const actor = auth.email || auth.userId || 'admin';
+      const simpleSwapUrl = `https://simpleswap.io/exchange?id=${exchange.id}`;
+      await createJournalEntry(
+        `[ABASTECIMENTO] ${cfg.label} ($${rawAmount.toFixed(2)} USDT → ~${finalOut.toFixed(cfg.to === 'sol' ? 4 : 2)} ${cfg.outSymbol} · por ${actor} · SimpleSwap ${exchange.id} · ${simpleSwapUrl})`,
+        [{ accountId: 'treasury', book: 'treasury_cash', amount: 0 }],
+        `refill_bridge_${route}_${exchange.id}`
+      ).catch(() => {});
+
+      return res.status(200).json({
+        success: true,
+        route,
+        sourceNetwork: cfg.source,
+        signature: txHash,
+        orderId: exchange.id,
+        amountInUsdt: rawAmount,
+        estimatedOut: finalOut,
+        outSymbol: cfg.outSymbol,
+        explorerSimpleSwap: simpleSwapUrl,
+        ...(cfg.source === 'tron'
+          ? { explorerTron: `https://tronscan.org/#/transaction/${txHash}` }
+          : { explorerSolana: `https://solscan.io/tx/${txHash}` }),
+      });
+    } catch (err: any) {
+      console.error('[Treasury Bridge] Erro:', err);
+      return res.status(500).json({ error: err?.message || 'Erro ao executar bridge da tesouraria.' });
     }
   }
 
@@ -3634,6 +4299,8 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
     let method = 'POST';
     let payload: any = null;
     let cardUserId = '';
+    let additionalCardFeeUserId = '';
+    let additionalCardFeeAmount = 0;
 
     if (action === 'onboard-user') {
       const uid = req.body?.userId;
@@ -3728,6 +4395,15 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
                         rain_application_reason: appData.applicationReason || null
                       }
                     })
+                  }).catch(() => {});
+                } else if (
+                  ['needsinformation', 'needs_information', 'needsverification', 'needs_verification', 'pending'].includes(realStatus) &&
+                  rows[0].kyc_status === 'REJECTED'
+                ) {
+                  await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(uid)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                    body: JSON.stringify({ kyc_status: 'PENDING' })
                   }).catch(() => {});
                 }
                 console.log(`[Rain Gateway] Usuário ${uid} já possui rain_user_id: ${existingId} (status Rain: ${appData.applicationStatus}). Retornando link assinado.`);
@@ -3922,13 +4598,25 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       let korepayCardApproval: string = 'PENDING_ADMIN';
       if (SUPABASE_URL && SUPABASE_KEY) {
         try {
-          const uRowRes = await fetch(`${SUPABASE_URL}/rest/v1/users?rain_user_id=eq.${encodeURIComponent(uid)}&select=kyc_data`, {
+          const uRowRes = await fetch(`${SUPABASE_URL}/rest/v1/users?rain_user_id=eq.${encodeURIComponent(uid)}&select=id,kyc_status,kyc_data`, {
             headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
           });
           if (uRowRes.ok) {
             const uRows = await uRowRes.json();
-            const kda = uRows?.[0]?.kyc_data?.korepay_card_approval;
+            const uRow = uRows?.[0];
+            const kda = uRow?.kyc_data?.korepay_card_approval;
             if (kda === 'APPROVED' || kda === 'REJECTED') korepayCardApproval = kda;
+            if (
+              ['needsinformation', 'needs_information', 'needsverification', 'needs_verification', 'pending'].includes(currentStatus) &&
+              uRow?.kyc_status === 'REJECTED' &&
+              uRow?.id
+            ) {
+              await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(uRow.id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+                body: JSON.stringify({ kyc_status: 'PENDING' })
+              }).catch(() => {});
+            }
           }
         } catch {}
       }
@@ -3963,10 +4651,13 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       delete payload.userId;
     } else if (action === 'create-card') {
       const uid = req.body?.userId;
+      const allowAdditional = Boolean(req.body?.allowAdditional);
       cardUserId = uid;
       if (!uid) return res.status(400).json({ error: 'userId é obrigatório.' });
 
-      // ── TRAVA ANTI-DUPLICIDADE: impede emissão de múltiplos cartões virtuais ativos para o mesmo usuário ──
+      let hasExistingActiveCard = false;
+      let activeCardCount = 0;
+      // ── TRAVA ANTI-DUPLICIDADE: impede emissão dupla acidental, mas libera quando allowAdditional=true conforme limite do admin ──
       try {
         const existingRes = await fetch(`${RAIN_API_URL}/issuing/cards?userId=${encodeURIComponent(uid)}`, {
           method: 'GET',
@@ -3975,11 +4666,14 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
         if (existingRes.ok) {
           const existingJson = await existingRes.json();
           const existingList: any[] = Array.isArray(existingJson) ? existingJson : (existingJson?.cards || existingJson?.data || []);
-          const activeCard = existingList.find((c: any) => {
+          const activeCards = existingList.filter((c: any) => {
             const st = String(c?.status || '').toLowerCase();
             return st && !['canceled', 'cancelled', 'terminated'].includes(st);
           });
-          if (activeCard) {
+          activeCardCount = activeCards.length;
+          hasExistingActiveCard = activeCardCount > 0;
+          if (!allowAdditional && hasExistingActiveCard) {
+            const activeCard = activeCards[0];
             console.log(`[create-card] Usuário ${uid} já possui cartão ativo (${activeCard.id} · •••• ${activeCard.last4}). Retornando cartão existente sem duplicar.`);
             return res.status(200).json(activeCard);
           }
@@ -3988,31 +4682,50 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
         console.warn('[create-card] Falha ao checar cartões existentes:', checkErr);
       }
 
-      // ── TRAVA DE APROVAÇÃO INTERNA KOREPAY: só emite cartão novo se o admin tiver aprovado ──
-      if (!auth?.isAdmin && SUPABASE_URL && SUPABASE_KEY) {
+      // ── TRAVA DE APROVAÇÃO INTERNA ──
+      if (SUPABASE_URL && SUPABASE_KEY) {
         try {
           const uCheckRes = await fetch(`${SUPABASE_URL}/rest/v1/users?rain_user_id=eq.${encodeURIComponent(uid)}&select=id,kyc_data`, {
             headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` }
           });
           if (uCheckRes.ok) {
             const uCheckRows = await uCheckRes.json();
-            const approval = uCheckRows?.[0]?.kyc_data?.korepay_card_approval;
-            if (approval === 'REJECTED') {
-              return res.status(403).json({
-                error: 'Solicitação de cartão recusada pela análise interna da KorePay. Sua conta e carteira USDT continuam liberadas normalmente.',
-                cardApprovalStatus: 'REJECTED'
-              });
-            }
-            if (approval !== 'APPROVED') {
-              return res.status(403).json({
-                error: 'Seu cadastro está em análise pela equipe KorePay. Assim que aprovado, seu cartão será liberado e você receberá um aviso no Telegram.',
-                cardApprovalStatus: 'PENDING_ADMIN'
-              });
+            const kd = uCheckRows?.[0]?.kyc_data || {};
+            if (!auth?.isAdmin) {
+              const approval = kd.korepay_card_approval;
+              if (approval === 'REJECTED') {
+                return res.status(403).json({
+                  error: 'Solicitação de cartão recusada pela análise interna da KorePay. Sua conta e carteira USDT continuam liberadas normalmente.',
+                  cardApprovalStatus: 'REJECTED'
+                });
+              }
+              if (approval !== 'APPROVED' && !(allowAdditional && hasExistingActiveCard)) {
+                return res.status(403).json({
+                  error: 'Seu cadastro está em análise pela equipe KorePay. Assim que aprovado, seu cartão será liberado e você receberá um aviso no Telegram.',
+                  cardApprovalStatus: 'PENDING_ADMIN'
+                });
+              }
             }
           }
         } catch (approvalErr) {
           console.warn('[create-card] Falha ao checar aprovação interna:', approvalErr);
         }
+      }
+
+      if (allowAdditional && !auth?.isAdmin) {
+        const ADDITIONAL_CARD_FEE_USD = 5;
+        const feeUserId = await resolveLedgerUserId(auth?.userId || uid);
+        const userBal = await getUserBalance(feeUserId);
+        if (userBal.available < ADDITIONAL_CARD_FEE_USD) {
+          return res.status(400).json({
+            code: 'INSUFFICIENT_BALANCE',
+            error: `Saldo insuficiente para emitir cartão adicional. Necessário $${ADDITIONAL_CARD_FEE_USD.toFixed(2)} USDT (disponível: $${userBal.available.toFixed(2)} USDT).`,
+            requiredAmount: ADDITIONAL_CARD_FEE_USD,
+            availableBalance: userBal.available
+          });
+        }
+        additionalCardFeeUserId = feeUserId;
+        additionalCardFeeAmount = ADDITIONAL_CARD_FEE_USD;
       }
 
       targetPath = `/issuing/users/${uid}/cards`;
@@ -4761,11 +5474,24 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
         return res.status(response.status).json({ code: 'RAIN_ONBOARDING_FAILED',
           error: rainOnboardingError(response.status, responseText), reference });
       }
+      if (action === 'create-card' && Boolean(req.body?.allowAdditional)) {
+        console.error('[create-card additional] Rain rejected card creation:', response.status, responseText);
+        return res.status(response.status).json({
+          code: 'ADDITIONAL_CARD_UNAVAILABLE',
+          error: 'No momento não é possível emitir um cartão adicional para sua conta. Nenhum valor foi debitado do seu saldo.'
+        });
+      }
       return res.status(response.status).json({ error: `Rain API error (${response.status})`, message: responseText });
     }
 
     let responseData: any = {};
     try { responseData = JSON.parse(responseText); } catch {
+      if (action === 'create-card' && Boolean(req.body?.allowAdditional)) {
+        return res.status(response.status || 502).json({
+          code: 'ADDITIONAL_CARD_UNAVAILABLE',
+          error: 'No momento não é possível emitir um cartão adicional para sua conta. Nenhum valor foi debitado do seu saldo.'
+        });
+      }
       return res.status(response.status).json({ error: `Resposta inválida da Rain: ${responseText}` });
     }
 
@@ -4955,6 +5681,7 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
 
     if (action === 'create-card' && responseData.id && cardUserId) {
       const targetUserId = await resolveInternalUserId(cardUserId);
+      const cardNickname = String(req.body?.nickname || '').trim().slice(0, 26);
       await mapCardToUser(responseData.id, targetUserId);
       try {
         await fetch(`${SUPABASE_URL}/rest/v1/cards`, {
@@ -4975,6 +5702,54 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
         await import('./telegram-notifier.js')
           .then(m => m.notifyCardIssued(targetUserId, responseData.last4, responseData.configuration?.displayName))
           .catch(() => {});
+
+        if (additionalCardFeeUserId && additionalCardFeeAmount > 0) {
+          const feeDescSuffix = cardNickname
+            ? `${cardNickname} · •••• ${responseData.last4 || ''}`
+            : `•••• ${responseData.last4 || ''}`;
+          await createJournalEntry(
+            `Tarifa de emissão — Cartão Adicional (${feeDescSuffix.trim()})`,
+            [
+              { accountId: `user_${additionalCardFeeUserId}`, book: 'fees', amount: additionalCardFeeAmount },
+              { accountId: 'treasury', book: 'fees', amount: -additionalCardFeeAmount }
+            ],
+            `fee_add_card_${responseData.id}`
+          );
+          responseData.feeChargedUsd = additionalCardFeeAmount;
+        }
+
+        if ((cardNickname || Boolean(req.body?.allowAdditional)) && SUPABASE_URL && SUPABASE_KEY) {
+          const uNickRes = await fetch(
+            `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}&select=id,kyc_data&limit=1`,
+            { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
+          );
+          if (uNickRes.ok) {
+            const uNickRows = await uNickRes.json();
+            const curKyc = uNickRows?.[0]?.kyc_data || {};
+            const existingNicks =
+              curKyc.card_nicknames && typeof curKyc.card_nicknames === 'object' ? curKyc.card_nicknames : {};
+            const nextNicknames = cardNickname
+              ? { ...existingNicks, [responseData.id]: cardNickname }
+              : existingNicks;
+            const prevAdditionalIds: string[] = Array.isArray(curKyc.additional_card_ids)
+              ? curKyc.additional_card_ids.map(String)
+              : [];
+            const nextAdditionalIds = Boolean(req.body?.allowAdditional)
+              ? Array.from(new Set([...prevAdditionalIds, String(responseData.id)]))
+              : prevAdditionalIds;
+            await fetch(`${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(targetUserId)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+              body: JSON.stringify({
+                kyc_data: {
+                  ...curKyc,
+                  card_nicknames: nextNicknames,
+                  additional_card_ids: nextAdditionalIds,
+                }
+              }),
+            });
+          }
+        }
       } catch (e: any) {
         console.warn('[Rain Gateway] Error persisting card to Supabase:', e.message);
       }

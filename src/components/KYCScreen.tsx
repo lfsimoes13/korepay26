@@ -328,6 +328,10 @@ export const KYCScreen: React.FC<Props> = ({
       const res = await fetch(`/api/rain-gateway?action=check-application&userId=${encodeURIComponent(rid)}`);
       if (res.ok) {
         const data = await res.json();
+        const freshUrl = extractKycPortalUrl(data, rid);
+        if (freshUrl) {
+          setKycPortalUrl(prev => (!prev || !prev.includes('signature=')) ? freshUrl : prev);
+        }
         const st = String(data?.applicationStatus || data?.status || '').toLowerCase();
         if (st === 'approved') {
           try { localStorage.removeItem(kycStartedKey); } catch {}
@@ -338,6 +342,8 @@ export const KYCScreen: React.FC<Props> = ({
           try { localStorage.removeItem(kycStartedKey); } catch {}
           setKycStarted(false);
           setStatus('REJECTED');
+        } else if (['needsverification', 'needs_verification', 'needsinformation', 'needs_information'].includes(st)) {
+          setStatus('READY_TO_VERIFY');
         } else if (st === 'pending' || st === 'manualreview' || st === 'inreview') {
           setStatus('SUBMITTED');
         }
@@ -603,7 +609,7 @@ export const KYCScreen: React.FC<Props> = ({
           setStatus('REJECTED');
         } else if (['manualreview', 'inreview', 'in_review', 'submitted'].includes(appStatus) || (appStatus === 'pending' && !freshUrl)) {
           setStatus('SUBMITTED');
-        } else if (appStatus === 'needsverification' || appStatus === 'pending') {
+        } else if (['needsverification', 'needs_verification', 'needsinformation', 'needs_information', 'pending'].includes(appStatus)) {
           setStatus('READY_TO_VERIFY');
         }
       }
