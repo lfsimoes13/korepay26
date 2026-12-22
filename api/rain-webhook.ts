@@ -276,6 +276,83 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   console.log(`[Rain Webhook] Evento recebido: "${event}" (Resource: ${resource}, Action: ${action}, Version: ${version})`);
 
   // =========================================================================
+  // 0. VIRTUAL ACCOUNTS: paymentRoute.*, microDeposit.received, transactionTransfer.*
+  // =========================================================================
+  if (
+    event === 'paymentRoute.created' ||
+    event === 'paymentRoute.updated' ||
+    event === 'microDeposit.received' ||
+    event === 'transactionTransfer.created' ||
+    event === 'transactionTransfer.updated' ||
+    event === 'transactionTransfer.completed'
+  ) {
+    console.log(`[Rain VA Webhook] ${event}:`, JSON.stringify(body).slice(0, 500));
+    try {
+      const sbUrl = process.env.SUPABASE_URL || 'https://elibcknfuogqbiljpofx.supabase.co';
+      const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
+      const transferObj = body?.transfer || body;
+      const rainUserId = String(transferObj?.userId || body?.userId || '').trim();
+      if (sbUrl && sbKey && rainUserId) {
+        const lookupUrl = `${sbUrl}/rest/v1/users?or=(rain_user_id.eq.${encodeURIComponent(rainUserId)},kyc_data->>va_sandbox_user_id.eq.${encodeURIComponent(rainUserId)})&select=id,kyc_data&limit=1`;
+        const uRes = await fetch(lookupUrl, {
+          headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` },
+          signal: AbortSignal.timeout(3500),
+        });
+        if (uRes.ok) {
+          const rows = await uRes.json().catch(() => []);
+          const targetRow = Array.isArray(rows) ? rows[0] : null;
+          if (targetRow?.id) {
+            const curKyc = targetRow.kyc_data && typeof targetRow.kyc_data === 'object' ? targetRow.kyc_data : {};
+            const prevTransfers: any[] = Array.isArray(curKyc.va_transfers) ? curKyc.va_transfers : [];
+            const src = transferObj?.source || {};
+            const dst = transferObj?.destination || {};
+            const isMicro = event === 'microDeposit.received';
+            const rawStatus = isMicro
+              ? 'micro_deposit'
+              : String(transferObj?.status || (event === 'transactionTransfer.completed' ? 'settled' : event === 'paymentRoute.updated' ? body?.status || 'active' : 'processing')).toLowerCase();
+            const entryId = String(body?.id || transferObj?.id || `${event}_${Date.now()}`);
+            const isOfframp = String(src?.currency || '').toLowerCase() === 'usdc' || String(dst?.currency || '').toLowerCase() === 'usd';
+            const updatedEntry = {
+              id: entryId,
+              event,
+              status: rawStatus,
+              refundReason: transferObj?.refundReason || body?.refundReason || null,
+              amount: Number(src?.amount ?? dst?.amount ?? body?.amount ?? 0),
+              currency: String(src?.currency || dst?.currency || body?.currency || 'usd').toUpperCase(),
+              rail: String(src?.rail || dst?.rail || body?.rail || 'ach').toLowerCase(),
+              direction: isOfframp ? 'offramp' : 'onramp',
+              memo: src?.memo || body?.memo || null,
+              updatedAt: new Date().toISOString(),
+            };
+            if (!event.startsWith('paymentRoute.')) {
+              const nextTransfers = [
+                updatedEntry,
+                ...prevTransfers.filter((item: any) => String(item?.id || '') !== entryId),
+              ].slice(0, 50);
+              await fetch(`${sbUrl}/rest/v1/users?id=eq.${encodeURIComponent(targetRow.id)}`, {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  apikey: sbKey,
+                  Authorization: `Bearer ${sbKey}`,
+                },
+                body: JSON.stringify({
+                  kyc_data: { ...curKyc, va_transfers: nextTransfers },
+                }),
+                signal: AbortSignal.timeout(3500),
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+    } catch (vaErr: any) {
+      console.warn('[Rain VA Webhook] Persist warning:', vaErr?.message);
+    }
+    // Always acknowledge 2xx per Rain Virtual Accounts spec
+    return res.status(200).json({ received: true, event, id: body?.id || null, status: body?.status || null });
+  }
+
+  // =========================================================================
   // 1. SOLICITAÇÃO DE AUTORIZAÇÃO EM TEMPO REAL: transaction.requested
   // =========================================================================
   if (

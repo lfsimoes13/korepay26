@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { usePrivy } from '@privy-io/react-auth';
+import { RainShortDisclosure } from './RainDisclosures';
+import { VirtualAccountPanel } from './VirtualAccountPanel';
 import {
   ChevronLeft,
   ChevronRight,
@@ -100,7 +103,16 @@ export default function DepositPanel({
   const [step, setStep] = useState<1 | 2>(1);
   const [animDir, setAnimDir] = useState<'forward' | 'back'>('forward');
   const [mode, setMode] = useState<ReceiveMode>('korepay');
-  const [selectedNetwork, setSelectedNetwork] = useState<DepositNetwork>('tron'); // TRON primeiro!
+  const { user: privyUser } = usePrivy();
+  const [selectedNetwork, setSelectedNetwork] = useState<'tron' | 'solana' | 'usd_va'>('tron'); // TRON primeiro!
+  const resolvedVaEmail = (
+    privyUser?.email?.address ||
+    privyUser?.google?.email ||
+    (privyUser?.linkedAccounts?.find((a: any) => (a.type === 'email' || a.type === 'google_oauth') && a.email) as any)?.email ||
+    _userEmail ||
+    ''
+  ).trim().toLowerCase();
+  const canUseVa = resolvedVaEmail === 'lucas@simoes.tec.br';
 
   const [checking, setChecking] = useState(false);
   const [buyingOnRamp, setBuyingOnRamp] = useState(false);
@@ -501,9 +513,23 @@ export default function DepositPanel({
                   Conta virtual americana · ACH ou Wire
                 </div>
               </div>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 600, color: '#8C929C', padding: '4px 9px', borderRadius: 999, background: 'rgba(255,255,255,0.06)', flexShrink: 0 }}>
-                <Lock size={11} /> Em breve
-              </span>
+              {canUseVa ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('stablecoin');
+                    setSelectedNetwork('usd_va');
+                    setStep(2);
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: '#FF6B2B', padding: '6px 12px', borderRadius: 999, background: 'rgba(255,107,43,0.14)', border: '1px solid rgba(255,107,43,0.35)', cursor: 'pointer', flexShrink: 0 }}
+                >
+                  Abrir <ChevronRight size={14} />
+                </button>
+              ) : (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 600, color: '#8C929C', padding: '4px 9px', borderRadius: 999, background: 'rgba(255,255,255,0.06)', flexShrink: 0 }}>
+                  <Lock size={11} /> Em breve
+                </span>
+              )}
             </div>
           </div>
 
@@ -965,9 +991,10 @@ export default function DepositPanel({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {([
-                { id: 'tron', title: 'TRON (TRC-20)', sub: 'Recomendado · Crédito automático', icon: <TronIcon size={20} /> },
-                { id: 'solana', title: 'Solana (SPL)', sub: 'Confirmação ultrarrápida', icon: <SolanaIcon size={20} /> }
-              ] as const).map((net) => {
+                { id: 'tron' as const, title: 'TRON (TRC-20)', sub: 'Recomendado · Crédito automático', icon: <TronIcon size={20} /> },
+                { id: 'solana' as const, title: 'Solana (SPL)', sub: 'Confirmação ultrarrápida', icon: <SolanaIcon size={20} /> },
+                ...(canUseVa ? [{ id: 'usd_va' as const, title: 'USD (ACH / Wire)', sub: 'Conta Virtual EUA · SSB, Member FDIC', icon: <span style={{ fontSize: 16 }}>🏦</span> }] : [])
+              ]).map((net) => {
                 const active = selectedNetwork === net.id;
                 return (
                   <button
@@ -1009,7 +1036,11 @@ export default function DepositPanel({
             </div>
           </div>
 
-          {/* Card do Endereço com Foto de Perfil */}
+          {selectedNetwork === 'usd_va' ? (
+            <VirtualAccountPanel mode="deposit" />
+          ) : (
+            <>
+              {/* Card do Endereço com Foto de Perfil */}
           <div style={{ background: '#141417', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 18, padding: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
               <div style={{
@@ -1132,6 +1163,9 @@ export default function DepositPanel({
           <div style={{ fontSize: 12, color: '#71717A', textAlign: 'center', lineHeight: 1.5, padding: '2px 6px' }}>
             Depósitos são detectados e creditados automaticamente assim que confirmados na rede.
           </div>
+          <RainShortDisclosure includeStablecoinNote style={{ marginTop: 4 }} />
+            </>
+          )}
         </div>
       )}
 

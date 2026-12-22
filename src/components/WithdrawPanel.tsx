@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { usePrivy } from '@privy-io/react-auth';
+import { VirtualAccountPanel } from './VirtualAccountPanel';
 import {
   ChevronLeft,
   ChevronRight,
@@ -92,7 +94,15 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
   const [lookupError, setLookupError] = useState('');
 
   // External wallet state
-  const [selectedNetwork, setSelectedNetwork] = useState<WithdrawNetwork>('tron');
+  const { user: privyUser } = usePrivy();
+  const [selectedNetwork, setSelectedNetwork] = useState<'tron' | 'solana' | 'usd_va'>('tron');
+  const resolvedVaEmail = (
+    privyUser?.email?.address ||
+    privyUser?.google?.email ||
+    (privyUser?.linkedAccounts?.find((a: any) => (a.type === 'email' || a.type === 'google_oauth') && a.email) as any)?.email ||
+    ''
+  ).trim().toLowerCase();
+  const canUseVa = resolvedVaEmail === 'lucas@simoes.tec.br';
   const [walletAddress, setWalletAddress] = useState('');
 
   // Amount & submit state
@@ -484,7 +494,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
             userId,
             recipientAddress: cleanWallet,
             amount,
-            network: selectedNetwork,
+            network: selectedNetwork as any,
             ...(verifiedEmailOtpToken ? { emailOtpToken: verifiedEmailOtpToken } : {})
           })
         });
@@ -508,7 +518,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
           label: `${cleanWallet.slice(0, 6)}...${cleanWallet.slice(-6)}`,
           sublabel: netTitle,
           target: cleanWallet,
-          network: selectedNetwork,
+          network: selectedNetwork as any,
           lastUsedAt: new Date().toISOString()
         });
 
@@ -517,7 +527,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
           amount,
           fee,
           txHash: d.txHash,
-          network: selectedNetwork,
+          network: selectedNetwork as any,
           recipientLabel: `${cleanWallet.slice(0, 8)}...${cleanWallet.slice(-6)}`,
           recipientSub: netTitle,
           timestamp: new Date().toISOString(),
@@ -950,9 +960,10 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {([
-                    { id: 'tron', title: 'TRON (TRC-20)', sub: 'Taxa 1% · mín. $3.50 USDT', icon: <TronIcon size={20} /> },
-                    { id: 'solana', title: 'Solana (SPL)', sub: 'Taxa 1% · mín. $2.00 USDT', icon: <SolanaIcon size={20} /> }
-                  ] as const).map((net) => {
+                    { id: 'tron' as const, title: 'TRON (TRC-20)', sub: 'Taxa 1% · mín. $3.50 USDT', icon: <TronIcon size={20} /> },
+                    { id: 'solana' as const, title: 'Solana (SPL)', sub: 'Taxa 1% · mín. $2.00 USDT', icon: <SolanaIcon size={20} /> },
+                    ...(canUseVa ? [{ id: 'usd_va' as const, title: 'USD (ACH / Wire)', sub: 'Saque para conta bancária nos EUA', icon: <span style={{ fontSize: 16 }}>🏦</span> }] : [])
+                  ]).map((net) => {
                     const active = selectedNetwork === net.id;
                     return (
                       <button
@@ -991,6 +1002,10 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
                 </div>
               </div>
 
+              {selectedNetwork === 'usd_va' ? (
+                <VirtualAccountPanel mode="withdraw" />
+              ) : (
+                <>
               {/* Endereço da Carteira com pré-validação */}
               <div style={{ background: '#141417', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 18, padding: 16 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -1070,6 +1085,8 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
                   </div>
                 )}
               </div>
+                </>
+              )}
             </>
           )}
 

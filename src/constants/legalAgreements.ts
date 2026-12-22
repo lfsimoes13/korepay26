@@ -4,7 +4,7 @@ export interface LegalDocumentSection {
 }
 
 export interface LegalDocument {
-  id: 'esign' | 'card_terms' | 'privacy_policy' | 'authorized_user';
+  id: 'esign' | 'card_terms' | 'privacy_policy' | 'authorized_user' | 'virtual_account_terms';
   title: string;
   subtitle: string;
   lastUpdated: string;
@@ -282,6 +282,64 @@ export const LEGAL_DOCUMENTS: Record<LegalDocument['id'], LegalDocument> = {
         paragraphs: [
           'Your Company administrator, KorePay, or the Issuer may freeze, reduce spending limits on, suspend, or permanently terminate your Authorized User card access at any time, with or without prior notice, including upon termination of your employment or relationship with the Company.',
           'Upon termination or revocation, you must immediately cease all use of the corporate card (including recurring merchant authorizations and subscriptions tied to the card number).'
+        ]
+      }
+    ]
+  },
+
+  virtual_account_terms: {
+    id: 'virtual_account_terms',
+    title: 'KorePay Virtual Account Terms & Disclosures',
+    subtitle: 'USD Virtual Account (ACH & Wire) Program Terms — Banking Services by SSB, Member FDIC',
+    lastUpdated: 'December 22, 2026',
+    externalUrl: '/legal/virtual-account-terms',
+    sections: [
+      {
+        heading: '1. Program Overview & Banking Services by SSB, Member FDIC',
+        paragraphs: [
+          'KorePay is a financial technology company and is not a bank. Banking services for USD Virtual Accounts are provided by SSB, Member FDIC. Customer USD funds deposited at SSB are held in one or more custodial accounts established for the benefit of eligible customers.',
+          'Funds on deposit at SSB are eligible for pass-through FDIC insurance up to $250,000 per depositor, per insured bank, for each ownership category, subject to applicable FDIC limitations, aggregation rules, and proper account titling and recordkeeping. FDIC insurance protects against the failure of SSB only — it does not protect against the failure of KorePay or cover digital assets.'
+        ]
+      },
+      {
+        heading: '2. Eligibility & Approved KYC',
+        paragraphs: [
+          'To open and maintain a USD Virtual Account, you must complete identity verification (KYC/AML screening) and receive approval from KorePay and our program partners. You agree to provide accurate, complete, and up-to-date personal, contact, and residential information.',
+          'Virtual Account access may be limited to eligible jurisdictions and authorized accounts during controlled rollouts. We reserve the right to suspend or revoke access if eligibility requirements are no longer met.'
+        ]
+      },
+      {
+        heading: '3. Inbound USD Transfers (ACH / Wire & Micro-Deposits)',
+        paragraphs: [
+          'Your USD Virtual Account provides dedicated US domestic banking credentials (Routing Number and Account Number) supporting eligible ACH and FedWire transfers. International SWIFT transfers and unsupported rails are not accepted and may be rejected or returned.',
+          'The practical minimum deposit amount is $2.00 USD. Incoming USD deposits below $2.00 USD are recorded as micro-deposits (microDeposit.received) and are not converted into stablecoin or credited as a transfer. Standard bank settlement windows and US banking cutoff times apply.'
+        ]
+      },
+      {
+        heading: '4. Outbound USD Withdrawals (Payment Accounts & Refund Address)',
+        paragraphs: [
+          'To withdraw funds to an external US bank account, you must register a valid external fiat payment account (ACH or Wire) and specify a valid EVM refund address on the Base network. If an outbound payout fails or is returned by the receiving bank, converted funds are returned to your designated refund address.',
+          'You are responsible for ensuring the accuracy of all routing numbers, account numbers, beneficiary names, and payment rail selections. Mismatched rails or invalid ABA routing numbers are rejected automatically.'
+        ]
+      },
+      {
+        heading: '5. Compliance Screening, Holds (pending_review) & Returns (refunded)',
+        paragraphs: [
+          'Every incoming and outgoing transfer is screened under anti-money laundering (AML), sanctions (OFAC), fraud prevention, and partner-managed program limits. Transfers flagged for manual compliance review will display the status pending_review until released or returned.',
+          'Transfers that cannot be cleared or exceed permitted rules may be returned to the sender and recorded with the status refunded along with the applicable refund reason. KorePay and its partners are not liable for delays resulting from compliance checks or intermediary bank processing.'
+        ]
+      },
+      {
+        heading: '6. Stablecoin Distinction (Non-FDIC Insured)',
+        paragraphs: [
+          'Digital assets and stablecoins (including USDT and USDC) are not bank deposits, are not obligations of SSB, are not guaranteed by SSB, and are not FDIC insured. Once fiat funds are converted into stablecoins and delivered on-chain, they are governed by blockchain network finality and are no longer eligible for FDIC pass-through coverage.'
+        ]
+      },
+      {
+        heading: '7. Account Closure, Electronic Notices & Support',
+        paragraphs: [
+          'Closing or deleting a payment route deactivates the associated virtual banking credentials. Funds sent to a closed virtual account cannot be processed automatically and require manual recovery assistance. Always notify senders before closing a route.',
+          'All disclosures, status updates, and terms modifications are delivered electronically through the KorePay platform. For assistance regarding your Virtual Account, contact KorePay Support on Telegram at @supp_korepaybot (https://t.me/supp_korepaybot).'
         ]
       }
     ]

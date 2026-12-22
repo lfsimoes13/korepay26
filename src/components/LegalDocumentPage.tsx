@@ -11,6 +11,7 @@ function resolveLegalDocument(pathname: string): LegalDocument {
   if (clean === '/legal/e-sign-consent') return LEGAL_DOCUMENTS.esign;
   if (clean === '/legal/card-terms') return LEGAL_DOCUMENTS.card_terms;
   if (clean === '/legal/issuer-privacy-policy') return LEGAL_DOCUMENTS.privacy_policy;
+  if (clean === '/legal/virtual-account-terms') return LEGAL_DOCUMENTS.virtual_account_terms;
   return LEGAL_DOCUMENTS.authorized_user;
 }
 

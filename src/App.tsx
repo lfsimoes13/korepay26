@@ -50,7 +50,7 @@ export const App: React.FC = () => {
   }, []);
 
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
-  const isLegalRoute = /^\/legal\/(authorized-user-agreement|e-sign-consent|card-terms|issuer-privacy-policy)(\/|$)/i.test(pathname);
+  const isLegalRoute = /^\/legal\/(authorized-user-agreement|e-sign-consent|card-terms|issuer-privacy-policy|virtual-account-terms)(\/|$)/i.test(pathname);
   const isBusinessRoute = /^\/account\/business(\/|$)/i.test(pathname) || /^\/business(\/|$)/i.test(pathname);
 
   if (isLegalRoute) {

@@ -1738,6 +1738,10 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
   // -----------------------------------------------------------------------
 
   if (action === 'get-virtual-account' || action === 'create-virtual-account' || action === 'create-payment-account' || action === 'create-offramp-route' || action === 'simulate-va-transfer') {
+    const allowedVaEmail = String(auth.email || '').trim().toLowerCase();
+    if (allowedVaEmail !== 'lucas@simoes.tec.br') {
+      return res.status(403).json({ error: 'Conta Global USD disponível apenas para contas autorizadas.' });
+    }
     const vaEnv = {
       supabaseUrl: SUPABASE_URL,
       supabaseKey: SUPABASE_KEY,
@@ -1762,10 +1766,10 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       return res.status(r.status).json(r.body);
     }
     if (action === 'simulate-va-transfer') {
-      if (!auth.isAdmin && !String(RAIN_API_URL).includes('api-dev.rain.xyz')) {
+      if (!String(vaEnv.rainApiUrl).includes('api-dev.rain.xyz')) {
         return res.status(403).json({ error: 'Simulação disponível apenas em sandbox.' });
       }
-      const r = await vaMod.handleSimulateVaTransfer(req.body || {}, vaEnv);
+      const r = await vaMod.handleSimulateVaTransfer(auth.userId, req.body || {}, vaEnv);
       return res.status(r.status).json(r.body);
     }
   }
