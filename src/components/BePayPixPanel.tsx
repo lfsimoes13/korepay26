@@ -1,17 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
-  AlertTriangle,
-  ArrowDownLeft,
-  ArrowUpRight,
+  ArrowLeft,
   Check,
-  CheckCircle2,
-  Clock,
   Copy,
-  FlaskConical,
+  History,
   Loader2,
   RefreshCw,
-  RotateCcw,
-  XCircle,
 } from 'lucide-react';
 
 interface BePayPixPanelProps {
@@ -84,7 +79,6 @@ interface BePayOrder {
     completedAt?: string;
     failureReason?: string | null;
   } | null;
-  refund?: any;
   expiresAt?: string | null;
   history?: Array<{ status: string; at: string; detail?: string }>;
   createdAt?: string;
@@ -104,57 +98,92 @@ interface BePayQuote {
   validUntil?: string;
 }
 
+type KeyType = 'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'EVP';
+
 const TERMINAL_STATUSES = new Set(['completed', 'cancelled', 'expired', 'failed', 'refunded']);
 
-const PixBadgeSvg: React.FC<{ size?: number }> = ({ size = 18 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M16.24 7.76L13.12 10.88C12.5 11.5 11.5 11.5 10.88 10.88L7.76 7.76L10.59 4.93C11.37 4.15 12.63 4.15 13.41 4.93L16.24 7.76Z" fill="#32BCAD" />
-    <path d="M7.76 16.24L10.88 13.12C11.5 12.5 12.5 12.5 13.12 13.12L16.24 16.24L13.41 19.07C12.63 19.85 11.37 19.85 10.59 19.07L7.76 16.24Z" fill="#32BCAD" />
-    <path d="M4.93 10.59L7.05 8.47L9.88 11.3C10.27 11.69 10.27 12.31 9.88 12.7L7.05 15.53L4.93 13.41C4.15 12.63 4.15 11.37 4.93 10.59Z" fill="#32BCAD" />
-    <path d="M19.07 13.41L16.95 15.53L14.12 12.7C13.73 12.31 13.73 11.69 14.12 11.3L16.95 8.47L19.07 10.59C19.85 11.37 19.85 12.63 19.07 13.41Z" fill="#32BCAD" />
-  </svg>
-);
+const KEY_TYPE_OPTIONS: Array<{ value: KeyType; label: string }> = [
+  { value: 'CPF', label: 'CPF' },
+  { value: 'CNPJ', label: 'CNPJ' },
+  { value: 'EMAIL', label: 'E-mail' },
+  { value: 'PHONE', label: 'Celular' },
+  { value: 'EVP', label: 'EVP' },
+];
 
-function getOrderStatusMeta(rawStatus?: string) {
+const STATUS_RAIL_BUY = [
+  { key: 'deposit_received', label: 'PIX recebido' },
+  { key: 'converting', label: 'Conversão' },
+  { key: 'payout_processing', label: 'Envio TRON' },
+  { key: 'completed', label: 'Concluído' },
+];
+
+const STATUS_RAIL_SELL = [
+  { key: 'deposit_received', label: 'USDT recebido' },
+  { key: 'converting', label: 'Conversão' },
+  { key: 'payout_processing', label: 'Envio PIX' },
+  { key: 'completed', label: 'Concluído' },
+];
+
+function statusIndex(status: string): number {
+  const s = String(status || '').toLowerCase();
+  if (s === 'completed') return 3;
+  if (s === 'payout_processing') return 2;
+  if (s === 'converting') return 1;
+  if (s === 'deposit_received') return 0;
+  return -1;
+}
+
+function getStatusInfo(rawStatus?: string): { label: string; dot: string; text: string } {
   const s = String(rawStatus || 'awaiting_deposit').toLowerCase();
-  if (s === 'completed') {
-    return { label: 'Concluída', color: '#34D399', bg: 'rgba(16,185,129,0.14)', border: 'rgba(52,211,153,0.32)', icon: <CheckCircle2 size={12} /> };
-  }
-  if (s === 'deposit_received' || s === 'converting' || s === 'payout_processing') {
-    const label = s === 'deposit_received' ? 'Depósito recebido' : s === 'converting' ? 'Convertendo' : 'Enviando destino';
-    return { label, color: '#60A5FA', bg: 'rgba(59,130,246,0.14)', border: 'rgba(96,165,250,0.35)', icon: <Loader2 size={12} className="animate-spin" /> };
-  }
-  if (s === 'cancelled' || s === 'expired') {
-    return { label: s === 'cancelled' ? 'Cancelada' : 'Expirada', color: '#A1A1AA', bg: 'rgba(255,255,255,0.06)', border: 'rgba(255,255,255,0.12)', icon: <XCircle size={12} /> };
-  }
-  if (s === 'failed' || s === 'refunded') {
-    return { label: s === 'refunded' ? 'Devolvida' : 'Falhou', color: '#F87171', bg: 'rgba(239,68,68,0.14)', border: 'rgba(248,113,113,0.35)', icon: <RotateCcw size={12} /> };
-  }
-  return { label: 'Aguardando depósito', color: '#FBBF24', bg: 'rgba(245,158,11,0.14)', border: 'rgba(251,191,36,0.35)', icon: <Clock size={12} /> };
+  if (s === 'completed') return { label: 'Concluída', dot: '#34D399', text: '#34D399' };
+  if (s === 'deposit_received') return { label: 'Recebido', dot: '#60A5FA', text: '#93C5FD' };
+  if (s === 'converting') return { label: 'Convertendo', dot: '#60A5FA', text: '#93C5FD' };
+  if (s === 'payout_processing') return { label: 'Enviando', dot: '#60A5FA', text: '#93C5FD' };
+  if (s === 'cancelled') return { label: 'Cancelada', dot: '#52525B', text: '#71717A' };
+  if (s === 'expired') return { label: 'Expirada', dot: '#52525B', text: '#71717A' };
+  if (s === 'refunded') return { label: 'Devolvida', dot: '#F87171', text: '#F87171' };
+  if (s === 'failed') return { label: 'Falhou', dot: '#F87171', text: '#F87171' };
+  return { label: 'Aguardando', dot: '#FBBF24', text: '#E4E4E7' };
 }
 
-function fmtBrl(n?: number | null) {
-  const v = Number(n || 0);
-  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function fmtBrl(n?: number | null): string {
+  return Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-function fmtUsdt(n?: number | null, decimals = 2) {
-  const v = Number(n || 0);
-  return `${v.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: Math.max(decimals, 4) })} USDT`;
+function fmtUsdt(n?: number | null, maxDecimals = 2): string {
+  return `${Number(n || 0).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: Math.max(2, maxDecimals),
+  })} USDT`;
 }
+
+function shortId(val?: string | null, start = 8, end = 6): string {
+  const s = String(val || '');
+  if (s.length <= start + end + 3) return s;
+  return `${s.slice(0, start)}…${s.slice(-end)}`;
+}
+
+const HAIRLINE = '#26282D';
+const SURFACE = '#141518';
+const INPUT_BG = '#0C0D0F';
+const ACCENT = '#FF6B2B';
 
 export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
   mode,
-  tronAddress,
   fullName,
   availableBalance,
 }) => {
   const isDeposit = mode === 'deposit';
+  const totalSteps = isDeposit ? 3 : 4;
+
+  const [step, setStep] = useState<number>(1);
+  const [animDir, setAnimDir] = useState<'fwd' | 'back'>('fwd');
+  const [showHistory, setShowHistory] = useState(false);
+
   const [amountStr, setAmountStr] = useState(isDeposit ? '100' : '25');
   const [payerDocument, setPayerDocument] = useState('');
 
-  // Withdraw PIX destination fields
-  const [keyType, setKeyType] = useState<'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'EVP'>('CPF');
+  const [keyType, setKeyType] = useState<KeyType>('CPF');
   const [pixKey, setPixKey] = useState('');
   const [beneficiaryName, setBeneficiaryName] = useState(fullName || '');
   const [beneficiaryDocument, setBeneficiaryDocument] = useState('');
@@ -164,6 +193,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
   const [quoteError, setQuoteError] = useState('');
 
   const [activeOrder, setActiveOrder] = useState<BePayOrder | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [orders, setOrders] = useState<BePayOrder[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -176,12 +206,24 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
   const pollTimerRef = useRef<number | null>(null);
 
   const amountNum = parseFloat(amountStr.replace(',', '.')) || 0;
-  const minAmount = isDeposit ? 50 : 10;
   const isAmountValid = isDeposit
     ? amountNum >= 50 && amountNum <= 500_000
     : amountNum >= 10 && amountNum <= 100_000;
 
-  const copyField = (k: string, val: string) => {
+  const cleanBenDoc = beneficiaryDocument.replace(/\D/g, '');
+  const isRecipientValid =
+    pixKey.trim().length > 0 &&
+    beneficiaryName.trim().length > 1 &&
+    (cleanBenDoc.length === 11 || cleanBenDoc.length === 14);
+
+  const goStep = (next: number, dir: 'fwd' | 'back') => {
+    setError('');
+    setAnimDir(dir);
+    setShowHistory(false);
+    setStep(next);
+  };
+
+  const copyText = (k: string, val: string) => {
     if (!val) return;
     navigator.clipboard?.writeText(val).catch(() => {});
     setCopiedKey(k);
@@ -215,13 +257,10 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
       const data = await res.json();
       if (res.ok && data.order) {
         setActiveOrder(data.order);
-        setOrders((prev) => [
-          data.order,
-          ...prev.filter((o) => o.orderId !== data.order.orderId),
-        ]);
+        setOrders((prev) => [data.order, ...prev.filter((o) => o.orderId !== data.order.orderId)]);
       }
     } catch {
-      // ignore transient error
+      // silent
     }
   };
 
@@ -229,9 +268,35 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
     loadOrders();
   }, []);
 
-  // Debounced live quote
+  // Generate QR code locally in-browser (no third-party QR server)
   useEffect(() => {
-    if (activeOrder) return;
+    const code = activeOrder?.depositInstructions?.pixCopyPaste || '';
+    if (!code) {
+      setQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(code, {
+      width: 220,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0C0D0F', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeOrder?.depositInstructions?.pixCopyPaste]);
+
+  // Debounced live quote on amount/review steps
+  useEffect(() => {
+    const quoteActive = isDeposit ? step === 1 || step === 2 : step === 2 || step === 3;
+    if (!quoteActive || showHistory) return;
     if (!isAmountValid) {
       setQuote(null);
       setQuoteError(amountStr.trim() ? (isDeposit ? 'Mínimo R$ 50,00' : 'Mínimo 10 USDT') : '');
@@ -249,7 +314,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
         );
         const data = await res.json();
         if (cancelled) return;
-        if (!res.ok) throw new Error(data.error || 'Erro ao cotar.');
+        if (!res.ok) throw new Error(data.error || 'Cotação indisponível.');
         setQuote(data.quote || null);
         if (typeof data.isSandbox === 'boolean') setIsSandbox(data.isSandbox);
       } catch (err: any) {
@@ -260,21 +325,21 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
       } finally {
         if (!cancelled) setQuoteLoading(false);
       }
-    }, 350);
+    }, 320);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [amountNum, amountStr, isDeposit, isAmountValid, activeOrder]);
+  }, [amountNum, amountStr, isDeposit, isAmountValid, step, showHistory]);
 
-  // Automatic 3s polling while active order is non-terminal
+  // Auto-poll active non-terminal order every 3s
   useEffect(() => {
     if (pollTimerRef.current) {
       window.clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
     }
-    if (!activeOrder?.orderId) return;
+    if (!activeOrder?.orderId || step !== totalSteps || showHistory) return;
     if (TERMINAL_STATUSES.has(String(activeOrder.status || '').toLowerCase())) return;
 
     pollTimerRef.current = window.setInterval(() => {
@@ -287,25 +352,28 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
         pollTimerRef.current = null;
       }
     };
-  }, [activeOrder?.orderId, activeOrder?.status]);
+  }, [activeOrder?.orderId, activeOrder?.status, step, totalSteps, showHistory]);
 
   const handleCreateOrder = async () => {
     setError('');
     if (!isAmountValid) {
-      setError(isDeposit ? 'Informe um valor entre R$ 50,00 e R$ 500.000,00.' : 'Informe um valor entre 10 e 100.000 USDT.');
+      setError(isDeposit ? 'Informe entre R$ 50,00 e R$ 500.000,00.' : 'Informe entre 10 e 100.000 USDT.');
       return;
     }
     setBusy(true);
     try {
       if (isDeposit) {
+        const cleanDoc = payerDocument.replace(/\D/g, '');
+        if (cleanDoc && cleanDoc.length !== 11 && cleanDoc.length !== 14) {
+          throw new Error('CPF/CNPJ inválido (11 ou 14 dígitos).');
+        }
         const res = await fetch('/api/rain-gateway', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'bepay-pix-deposit',
             amountBrl: amountNum,
-            tronAddress,
-            payerDocument: payerDocument.replace(/\D/g, '') || undefined,
+            payerDocument: cleanDoc || undefined,
             payerName: fullName || undefined,
           }),
         });
@@ -313,14 +381,9 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
         if (!res.ok) throw new Error(data.error || 'Erro ao gerar QR Code PIX.');
         setActiveOrder(data.order);
         setOrders((prev) => [data.order, ...prev.filter((o) => o.orderId !== data.order.orderId)]);
+        goStep(3, 'fwd');
       } else {
-        const cleanDoc = beneficiaryDocument.replace(/\D/g, '');
-        if (!pixKey.trim()) throw new Error('Informe a chave PIX de destino.');
-        if (!beneficiaryName.trim()) throw new Error('Informe o nome do beneficiário.');
-        if (cleanDoc.length !== 11 && cleanDoc.length !== 14) {
-          throw new Error('CPF/CNPJ do beneficiário deve ter 11 ou 14 dígitos.');
-        }
-
+        if (!isRecipientValid) throw new Error('Revise os dados da chave PIX.');
         const res = await fetch('/api/rain-gateway', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -330,16 +393,17 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
             keyType,
             key: pixKey.trim(),
             beneficiaryName: beneficiaryName.trim(),
-            beneficiaryDocument: cleanDoc,
+            beneficiaryDocument: cleanBenDoc,
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erro ao criar saque PIX.');
         setActiveOrder(data.order);
         setOrders((prev) => [data.order, ...prev.filter((o) => o.orderId !== data.order.orderId)]);
+        goStep(4, 'fwd');
       }
     } catch (err: any) {
-      setError(err?.message || 'Erro inesperado.');
+      setError(err?.message || 'Não foi possível concluir a solicitação.');
     } finally {
       setBusy(false);
     }
@@ -353,17 +417,14 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
       const res = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'bepay-pix-simulate',
-          orderId: activeOrder.orderId,
-        }),
+        body: JSON.stringify({ action: 'bepay-pix-simulate', orderId: activeOrder.orderId }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Falha ao simular liquidação.');
+      if (!res.ok) throw new Error(data.error || 'Falha na simulação.');
       setActiveOrder(data.order);
       setOrders((prev) => [data.order, ...prev.filter((o) => o.orderId !== data.order.orderId)]);
     } catch (err: any) {
-      setError(err?.message || 'Erro ao simular pagamento.');
+      setError(err?.message || 'Falha na simulação.');
     } finally {
       setSimBusy(false);
     }
@@ -377,17 +438,14 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
       const res = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'bepay-pix-cancel',
-          orderId: activeOrder.orderId,
-        }),
+        body: JSON.stringify({ action: 'bepay-pix-cancel', orderId: activeOrder.orderId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Falha ao cancelar ordem.');
       setActiveOrder(data.order);
       setOrders((prev) => [data.order, ...prev.filter((o) => o.orderId !== data.order.orderId)]);
     } catch (err: any) {
-      setError(err?.message || 'Erro ao cancelar ordem.');
+      setError(err?.message || 'Falha ao cancelar ordem.');
     } finally {
       setCancelBusy(false);
     }
@@ -401,727 +459,604 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
     setError('');
   };
 
+  const handleBackClick = () => {
+    if (showHistory) {
+      setShowHistory(false);
+      setAnimDir('back');
+      return;
+    }
+    if (step === totalSteps && activeOrder) {
+      setActiveOrder(null);
+      goStep(1, 'back');
+      return;
+    }
+    if (step > 1) {
+      goStep(step - 1, 'back');
+    }
+  };
+
   const filteredOrders = orders.filter((o) =>
     isDeposit ? o.direction === 'BRL_TO_USDT' : o.direction === 'USDT_TO_BRL'
   );
 
-  const inputStyle: React.CSSProperties = {
+  const progressPct = showHistory ? 100 : Math.round((step / totalSteps) * 100);
+
+  const primaryBtn = (disabled: boolean): React.CSSProperties => ({
     width: '100%',
     height: 44,
+    borderRadius: 10,
+    border: 'none',
+    background: disabled ? '#202227' : ACCENT,
+    color: disabled ? '#71717A' : '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: 600,
+    cursor: disabled ? 'not-allowed' : 'pointer',
+    transition: 'opacity 0.15s ease, background 0.15s ease',
+  });
+
+  const secondaryBtn: React.CSSProperties = {
+    height: 36,
     padding: '0 12px',
-    borderRadius: 12,
-    background: '#0C0C0E',
-    border: '1px solid rgba(255,255,255,0.1)',
+    borderRadius: 8,
+    border: `1px solid ${HAIRLINE}`,
+    background: 'transparent',
+    color: '#D4D4D8',
+    fontSize: 12.5,
+    fontWeight: 500,
+    cursor: 'pointer',
+  };
+
+  const fieldInput: React.CSSProperties = {
+    width: '100%',
+    height: 42,
+    padding: '0 12px',
+    borderRadius: 10,
+    border: `1px solid ${HAIRLINE}`,
+    background: INPUT_BG,
     color: '#FAFAFA',
     fontSize: 13.5,
     outline: 'none',
     boxSizing: 'border-box',
   };
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Sandbox Banner */}
-      <div
-        style={{
-          background: 'rgba(50,188,173,0.08)',
-          border: '1px solid rgba(50,188,173,0.28)',
-          borderRadius: 14,
-          padding: '10px 12px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-        }}
-      >
-        <div
-          style={{
-            width: 34,
-            height: 34,
-            borderRadius: 10,
-            background: 'rgba(50,188,173,0.16)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <PixBadgeSvg size={18} />
-        </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: '#FAFAFA' }}>
-              PIX · BePay Sandbox
-            </span>
-            <span
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                padding: '2px 7px',
-                borderRadius: 999,
-                background: 'rgba(255,107,43,0.16)',
-                border: '1px solid rgba(255,107,43,0.35)',
-                color: '#FF9E75',
-              }}
-            >
-              Simulação
-            </span>
-          </div>
-          <div style={{ fontSize: 11.5, color: '#A1A1AA', marginTop: 2 }}>
-            {isDeposit
-              ? 'BRL → USDT (TRON). Ambiente de teste: não movimenta dinheiro real.'
-              : 'USDT → BRL (PIX). Ambiente de teste: não debita seu saldo real.'}
-          </div>
-        </div>
+  const rowStyle: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    padding: '11px 0',
+    fontSize: 13,
+  };
+
+  const renderStatusRail = (status: string, isBuy: boolean) => {
+    const rail = isBuy ? STATUS_RAIL_BUY : STATUS_RAIL_SELL;
+    const idx = statusIndex(status);
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 0, padding: '6px 0' }}>
+        {rail.map((item, i) => {
+          const done = i <= idx;
+          const current = i === idx + 1 && !TERMINAL_STATUSES.has(status);
+          return (
+            <div key={item.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0' }}>
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: done ? '#34D399' : current ? ACCENT : '#2A2D35',
+                  flexShrink: 0,
+                  transition: 'background 0.2s ease',
+                }}
+              />
+              <span
+                style={{
+                  fontSize: 13,
+                  fontWeight: done || current ? 600 : 400,
+                  color: done ? '#FAFAFA' : current ? '#E4E4E7' : '#71717A',
+                  flex: 1,
+                }}
+              >
+                {item.label}
+              </span>
+              {done && <Check size={13} color="#34D399" />}
+              {current && <Loader2 size={13} color={ACCENT} className="animate-spin" />}
+            </div>
+          );
+        })}
       </div>
+    );
+  };
 
-      {/* Active Order View */}
-      {activeOrder ? (() => {
-        const st = getOrderStatusMeta(activeOrder.status);
-        const isBuy = activeOrder.direction === 'BRL_TO_USDT';
-        const isAwaiting = activeOrder.status === 'awaiting_deposit';
-        const isDone = activeOrder.status === 'completed';
-        const copyPaste = activeOrder.depositInstructions?.pixCopyPaste || '';
-        const depositCryptoAddr = activeOrder.depositInstructions?.address || '';
-        const finalRate = activeOrder.execution?.rate ?? activeOrder.rate;
-        const finalTarget = activeOrder.execution?.targetAmount ?? activeOrder.payout?.amount ?? activeOrder.targetAmount;
-        const e2eId = activeOrder.payout?.endToEndId || activeOrder.deposit?.endToEndId;
-        const txHash = activeOrder.payout?.txHash || activeOrder.deposit?.txHash;
+  const renderOrderTracking = (order: BePayOrder) => {
+    const isBuy = order.direction === 'BRL_TO_USDT';
+    const isAwaiting = order.status === 'awaiting_deposit';
+    const isDone = order.status === 'completed';
+    const isProcessing = ['deposit_received', 'converting', 'payout_processing'].includes(order.status);
+    const st = getStatusInfo(order.status);
+    const copyPaste = order.depositInstructions?.pixCopyPaste || '';
+    const depositAddr = order.depositInstructions?.address || '';
+    const finalRate = order.execution?.rate ?? order.rate;
+    const finalTarget = order.execution?.targetAmount ?? order.payout?.amount ?? order.targetAmount;
+    const e2eId = order.payout?.endToEndId || order.deposit?.endToEndId;
+    const txHash = order.payout?.txHash || order.deposit?.txHash;
 
-        return (
+    return (
+      <div
+        key={`track-${order.orderId}`}
+        className={animDir === 'fwd' ? 'kp-pix-fwd' : 'kp-pix-back'}
+        style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+      >
+        {/* Deposit awaiting QR */}
+        {isBuy && isAwaiting && (
           <div
             style={{
-              background: '#141417',
-              border: '1px solid rgba(255,255,255,0.09)',
-              borderRadius: 18,
-              padding: 16,
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 14,
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 16,
+            }}
+          >
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 12, color: '#8C929C', marginBottom: 4 }}>Pague via PIX</div>
+              <div style={{ fontSize: 30, fontWeight: 600, color: '#FAFAFA', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
+                {fmtBrl(order.sourceAmount)}
+              </div>
+              {finalTarget ? (
+                <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+                  Estimativa ≈ {fmtUsdt(finalTarget)} · TRON
+                </div>
+              ) : null}
+            </div>
+
+            {qrDataUrl ? (
+              <div style={{ background: '#FFFFFF', padding: 10, borderRadius: 12 }}>
+                <img
+                  src={qrDataUrl}
+                  alt="QR Code PIX"
+                  style={{ width: 188, height: 188, display: 'block' }}
+                />
+              </div>
+            ) : (
+              <div style={{ width: 208, height: 208, borderRadius: 12, background: '#1B1D22', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Loader2 size={18} color="#71717A" className="animate-spin" />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => copyText('pix', copyPaste)}
+              disabled={!copyPaste}
+              style={{
+                ...primaryBtn(!copyPaste),
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 7,
+              }}
+            >
+              {copiedKey === 'pix' ? (
+                <>
+                  <Check size={15} /> Código copiado
+                </>
+              ) : (
+                <>
+                  <Copy size={15} /> Copiar código PIX
+                </>
+              )}
+            </button>
+
+            <div style={{ fontSize: 11.5, color: '#71717A', textAlign: 'center', lineHeight: 1.45 }}>
+              {order.depositInstructions?.beneficiaryName || 'Destinatário PIX'}
+              {order.expiresAt ? (
+                <> · Expira às {new Date(order.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</>
+              ) : null}
+            </div>
+          </div>
+        )}
+
+        {/* Withdraw awaiting USDT deposit */}
+        {!isBuy && isAwaiting && (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 14,
+              padding: 20,
               display: 'flex',
               flexDirection: 'column',
               gap: 14,
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <span
+            <div>
+              <div style={{ fontSize: 12, color: '#8C929C', marginBottom: 4 }}>Aguardando envio em TRON</div>
+              <div style={{ fontSize: 28, fontWeight: 600, color: '#FAFAFA', letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
+                {fmtUsdt(order.sourceAmount)}
+              </div>
+              <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+                Pagamento previsto ≈ {fmtBrl(finalTarget)}
+              </div>
+            </div>
+
+            {depositAddr && (
+              <div
                 style={{
-                  display: 'inline-flex',
+                  background: INPUT_BG,
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 10,
+                  padding: '10px 12px',
+                  display: 'flex',
                   alignItems: 'center',
-                  gap: 5,
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  color: st.color,
-                  background: st.bg,
-                  border: `1px solid ${st.border}`,
-                  padding: '4px 10px',
-                  borderRadius: 999,
+                  justifyContent: 'space-between',
+                  gap: 10,
                 }}
               >
-                {st.icon} {st.label}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11, color: '#71717A', marginBottom: 2 }}>Endereço TRON (TRC-20)</div>
+                  <div style={{ fontSize: 12.5, color: '#E4E4E7', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
+                    {depositAddr}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyText('tron', depositAddr)}
+                  style={{ ...secondaryBtn, height: 32, padding: '0 9px', flexShrink: 0 }}
+                  aria-label="Copiar endereço TRON"
+                >
+                  {copiedKey === 'tron' ? <Check size={13} color="#34D399" /> : <Copy size={13} />}
+                </button>
+              </div>
+            )}
+
+            {order.destination?.pix && (
+              <div style={{ borderTop: `1px solid ${HAIRLINE}`, paddingTop: 10 }}>
+                <div style={{ ...rowStyle, padding: '4px 0' }}>
+                  <span style={{ color: '#8C929C' }}>Beneficiário</span>
+                  <span style={{ color: '#FAFAFA', fontWeight: 500 }}>{order.destination.pix.beneficiaryName}</span>
+                </div>
+                <div style={{ ...rowStyle, padding: '4px 0' }}>
+                  <span style={{ color: '#8C929C' }}>{order.destination.pix.keyType}</span>
+                  <span style={{ color: '#E4E4E7', fontFamily: 'var(--font-mono)', fontSize: 12 }}>{order.destination.pix.key}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Processing status rail */}
+        {isProcessing && (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 14,
+              padding: '18px 20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: '#FAFAFA' }}>
+                Processando {isBuy ? 'depósito' : 'saque'}
               </span>
               <button
                 type="button"
-                onClick={() => refreshSingleOrder(activeOrder.orderId)}
+                onClick={() => refreshSingleOrder(order.orderId)}
+                style={{ background: 'none', border: 'none', color: '#8C929C', cursor: 'pointer', padding: 4 }}
+                aria-label="Atualizar status"
+              >
+                <RefreshCw size={14} />
+              </button>
+            </div>
+            <div style={{ height: 1, background: HAIRLINE }} />
+            {renderStatusRail(order.status, isBuy)}
+          </div>
+        )}
+
+        {/* Completed receipt */}
+        {isDone && (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 14,
+              padding: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span
                 style={{
-                  background: 'rgba(255,255,255,0.06)',
+                  width: 24,
+                  height: 24,
+                  borderRadius: '50%',
+                  background: 'rgba(52,211,153,0.14)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Check size={14} color="#34D399" />
+              </span>
+              <div>
+                <div style={{ fontSize: 14.5, fontWeight: 600, color: '#FAFAFA' }}>
+                  {isBuy ? 'Depósito liquidado' : 'Saque PIX concluído'}
+                </div>
+                <div style={{ fontSize: 11.5, color: '#71717A', fontVariantNumeric: 'tabular-nums' }}>
+                  {order.updatedAt
+                    ? new Date(order.updatedAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                    : ''}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ borderTop: `1px solid ${HAIRLINE}` }}>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>{isBuy ? 'Pago' : 'Enviado'}</span>
+                <span style={{ color: '#FAFAFA', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
+                  {isBuy ? fmtBrl(order.sourceAmount) : fmtUsdt(order.sourceAmount)}
+                </span>
+              </div>
+              <div style={{ ...rowStyle, borderBottom: finalRate || e2eId || txHash ? `1px solid ${HAIRLINE}` : 'none' }}>
+                <span style={{ color: '#8C929C' }}>{isBuy ? 'Entregue' : 'Recebido'}</span>
+                <span style={{ color: '#34D399', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                  {isBuy ? fmtUsdt(finalTarget) : fmtBrl(finalTarget)}
+                </span>
+              </div>
+              {finalRate ? (
+                <div style={{ ...rowStyle, borderBottom: e2eId || txHash ? `1px solid ${HAIRLINE}` : 'none' }}>
+                  <span style={{ color: '#8C929C' }}>Cotação</span>
+                  <span style={{ color: '#E4E4E7', fontVariantNumeric: 'tabular-nums' }}>
+                    1 USDT = {fmtBrl(finalRate)}
+                  </span>
+                </div>
+              ) : null}
+              {e2eId && (
+                <div style={{ ...rowStyle, borderBottom: txHash ? `1px solid ${HAIRLINE}` : 'none' }}>
+                  <span style={{ color: '#8C929C' }}>EndToEndId</span>
+                  <button
+                    type="button"
+                    onClick={() => copyText('e2e', e2eId)}
+                    style={{ background: 'none', border: 'none', color: '#E4E4E7', fontFamily: 'var(--font-mono)', fontSize: 12, cursor: 'pointer', padding: 0 }}
+                  >
+                    {copiedKey === 'e2e' ? 'Copiado' : shortId(e2eId, 10, 6)}
+                  </button>
+                </div>
+              )}
+              {txHash && (
+                <div style={{ ...rowStyle, paddingBottom: 0 }}>
+                  <span style={{ color: '#8C929C' }}>TxHash TRON</span>
+                  <button
+                    type="button"
+                    onClick={() => copyText('tx', txHash)}
+                    style={{ background: 'none', border: 'none', color: '#E4E4E7', fontFamily: 'var(--font-mono)', fontSize: 12, cursor: 'pointer', padding: 0 }}
+                  >
+                    {copiedKey === 'tx' ? 'Copiado' : shortId(txHash, 10, 6)}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Cancelled / Failed / Expired */}
+        {!isAwaiting && !isProcessing && !isDone && (
+          <div
+            style={{
+              background: SURFACE,
+              border: `1px solid ${HAIRLINE}`,
+              borderRadius: 14,
+              padding: 20,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ width: 8, height: 8, borderRadius: '50%', background: st.dot }} />
+              <span style={{ fontSize: 14, fontWeight: 600, color: st.text }}>{st.label}</span>
+            </div>
+            <div style={{ fontSize: 12.5, color: '#8C929C' }}>
+              {order.statusReason || 'Esta ordem não está mais ativa.'}
+            </div>
+          </div>
+        )}
+
+        {error && <div style={{ fontSize: 12.5, color: '#F87171' }}>{error}</div>}
+
+        {/* Quiet Sandbox controls row */}
+        {isSandbox && isAwaiting && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              paddingTop: 4,
+              borderTop: `1px solid ${HAIRLINE}`,
+            }}
+          >
+            <button
+              type="button"
+              disabled={simBusy || cancelBusy}
+              onClick={handleSimulate}
+              style={{ ...secondaryBtn, color: '#E4E4E7', flex: 1 }}
+            >
+              {simBusy ? 'Simulando…' : isBuy ? 'Simular pagamento' : 'Simular envio de USDT'}
+            </button>
+            <button
+              type="button"
+              disabled={simBusy || cancelBusy}
+              onClick={handleCancel}
+              style={{ ...secondaryBtn, color: '#8C929C' }}
+            >
+              {cancelBusy ? 'Cancelando…' : 'Cancelar'}
+            </button>
+          </div>
+        )}
+
+        {TERMINAL_STATUSES.has(order.status) && (
+          <button
+            type="button"
+            onClick={() => {
+              setActiveOrder(null);
+              goStep(1, 'back');
+            }}
+            style={secondaryBtn}
+          >
+            {isBuy ? 'Novo depósito PIX' : 'Novo saque PIX'}
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <style>{`
+        @keyframes kpPixFwd { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes kpPixBack { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
+        .kp-pix-fwd { animation: kpPixFwd 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .kp-pix-back { animation: kpPixBack 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .kp-pix-hero {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+          outline: none !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          font-size: 38px !important;
+          font-weight: 600 !important;
+          line-height: 1.05 !important;
+          letter-spacing: -0.025em !important;
+          color: #FAFAFA !important;
+          font-variant-numeric: tabular-nums !important;
+          width: 100% !important;
+        }
+        .kp-pix-hero::placeholder { color: #3F3F46 !important; }
+      `}</style>
+
+      {/* Minimal Header + Progress Hairline */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {(step > 1 || showHistory) && (
+              <button
+                type="button"
+                onClick={handleBackClick}
+                style={{
+                  background: 'none',
                   border: 'none',
-                  borderRadius: 8,
-                  padding: '6px 9px',
-                  color: '#E4E4E7',
-                  fontSize: 11.5,
-                  fontWeight: 600,
+                  padding: 0,
+                  color: '#A1A1AA',
+                  fontSize: 12.5,
+                  fontWeight: 500,
                   cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 4,
                 }}
               >
-                <RefreshCw size={12} /> Atualizar
+                <ArrowLeft size={14} /> Voltar
               </button>
-            </div>
-
-            {/* Deposit QR Code */}
-            {isBuy && isAwaiting && copyPaste && (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-                <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 11.5, color: '#8C929C' }}>Valor exato do PIX</div>
-                  <div style={{ fontSize: 28, fontWeight: 800, color: '#FAFAFA', fontVariantNumeric: 'tabular-nums' }}>
-                    {fmtBrl(activeOrder.sourceAmount)}
-                  </div>
-                  {finalTarget ? (
-                    <div style={{ fontSize: 12, color: '#32BCAD', fontWeight: 600, marginTop: 2 }}>
-                      Estimativa: ≈ {fmtUsdt(finalTarget, 2)} (TRON)
-                    </div>
-                  ) : null}
-                </div>
-
-                <div style={{ background: '#FFFFFF', padding: 12, borderRadius: 14 }}>
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(copyPaste)}`}
-                    alt="QR Code PIX"
-                    style={{ width: 190, height: 190, display: 'block' }}
-                  />
-                </div>
-
-                <div
-                  style={{
-                    width: '100%',
-                    background: '#0C0C0E',
-                    border: '1px solid rgba(255,255,255,0.08)',
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    fontSize: 11,
-                    color: '#A1A1AA',
-                    fontFamily: 'var(--font-mono)',
-                    wordBreak: 'break-all',
-                    lineHeight: 1.45,
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  {copyPaste}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => copyField('pix-code', copyPaste)}
-                  style={{
-                    width: '100%',
-                    height: 44,
-                    borderRadius: 12,
-                    border: '1px solid rgba(50,188,173,0.4)',
-                    background: 'rgba(50,188,173,0.14)',
-                    color: copiedKey === 'pix-code' ? '#34D399' : '#5EEAD4',
-                    fontSize: 13.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 6,
-                  }}
-                >
-                  {copiedKey === 'pix-code' ? <><Check size={15} /> Código PIX Copiado</> : <><Copy size={15} /> Copiar PIX Copia e Cola</>}
-                </button>
-
-                <div style={{ width: '100%', fontSize: 11.5, color: '#71717A', lineHeight: 1.45, textAlign: 'center' }}>
-                  Favorecido: <strong style={{ color: '#D4D4D8' }}>{activeOrder.depositInstructions?.beneficiaryName || '—'}</strong>
-                  {activeOrder.expiresAt ? (
-                    <> · Expira às {new Date(activeOrder.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</>
-                  ) : null}
-                </div>
-              </div>
             )}
-
-            {/* Withdraw USDT Deposit Address */}
-            {!isBuy && isAwaiting && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 11.5, color: '#8C929C' }}>Envie exatamente (TRON TRC-20)</div>
-                  <div style={{ fontSize: 26, fontWeight: 800, color: '#FAFAFA', fontVariantNumeric: 'tabular-nums' }}>
-                    {fmtUsdt(activeOrder.sourceAmount, 2)}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: '#32BCAD', fontWeight: 600, marginTop: 2 }}>
-                    Receberá ≈ {fmtBrl(finalTarget)} via PIX
-                  </div>
-                </div>
-
-                {depositCryptoAddr && (
-                  <div
-                    style={{
-                      background: '#0C0C0E',
-                      border: '1px solid rgba(255,255,255,0.08)',
-                      borderRadius: 12,
-                      padding: '10px 12px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 8,
-                    }}
-                  >
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: 10.5, color: '#71717A', marginBottom: 2 }}>Endereço de depósito TRON</div>
-                      <div style={{ fontSize: 12, color: '#FAFAFA', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
-                        {depositCryptoAddr}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyField('tron-dep', depositCryptoAddr)}
-                      style={{
-                        background: 'rgba(255,255,255,0.08)',
-                        border: 'none',
-                        borderRadius: 8,
-                        padding: '7px 9px',
-                        color: '#E4E4E7',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {copiedKey === 'tron-dep' ? <Check size={14} color="#34D399" /> : <Copy size={14} />}
-                    </button>
-                  </div>
-                )}
-
-                {activeOrder.destination?.pix && (
-                  <div style={{ background: '#0C0C0E', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 12, padding: '10px 12px', fontSize: 12, color: '#A1A1AA', lineHeight: 1.5 }}>
-                    <strong style={{ color: '#FAFAFA' }}>Destino PIX:</strong> {activeOrder.destination.pix.beneficiaryName}<br />
-                    {activeOrder.destination.pix.keyType}: <span style={{ color: '#D4D4D8', fontFamily: 'var(--font-mono)' }}>{activeOrder.destination.pix.key}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Completed Summary */}
-            {isDone && (
-              <div
-                style={{
-                  background: 'rgba(16,185,129,0.08)',
-                  border: '1px solid rgba(52,211,153,0.28)',
-                  borderRadius: 14,
-                  padding: '14px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 6,
-                  fontSize: 12.5,
-                  color: '#D4D4D8',
-                }}
-              >
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#34D399', display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <CheckCircle2 size={16} />
-                  {isBuy ? 'Depósito PIX Liquidado!' : 'Saque PIX Pago!'}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#A1A1AA' }}>{isBuy ? 'Pago em BRL' : 'Enviado em USDT'}</span>
-                  <strong style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {isBuy ? fmtBrl(activeOrder.sourceAmount) : fmtUsdt(activeOrder.sourceAmount, 2)}
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#A1A1AA' }}>{isBuy ? 'Entregue em USDT' : 'Pago em BRL'}</span>
-                  <strong style={{ color: '#34D399', fontVariantNumeric: 'tabular-nums' }}>
-                    {isBuy ? fmtUsdt(finalTarget, 2) : fmtBrl(finalTarget)}
-                  </strong>
-                </div>
-                {finalRate ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#A1A1AA' }}>Cotação</span>
-                    <span style={{ fontVariantNumeric: 'tabular-nums' }}>1 USDT = {fmtBrl(finalRate)}</span>
-                  </div>
-                ) : null}
-                {e2eId && (
-                  <div style={{ fontSize: 11, color: '#A1A1AA', wordBreak: 'break-all', marginTop: 4 }}>
-                    EndToEndId: <span style={{ fontFamily: 'var(--font-mono)', color: '#FAFAFA' }}>{e2eId}</span>
-                  </div>
-                )}
-                {txHash && (
-                  <div style={{ fontSize: 11, color: '#A1A1AA', wordBreak: 'break-all' }}>
-                    TxHash (TRON): <span style={{ fontFamily: 'var(--font-mono)', color: '#FAFAFA' }}>{txHash}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Status Reason if cancelled/failed */}
-            {activeOrder.statusReason && !isDone && (
-              <div style={{ fontSize: 12, color: '#F87171', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <AlertTriangle size={14} /> {activeOrder.statusReason}
-              </div>
-            )}
-
-            {/* Sandbox Actions */}
-            {isSandbox && isAwaiting && (
-              <div
-                style={{
-                  background: 'rgba(255,107,43,0.07)',
-                  border: '1px solid rgba(255,107,43,0.28)',
-                  borderRadius: 12,
-                  padding: 12,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                }}
-              >
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: '#FF9E75', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  <FlaskConical size={13} /> Ações de Sandbox
-                </div>
-                <button
-                  type="button"
-                  disabled={simBusy || cancelBusy}
-                  onClick={handleSimulate}
-                  style={{
-                    width: '100%',
-                    height: 42,
-                    borderRadius: 10,
-                    border: 'none',
-                    background: '#FF6B2B',
-                    color: '#FFFFFF',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    cursor: simBusy ? 'wait' : 'pointer',
-                  }}
-                >
-                  {simBusy
-                    ? 'Simulando...'
-                    : isBuy
-                      ? 'Simular Pagamento PIX (Sandbox)'
-                      : 'Simular Envio de USDT (Sandbox)'}
-                </button>
-                <button
-                  type="button"
-                  disabled={simBusy || cancelBusy}
-                  onClick={handleCancel}
-                  style={{
-                    width: '100%',
-                    height: 36,
-                    borderRadius: 10,
-                    border: '1px solid rgba(255,255,255,0.12)',
-                    background: 'transparent',
-                    color: '#A1A1AA',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: cancelBusy ? 'wait' : 'pointer',
-                  }}
-                >
-                  {cancelBusy ? 'Cancelando...' : 'Cancelar Ordem'}
-                </button>
-              </div>
-            )}
-
-            {/* Timeline */}
-            {Array.isArray(activeOrder.history) && activeOrder.history.length > 0 && (
-              <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#71717A', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                  Andamento da ordem
-                </div>
-                {activeOrder.history.map((h, i) => (
-                  <div key={`${h.status}-${i}`} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12 }}>
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: '50%',
-                        background: h.status === 'completed' ? '#34D399' : '#FF6B2B',
-                        marginTop: 5,
-                        flexShrink: 0,
-                      }}
-                    />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ color: '#E4E4E7', lineHeight: 1.4 }}>{h.detail || h.status}</div>
-                      {h.at && (
-                        <div style={{ fontSize: 10.5, color: '#71717A', fontVariantNumeric: 'tabular-nums' }}>
-                          {new Date(h.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {error && <div style={{ fontSize: 12.5, color: '#F87171' }}>{error}</div>}
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveOrder(null);
-                setError('');
-              }}
-              style={{
-                width: '100%',
-                height: 40,
-                borderRadius: 11,
-                border: '1px solid rgba(255,255,255,0.12)',
-                background: '#1C1D22',
-                color: '#FAFAFA',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              {isBuy ? 'Novo Depósito PIX' : 'Novo Saque PIX'}
-            </button>
-          </div>
-        );
-      })() : (
-        /* Order Creation Form */
-        <div
-          style={{
-            background: '#141417',
-            border: '1px solid rgba(255,255,255,0.08)',
-            borderRadius: 18,
-            padding: 16,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-          }}
-        >
-          {/* Amount Input */}
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <label style={{ fontSize: 12, fontWeight: 600, color: '#A1A1AA' }}>
-                {isDeposit ? 'Valor em Reais (BRL)' : 'Valor em USDT'}
-              </label>
-              <span style={{ fontSize: 11.5, color: '#71717A' }}>
-                {isDeposit
-                  ? 'Mín. R$ 50,00'
-                  : availableBalance !== undefined
-                    ? `Saldo real: $${availableBalance.toFixed(2)}`
-                    : 'Mín. 10 USDT'}
-              </span>
-            </div>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <span style={{ position: 'absolute', left: 13, fontSize: 14, fontWeight: 700, color: '#71717A' }}>
-                {isDeposit ? 'R$' : '$'}
-              </span>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={amountStr}
-                onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.,]/g, ''))}
-                placeholder={isDeposit ? '100.00' : '25.00'}
-                style={{
-                  ...inputStyle,
-                  paddingLeft: isDeposit ? 38 : 28,
-                  paddingRight: 54,
-                  height: 48,
-                  fontSize: 18,
-                  fontWeight: 700,
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              />
-              <span style={{ position: 'absolute', right: 12, fontSize: 12, fontWeight: 700, color: '#71717A' }}>
-                {isDeposit ? 'BRL' : 'USDT'}
-              </span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginTop: 8 }}>
-              {(isDeposit ? ['50', '100', '250', '500'] : ['10', '25', '50', '100']).map((v) => {
-                const active = Number(amountNum) === Number(v);
-                return (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setAmountStr(v)}
-                    style={{
-                      height: 32,
-                      borderRadius: 9,
-                      border: active ? '1px solid rgba(50,188,173,0.6)' : '1px solid rgba(255,255,255,0.08)',
-                      background: active ? 'rgba(50,188,173,0.14)' : '#0C0C0E',
-                      color: active ? '#5EEAD4' : '#D4D4D8',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {isDeposit ? `R$ ${v}` : `$${v}`}
-                  </button>
-                );
-              })}
-            </div>
+            <span style={{ fontSize: 12, color: '#71717A', fontVariantNumeric: 'tabular-nums' }}>
+              {showHistory ? 'Histórico' : `Etapa ${step} de ${totalSteps}`}
+            </span>
           </div>
 
-          {/* Deposit optional payer CPF/CNPJ */}
-          {isDeposit && (
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#A1A1AA', marginBottom: 6 }}>
-                CPF ou CNPJ de quem vai pagar (opcional)
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={payerDocument}
-                onChange={(e) => setPayerDocument(e.target.value)}
-                placeholder="Ex: 52998224725"
-                style={{ ...inputStyle, fontFamily: 'var(--font-mono)' }}
-              />
-            </div>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {!showHistory && step === 1 && filteredOrders.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAnimDir('fwd');
+                  setShowHistory(true);
+                  loadOrders(true);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  color: '#A1A1AA',
+                  fontSize: 12,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
+                <History size={13} /> Histórico ({filteredOrders.length})
+              </button>
+            )}
+            {isSandbox && (
+              <span
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 500,
+                  color: '#71717A',
+                  border: `1px solid ${HAIRLINE}`,
+                  borderRadius: 6,
+                  padding: '2px 6px',
+                  fontFamily: 'var(--font-mono)',
+                }}
+              >
+                Sandbox
+              </span>
+            )}
+          </div>
+        </div>
 
-          {/* Withdraw PIX destination fields */}
-          {!isDeposit && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, fontWeight: 600, color: '#A1A1AA' }}>Dados da chave PIX destino</span>
-                <button
-                  type="button"
-                  onClick={fillSandboxTestWithdraw}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
-                    color: '#FF9E75',
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textDecoration: 'underline',
-                  }}
-                >
-                  Preencher teste sandbox
-                </button>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 8 }}>
-                <select
-                  value={keyType}
-                  onChange={(e) => setKeyType(e.target.value as any)}
-                  style={inputStyle}
-                >
-                  <option value="CPF">CPF</option>
-                  <option value="CNPJ">CNPJ</option>
-                  <option value="EMAIL">E-mail</option>
-                  <option value="PHONE">Telefone</option>
-                  <option value="EVP">Aleatória</option>
-                </select>
-                <input
-                  type="text"
-                  value={pixKey}
-                  onChange={(e) => setPixKey(e.target.value)}
-                  placeholder="Chave PIX"
-                  style={inputStyle}
-                />
-              </div>
-              <input
-                type="text"
-                value={beneficiaryName}
-                onChange={(e) => setBeneficiaryName(e.target.value)}
-                placeholder="Nome completo ou Razão Social"
-                style={inputStyle}
-              />
-              <input
-                type="text"
-                inputMode="numeric"
-                value={beneficiaryDocument}
-                onChange={(e) => setBeneficiaryDocument(e.target.value)}
-                placeholder="CPF / CNPJ do beneficiário (somente números)"
-                style={{ ...inputStyle, fontFamily: 'var(--font-mono)' }}
-              />
-            </div>
-          )}
-
-          {/* Live Quote Box */}
+        <div style={{ height: 2, width: '100%', background: '#1F2127', borderRadius: 2, overflow: 'hidden' }}>
           <div
             style={{
-              background: '#0C0C0E',
-              border: '1px solid rgba(255,255,255,0.08)',
-              borderRadius: 12,
-              padding: '11px 13px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              fontSize: 12,
+              height: '100%',
+              width: `${progressPct}%`,
+              background: ACCENT,
+              transition: 'width 0.25s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
-          >
-            {quoteLoading ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#A1A1AA' }}>
-                <Loader2 size={14} className="animate-spin" /> Consultando cotação BePay...
-              </div>
-            ) : quote ? (
-              <>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#8C929C' }}>Cotação (validade 30s)</span>
-                  <strong style={{ color: '#FAFAFA', fontVariantNumeric: 'tabular-nums' }}>
-                    1 USDT = {fmtBrl(quote.rate)}
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#8C929C' }}>Spread / Taxa de rede (TRON)</span>
-                  <span style={{ color: '#D4D4D8', fontVariantNumeric: 'tabular-nums' }}>
-                    {Number(quote.spreadPercent || 0).toFixed(2)}% · {Number(quote.networkFee || 0).toFixed(2)} USDT
-                  </span>
-                </div>
-                <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '2px 0' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#A1A1AA', fontWeight: 600 }}>Você recebe (estimado)</span>
-                  <strong style={{ color: '#32BCAD', fontSize: 14, fontVariantNumeric: 'tabular-nums' }}>
-                    {isDeposit ? fmtUsdt(quote.targetAmount, 2) : fmtBrl(quote.targetAmount)}
-                  </strong>
-                </div>
-              </>
-            ) : (
-              <div style={{ color: quoteError ? '#F87171' : '#71717A' }}>
-                {quoteError || `Informe um valor mínimo de ${isDeposit ? 'R$ 50,00' : '10 USDT'} para ver a cotação.`}
-              </div>
-            )}
-          </div>
-
-          {error && <div style={{ fontSize: 12.5, color: '#F87171' }}>{error}</div>}
-
-          <button
-            type="button"
-            disabled={busy || !isAmountValid}
-            onClick={handleCreateOrder}
-            style={{
-              width: '100%',
-              height: 46,
-              borderRadius: 12,
-              border: 'none',
-              background: isAmountValid
-                ? 'linear-gradient(135deg, #FF6B2B 0%, #FF8447 100%)'
-                : '#26282F',
-              color: isAmountValid ? '#FFFFFF' : '#71717A',
-              fontSize: 14,
-              fontWeight: 700,
-              cursor: busy ? 'wait' : isAmountValid ? 'pointer' : 'not-allowed',
-            }}
-          >
-            {busy
-              ? 'Gerando ordem...'
-              : isDeposit
-                ? 'Gerar QR Code PIX'
-                : 'Gerar Saque PIX (Sandbox)'}
-          </button>
-          <div style={{ fontSize: 11, color: '#71717A', textAlign: 'center' }}>
-            {isDeposit
-              ? `Mínimo R$ 50,00 · Destino: ${tronAddress ? `${tronAddress.slice(0, 6)}...${tronAddress.slice(-5)}` : 'TRON sandbox'}`
-              : `Mínimo ${minAmount} USDT · Depósito na rede TRON (TRC-20)`}
-          </div>
+          />
         </div>
-      )}
+      </div>
 
-      {/* Orders History */}
-      <div
-        style={{
-          background: '#141417',
-          border: '1px solid rgba(255,255,255,0.08)',
-          borderRadius: 16,
-          padding: 14,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 10,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 700, color: '#FAFAFA' }}>
-            Histórico de Ordens PIX (Sandbox)
-          </span>
-          <button
-            type="button"
-            onClick={() => loadOrders()}
-            style={{
-              background: 'rgba(255,255,255,0.06)',
-              border: 'none',
-              borderRadius: 8,
-              padding: '5px 8px',
-              color: '#E4E4E7',
-              fontSize: 11,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-            }}
-          >
-            <RefreshCw size={11} /> Atualizar
-          </button>
-        </div>
-
-        {historyLoading ? (
-          <div style={{ fontSize: 12, color: '#71717A', textAlign: 'center', padding: '10px 0' }}>
-            Carregando ordens...
+      {/* History View (on-demand) */}
+      {showHistory ? (
+        <div
+          key="pix-history"
+          className={animDir === 'fwd' ? 'kp-pix-fwd' : 'kp-pix-back'}
+          style={{
+            background: SURFACE,
+            border: `1px solid ${HAIRLINE}`,
+            borderRadius: 14,
+            overflow: 'hidden',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: `1px solid ${HAIRLINE}` }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#FAFAFA' }}>
+              {isDeposit ? 'Depósitos PIX' : 'Saques PIX'}
+            </span>
+            <button
+              type="button"
+              onClick={() => loadOrders()}
+              style={{ background: 'none', border: 'none', color: '#8C929C', fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4, padding: 0 }}
+            >
+              <RefreshCw size={12} /> Atualizar
+            </button>
           </div>
-        ) : filteredOrders.length === 0 ? (
-          <div style={{ fontSize: 12, color: '#71717A', textAlign: 'center', padding: '10px 0' }}>
-            Nenhuma ordem PIX sandbox ainda.
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {filteredOrders.map((o) => {
-              const st = getOrderStatusMeta(o.status);
+          {historyLoading ? (
+            <div style={{ padding: 24, textAlign: 'center', fontSize: 12.5, color: '#71717A' }}>Carregando…</div>
+          ) : filteredOrders.length === 0 ? (
+            <div style={{ padding: 24, textAlign: 'center', fontSize: 12.5, color: '#71717A' }}>Nenhuma ordem registrada.</div>
+          ) : (
+            filteredOrders.map((o, idx) => {
+              const st = getStatusInfo(o.status);
               const isBuy = o.direction === 'BRL_TO_USDT';
               return (
                 <button
@@ -1129,63 +1064,350 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
                   type="button"
                   onClick={() => {
                     setActiveOrder(o);
+                    setShowHistory(false);
+                    setAnimDir('fwd');
+                    setStep(totalSteps);
                     refreshSingleOrder(o.orderId);
                   }}
                   style={{
                     width: '100%',
-                    textAlign: 'left',
-                    background: '#0C0C0E',
-                    border: activeOrder?.orderId === o.orderId ? '1px solid rgba(50,188,173,0.55)' : '1px solid rgba(255,255,255,0.07)',
-                    borderRadius: 12,
-                    padding: '10px 12px',
-                    cursor: 'pointer',
                     display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    padding: '13px 16px',
+                    background: 'transparent',
+                    border: 'none',
+                    borderTop: idx > 0 ? `1px solid ${HAIRLINE}` : 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                      {isBuy ? <ArrowDownLeft size={14} color="#34D399" /> : <ArrowUpRight size={14} color="#FCA5A5" />}
-                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#FAFAFA', fontVariantNumeric: 'tabular-nums' }}>
-                        {isBuy ? `${fmtBrl(o.sourceAmount)} → USDT` : `${fmtUsdt(o.sourceAmount, 2)} → BRL`}
-                      </span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 500, color: '#FAFAFA', fontVariantNumeric: 'tabular-nums' }}>
+                      {isBuy ? fmtBrl(o.sourceAmount) : fmtUsdt(o.sourceAmount)}
                     </div>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                        fontSize: 10.5,
-                        fontWeight: 600,
-                        color: st.color,
-                        background: st.bg,
-                        border: `1px solid ${st.border}`,
-                        padding: '2px 7px',
-                        borderRadius: 999,
-                      }}
-                    >
-                      {st.label}
-                    </span>
+                    <div style={{ fontSize: 11.5, color: '#71717A', marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, fontVariantNumeric: 'tabular-nums' }}>
+                      <span style={{ width: 6, height: 6, borderRadius: '50%', background: st.dot }} />
+                      <span>{st.label}</span>
+                      {o.createdAt && (
+                        <span>
+                          · {new Date(o.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#71717A', fontVariantNumeric: 'tabular-nums' }}>
-                    <span>
-                      {o.createdAt
-                        ? new Date(o.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-                        : '—'}
-                    </span>
-                    {o.targetAmount ? (
-                      <span style={{ color: '#A1A1AA' }}>
-                        ≈ {isBuy ? fmtUsdt(o.targetAmount, 2) : fmtBrl(o.targetAmount)}
-                      </span>
-                    ) : null}
+                  <div style={{ fontSize: 12.5, color: '#A1A1AA', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                    {o.targetAmount ? (isBuy ? `≈ ${fmtUsdt(o.targetAmount)}` : `≈ ${fmtBrl(o.targetAmount)}`) : '—'}
                   </div>
                 </button>
               );
-            })}
+            })
+          )}
+        </div>
+      ) : isDeposit ? (
+        /* ── DEPOSIT FLOW (3 STEPS) ── */
+        step === 1 ? (
+          <div key="dep-1" className={animDir === 'fwd' ? 'kp-pix-fwd' : 'kp-pix-back'} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div style={{ paddingTop: 4 }}>
+              <div style={{ fontSize: 12.5, color: '#8C929C', marginBottom: 12 }}>Quanto deseja depositar?</div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, paddingBottom: 12, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ fontSize: 22, fontWeight: 500, color: '#71717A' }}>R$</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="kp-pix-hero"
+                  value={amountStr}
+                  onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.,]/g, ''))}
+                  placeholder="0,00"
+                  autoFocus
+                />
+              </div>
+
+              <div style={{ minHeight: 20, marginTop: 10, fontSize: 12.5, color: '#8C929C', fontVariantNumeric: 'tabular-nums', display: 'flex', alignItems: 'center', gap: 6 }}>
+                {quoteLoading ? (
+                  <>
+                    <Loader2 size={12} className="animate-spin" /> Cotando…
+                  </>
+                ) : quote ? (
+                  <span>
+                    ≈ <strong style={{ color: '#FAFAFA', fontWeight: 600 }}>{fmtUsdt(quote.targetAmount)}</strong> · 1 USDT = {fmtBrl(quote.rate)}
+                  </span>
+                ) : (
+                  <span style={{ color: quoteError ? '#F87171' : '#71717A' }}>
+                    {quoteError || 'Mínimo R$ 50,00'}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 16 }}>
+                {['50', '100', '250', '500'].map((v) => {
+                  const active = amountNum === Number(v);
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setAmountStr(v)}
+                      style={{
+                        height: 36,
+                        borderRadius: 8,
+                        border: `1px solid ${active ? '#FAFAFA' : HAIRLINE}`,
+                        background: active ? '#1D1F24' : 'transparent',
+                        color: active ? '#FAFAFA' : '#A1A1AA',
+                        fontSize: 12.5,
+                        fontWeight: 500,
+                        cursor: 'pointer',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      R$ {v}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button type="button" disabled={!isAmountValid} onClick={() => goStep(2, 'fwd')} style={primaryBtn(!isAmountValid)}>
+              Continuar
+            </button>
           </div>
-        )}
-      </div>
+        ) : step === 2 ? (
+          <div key="dep-2" className={animDir === 'fwd' ? 'kp-pix-fwd' : 'kp-pix-back'} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ background: SURFACE, border: `1px solid ${HAIRLINE}`, borderRadius: 14, padding: '6px 16px' }}>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Depósito em BRL</span>
+                <span style={{ color: '#FAFAFA', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmtBrl(amountNum)}</span>
+              </div>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Cotação</span>
+                <span style={{ color: '#E4E4E7', fontVariantNumeric: 'tabular-nums' }}>
+                  {quote ? `1 USDT = ${fmtBrl(quote.rate)}` : '—'}
+                </span>
+              </div>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Taxa de rede TRON</span>
+                <span style={{ color: '#E4E4E7', fontVariantNumeric: 'tabular-nums' }}>
+                  {quote ? fmtUsdt(quote.networkFee) : '—'}
+                </span>
+              </div>
+              <div style={rowStyle}>
+                <span style={{ color: '#8C929C' }}>Estimativa em USDT</span>
+                <span style={{ color: '#34D399', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                  {quote ? fmtUsdt(quote.targetAmount) : '—'}
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: 12, color: '#8C929C', marginBottom: 6 }}>
+                CPF ou CNPJ do pagador (opcional)
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={payerDocument}
+                onChange={(e) => setPayerDocument(e.target.value)}
+                placeholder="Somente números"
+                style={{ ...fieldInput, fontFamily: 'var(--font-mono)' }}
+              />
+            </div>
+
+            {error && <div style={{ fontSize: 12.5, color: '#F87171' }}>{error}</div>}
+
+            <button type="button" disabled={busy} onClick={handleCreateOrder} style={primaryBtn(busy)}>
+              {busy ? 'Gerando QR Code…' : 'Gerar QR Code PIX'}
+            </button>
+          </div>
+        ) : activeOrder ? (
+          renderOrderTracking(activeOrder)
+        ) : null
+      ) : (
+        /* ── WITHDRAW FLOW (4 STEPS) ── */
+        step === 1 ? (
+          <div key="wd-1" className={animDir === 'fwd' ? 'kp-pix-fwd' : 'kp-pix-back'} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 12.5, color: '#8C929C' }}>Destino PIX</span>
+              {isSandbox && (
+                <button
+                  type="button"
+                  onClick={fillSandboxTestWithdraw}
+                  style={{ background: 'none', border: 'none', padding: 0, fontSize: 12, color: '#A1A1AA', textDecoration: 'underline', cursor: 'pointer' }}
+                >
+                  Dados de teste
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 4, background: SURFACE, border: `1px solid ${HAIRLINE}`, borderRadius: 10, padding: 3 }}>
+              {KEY_TYPE_OPTIONS.map((opt) => {
+                const active = keyType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setKeyType(opt.value)}
+                    style={{
+                      height: 30,
+                      borderRadius: 7,
+                      border: 'none',
+                      background: active ? '#26282F' : 'transparent',
+                      color: active ? '#FAFAFA' : '#71717A',
+                      fontSize: 11.5,
+                      fontWeight: active ? 600 : 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <input
+                type="text"
+                value={pixKey}
+                onChange={(e) => setPixKey(e.target.value)}
+                placeholder={`Chave ${keyType}`}
+                style={fieldInput}
+              />
+              <input
+                type="text"
+                value={beneficiaryName}
+                onChange={(e) => setBeneficiaryName(e.target.value)}
+                placeholder="Nome completo ou razão social"
+                style={fieldInput}
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                value={beneficiaryDocument}
+                onChange={(e) => setBeneficiaryDocument(e.target.value)}
+                placeholder="CPF ou CNPJ do beneficiário"
+                style={{ ...fieldInput, fontFamily: 'var(--font-mono)' }}
+              />
+            </div>
+
+            <button type="button" disabled={!isRecipientValid} onClick={() => goStep(2, 'fwd')} style={primaryBtn(!isRecipientValid)}>
+              Continuar
+            </button>
+          </div>
+        ) : step === 2 ? (
+          <div key="wd-2" className={animDir === 'fwd' ? 'kp-pix-fwd' : 'kp-pix-back'} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div style={{ paddingTop: 4 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <span style={{ fontSize: 12.5, color: '#8C929C' }}>Quanto deseja enviar?</span>
+                {availableBalance !== undefined && (
+                  <span style={{ fontSize: 11.5, color: '#71717A', fontVariantNumeric: 'tabular-nums' }}>
+                    Saldo: ${availableBalance.toFixed(2)}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, paddingBottom: 12, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ fontSize: 22, fontWeight: 500, color: '#71717A' }}>$</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="kp-pix-hero"
+                  value={amountStr}
+                  onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.,]/g, ''))}
+                  placeholder="0.00"
+                  autoFocus
+                />
+                <span style={{ fontSize: 13, fontWeight: 500, color: '#71717A', flexShrink: 0 }}>USDT</span>
+              </div>
+
+              <div style={{ minHeight: 20, marginTop: 10, fontSize: 12.5, color: '#8C929C', fontVariantNumeric: 'tabular-nums', display: 'flex', alignItems: 'center', gap: 6 }}>
+                {quoteLoading ? (
+                  <>
+                    <Loader2 size={12} className="animate-spin" /> Cotando…
+                  </>
+                ) : quote ? (
+                  <span>
+                    ≈ <strong style={{ color: '#FAFAFA', fontWeight: 600 }}>{fmtBrl(quote.targetAmount)}</strong> · 1 USDT = {fmtBrl(quote.rate)}
+                  </span>
+                ) : (
+                  <span style={{ color: quoteError ? '#F87171' : '#71717A' }}>
+                    {quoteError || 'Mínimo 10 USDT'}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginTop: 16 }}>
+                {['10', '25', '50', '100'].map((v) => {
+                  const active = amountNum === Number(v);
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setAmountStr(v)}
+                      style={{
+                        height: 36,
+                        borderRadius: 8,
+                        border: `1px solid ${active ? '#FAFAFA' : HAIRLINE}`,
+                        background: active ? '#1D1F24' : 'transparent',
+                        color: active ? '#FAFAFA' : '#A1A1AA',
+                        fontSize: 12.5,
+                        fontWeight: 500,
+                        cursor: 'pointer',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      ${v}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button type="button" disabled={!isAmountValid} onClick={() => goStep(3, 'fwd')} style={primaryBtn(!isAmountValid)}>
+              Revisar saque
+            </button>
+          </div>
+        ) : step === 3 ? (
+          <div key="wd-3" className={animDir === 'fwd' ? 'kp-pix-fwd' : 'kp-pix-back'} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ background: SURFACE, border: `1px solid ${HAIRLINE}`, borderRadius: 14, padding: '6px 16px' }}>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Beneficiário</span>
+                <span style={{ color: '#FAFAFA', fontWeight: 500 }}>{beneficiaryName}</span>
+              </div>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Chave ({keyType})</span>
+                <span style={{ color: '#E4E4E7', fontFamily: 'var(--font-mono)', fontSize: 12 }}>{pixKey}</span>
+              </div>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Documento</span>
+                <span style={{ color: '#E4E4E7', fontFamily: 'var(--font-mono)', fontSize: 12 }}>{cleanBenDoc}</span>
+              </div>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Envio</span>
+                <span style={{ color: '#FAFAFA', fontVariantNumeric: 'tabular-nums' }}>{fmtUsdt(amountNum)}</span>
+              </div>
+              <div style={{ ...rowStyle, borderBottom: `1px solid ${HAIRLINE}` }}>
+                <span style={{ color: '#8C929C' }}>Cotação</span>
+                <span style={{ color: '#E4E4E7', fontVariantNumeric: 'tabular-nums' }}>
+                  {quote ? `1 USDT = ${fmtBrl(quote.rate)}` : '—'}
+                </span>
+              </div>
+              <div style={rowStyle}>
+                <span style={{ color: '#8C929C' }}>Total em BRL</span>
+                <span style={{ color: '#34D399', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                  {quote ? fmtBrl(quote.targetAmount) : '—'}
+                </span>
+              </div>
+            </div>
+
+            {error && <div style={{ fontSize: 12.5, color: '#F87171' }}>{error}</div>}
+
+            <button type="button" disabled={busy} onClick={handleCreateOrder} style={primaryBtn(busy)}>
+              {busy ? 'Gerando saque…' : 'Confirmar saque PIX'}
+            </button>
+          </div>
+        ) : activeOrder ? (
+          renderOrderTracking(activeOrder)
+        ) : null
+      )}
     </div>
   );
 };
