@@ -19,16 +19,42 @@ async function resolveTargetRainUserId(
   if (!isSandbox) return userRow.rain_user_id || '';
 
   const kycData = userRow.kyc_data || {};
-  if (kycData.va_sandbox_user_id) return kycData.va_sandbox_user_id;
+  if (kycData.va_sandbox_user_id) {
+    try {
+      const checkRes = await fetch(`${base}/issuing/users/${encodeURIComponent(kycData.va_sandbox_user_id)}`, {
+        headers: { 'Api-Key': env.rainApiKey },
+      });
+      if (checkRes.ok) {
+        const existingUser = await checkRes.json().catch(() => null);
+        if (
+          existingUser?.id &&
+          !existingUser.companyId &&
+          String(existingUser.applicationStatus || '').toLowerCase() === 'approved'
+        ) {
+          return existingUser.id;
+        }
+      }
+    } catch {
+      // fall through to re-resolve a valid standalone consumer user
+    }
+  }
 
-  // Fetch existing approved sandbox user
-  const listRes = await fetch(`${base}/issuing/users?limit=20`, {
+  // Fetch existing standalone approved sandbox consumer user (exclude corporate users with companyId)
+  const listRes = await fetch(`${base}/issuing/users?limit=100`, {
     headers: { 'Api-Key': env.rainApiKey },
   });
   const listData = await listRes.json().catch(() => []);
-  const approvedUser = Array.isArray(listData)
-    ? listData.find((u: any) => String(u.applicationStatus || '').toLowerCase() === 'approved')
-    : null;
+  const standaloneApproved = Array.isArray(listData)
+    ? listData.filter(
+        (u: any) =>
+          !u.companyId &&
+          String(u.applicationStatus || '').toLowerCase() === 'approved'
+      )
+    : [];
+  const approvedUser =
+    standaloneApproved.find((u: any) => u.address?.line1 && u.address?.city) ||
+    standaloneApproved[0] ||
+    null;
 
   if (approvedUser?.id) {
     if (!approvedUser.address?.region) {
@@ -216,10 +242,11 @@ export async function handleCreateVirtualAccount(
     };
   }
 
+  const latestKycData = userRow.kyc_data || kycData;
   const updatedKycData = {
-    ...kycData,
+    ...latestKycData,
     va_terms_accepted: true,
-    va_terms_accepted_at: kycData.va_terms_accepted_at || new Date().toISOString(),
+    va_terms_accepted_at: latestKycData.va_terms_accepted_at || new Date().toISOString(),
     virtual_account: {
       id: rainData.id,
       status: rainData.status || 'active',
