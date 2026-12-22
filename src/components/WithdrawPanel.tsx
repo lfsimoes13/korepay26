@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { VirtualAccountPanel } from './VirtualAccountPanel';
-import { BePayPixPanel } from './BePayPixPanel';
+import { PixPanel } from './PixPanel';
 import {
   ChevronLeft,
   ChevronRight,
@@ -773,7 +773,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
                       </span>
                     </div>
                     <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2 }}>
-                      Enviar em Reais via BePay · Sandbox
+                      Transferência instantânea em Reais (BRL)
                     </div>
                   </div>
                   <ChevronRight size={18} color="#52525B" />
@@ -902,10 +902,10 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         </div>
       )}
 
-      {/* ── PASSO 2 (PIX BEPAY SANDBOX) ── */}
+      {/* ── PASSO 2 (PIX SANDBOX) ── */}
       {step === 2 && mode === 'pix' && (
         <div key="step-2-pix" className={animDir === 'forward' ? 'kp-step-forward' : 'kp-step-back'}>
-          <BePayPixPanel mode="withdraw" availableBalance={availableBalance} fullName={userName} />
+          <PixPanel mode="withdraw" availableBalance={availableBalance} fullName={userName} />
         </div>
       )}
 

@@ -1775,12 +1775,12 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (
-    action === 'bepay-pix-quote' ||
-    action === 'bepay-pix-deposit' ||
-    action === 'bepay-pix-withdraw' ||
-    action === 'bepay-pix-simulate' ||
-    action === 'bepay-pix-status' ||
-    action === 'bepay-pix-cancel'
+    action === 'pix-quote' ||
+    action === 'pix-deposit' ||
+    action === 'pix-withdraw' ||
+    action === 'pix-simulate' ||
+    action === 'pix-status' ||
+    action === 'pix-cancel'
   ) {
     const allowedPixEmail = String(auth.email || '').trim().toLowerCase();
     if (allowedPixEmail !== 'lucas@simoes.tec.br') {
@@ -1796,7 +1796,7 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       supabaseKey: SUPABASE_KEY,
     };
     const bpMod = await import('./_bepay-pix.js');
-    if (action === 'bepay-pix-quote') {
+    if (action === 'pix-quote') {
       const r = await bpMod.handleBePayQuote(
         {
           direction: String(req.query.direction || req.body?.direction || 'BRL_TO_USDT'),
@@ -1807,24 +1807,24 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
       );
       return res.status(r.status).json(r.body);
     }
-    if (action === 'bepay-pix-deposit') {
+    if (action === 'pix-deposit') {
       const r = await bpMod.handleBePayCreateDeposit(auth.userId, req.body || {}, bePayEnv);
       return res.status(r.status).json(r.body);
     }
-    if (action === 'bepay-pix-withdraw') {
+    if (action === 'pix-withdraw') {
       const r = await bpMod.handleBePayCreateWithdraw(auth.userId, req.body || {}, bePayEnv);
       return res.status(r.status).json(r.body);
     }
-    if (action === 'bepay-pix-simulate') {
+    if (action === 'pix-simulate') {
       const r = await bpMod.handleBePaySimulateDeposit(auth.userId, req.body || {}, bePayEnv);
       return res.status(r.status).json(r.body);
     }
-    if (action === 'bepay-pix-status') {
+    if (action === 'pix-status') {
       const orderId = String(req.query.orderId || req.body?.orderId || '').trim() || undefined;
       const r = await bpMod.handleBePayGetStatus(auth.userId, orderId, bePayEnv);
       return res.status(r.status).json(r.body);
     }
-    if (action === 'bepay-pix-cancel') {
+    if (action === 'pix-cancel') {
       const orderId = String(req.body?.orderId || req.query.orderId || '').trim();
       const r = await bpMod.handleBePayCancelOrder(auth.userId, orderId, bePayEnv);
       return res.status(r.status).json(r.body);

@@ -57,7 +57,7 @@ function getBaseUrl(env: BePayEnv): string {
 
 function ensureConfigured(env: BePayEnv): string | null {
   if (!env.apiUrl || !env.xTenant || !env.apiKey || !env.serviceAccount || !env.password) {
-    return 'Credenciais BePay não configuradas no ambiente.';
+    return 'Serviço PIX temporariamente indisponível.';
   }
   return null;
 }
@@ -81,11 +81,12 @@ async function getBearerToken(env: BePayEnv, forceRefresh = false): Promise<stri
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`BePay Login falhou (${res.status}): ${errText || res.statusText}`);
+    console.error(`[PIX] Auth failed (${res.status}): ${errText || res.statusText}`);
+    throw new Error('Serviço PIX temporariamente indisponível.');
   }
 
   const token = (await res.text()).trim().replace(/^"|"$/g, '');
-  if (!token) throw new Error('BePay Login retornou token vazio.');
+  if (!token) throw new Error('Serviço PIX temporariamente indisponível.');
 
   const expAtHeader = res.headers.get('x-token-expires-at');
   const expInHeader = Number(res.headers.get('x-token-expires-in') || '3600');
@@ -138,12 +139,13 @@ async function resolveApprovedCustomerId(env: BePayEnv): Promise<string> {
   if (cachedCustomerId) return cachedCustomerId;
   const r = await bepayFetch('/v7/cripto/customers?status=approved&page=1&pageSize=10', { method: 'GET' }, env);
   if (!r.ok) {
-    throw new Error(r.data?.error || r.data?.message || 'Não foi possível localizar cliente aprovado na BePay.');
+    console.error('[PIX] Customer lookup failed:', r.status, r.data);
+    throw new Error('Não foi possível inicializar o serviço PIX no momento.');
   }
   const items = Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data) ? r.data : [];
   const approved = items.find((c: any) => String(c?.status || '').toLowerCase() === 'approved') || items[0];
   if (!approved?.customerId) {
-    throw new Error('Nenhum cliente aprovado encontrado no sandbox da BePay.');
+    throw new Error('Serviço PIX indisponível no momento.');
   }
   cachedCustomerId = String(approved.customerId);
   return cachedCustomerId;
@@ -261,12 +263,13 @@ export async function handleBePayQuote(
     if (!r.ok) {
       return {
         status: r.status,
-        body: { error: r.data?.error || r.data?.message || 'Erro ao cotar na BePay.', details: r.data },
+        body: { error: r.data?.error || r.data?.message || 'Erro ao consultar cotação PIX.', details: r.data },
       };
     }
     return { status: 200, body: { quote: r.data, isSandbox: isSandboxEnv(env) } };
   } catch (err: any) {
-    return { status: 502, body: { error: err?.message || 'Falha ao consultar cotação BePay.' } };
+    console.error('[PIX] quote error:', err?.message);
+    return { status: 502, body: { error: 'Falha ao consultar cotação PIX.' } };
   }
 }
 
@@ -337,7 +340,7 @@ export async function handleBePayCreateDeposit(
     if (!r.ok) {
       return {
         status: r.status,
-        body: { error: r.data?.error || r.data?.message || 'Erro ao gerar ordem PIX na BePay.', details: r.data },
+        body: { error: r.data?.error || r.data?.message || 'Erro ao gerar ordem PIX.', details: r.data },
       };
     }
 
@@ -348,7 +351,8 @@ export async function handleBePayCreateDeposit(
     await saveOrderToKycData(userId, order, env, userRow);
     return { status: 200, body: { order, isSandbox: isSandboxEnv(env) } };
   } catch (err: any) {
-    return { status: 502, body: { error: err?.message || 'Falha ao criar depósito PIX na BePay.' } };
+    console.error('[PIX] deposit error:', err?.message);
+    return { status: 502, body: { error: 'Falha ao criar depósito PIX.' } };
   }
 }
 
@@ -425,7 +429,7 @@ export async function handleBePayCreateWithdraw(
     if (!r.ok) {
       return {
         status: r.status,
-        body: { error: r.data?.error || r.data?.message || 'Erro ao criar saque PIX na BePay.', details: r.data },
+        body: { error: r.data?.error || r.data?.message || 'Erro ao criar saque PIX.', details: r.data },
       };
     }
 
@@ -433,7 +437,8 @@ export async function handleBePayCreateWithdraw(
     await saveOrderToKycData(userId, order, env, userRow);
     return { status: 200, body: { order, isSandbox: isSandboxEnv(env) } };
   } catch (err: any) {
-    return { status: 502, body: { error: err?.message || 'Falha ao criar saque PIX na BePay.' } };
+    console.error('[PIX] withdraw error:', err?.message);
+    return { status: 502, body: { error: 'Falha ao criar saque PIX.' } };
   }
 }
 
@@ -466,7 +471,7 @@ export async function handleBePaySimulateDeposit(
 
     const liveRes = await bepayFetch(`/v7/cripto/swap/orders/${encodeURIComponent(orderId)}`, { method: 'GET' }, env);
     if (!liveRes.ok) {
-      return { status: liveRes.status, body: { error: liveRes.data?.error || 'Ordem não encontrada na BePay.' } };
+      return { status: liveRes.status, body: { error: liveRes.data?.error || 'Ordem PIX não encontrada.' } };
     }
     const liveOrder = normalizeOrder(liveRes.data, stored);
     const isBuy = liveOrder.direction === 'BRL_TO_USDT';
@@ -494,7 +499,7 @@ export async function handleBePaySimulateDeposit(
     if (!simRes.ok) {
       return {
         status: simRes.status,
-        body: { error: simRes.data?.error || simRes.data?.message || 'Erro ao simular pagamento na BePay.', details: simRes.data },
+        body: { error: simRes.data?.error || simRes.data?.message || 'Erro ao simular pagamento PIX.', details: simRes.data },
       };
     }
 
@@ -506,7 +511,8 @@ export async function handleBePaySimulateDeposit(
 
     return { status: 200, body: { simulated: true, order: updatedOrder, isSandbox: true } };
   } catch (err: any) {
-    return { status: 502, body: { error: err?.message || 'Falha ao simular liquidação na BePay.' } };
+    console.error('[PIX] simulate error:', err?.message);
+    return { status: 502, body: { error: 'Falha ao simular liquidação PIX.' } };
   }
 }
 
@@ -570,7 +576,8 @@ export async function handleBePayGetStatus(
 
     return { status: 200, body: { orders: mergedOrders, isSandbox: isSandboxEnv(env) } };
   } catch (err: any) {
-    return { status: 502, body: { error: err?.message || 'Falha ao consultar ordens PIX BePay.' } };
+    console.error('[PIX] status error:', err?.message);
+    return { status: 502, body: { error: 'Falha ao consultar ordens PIX.' } };
   }
 }
 

@@ -9,14 +9,14 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
-interface BePayPixPanelProps {
+interface PixPanelProps {
   mode: 'deposit' | 'withdraw';
   tronAddress?: string;
   fullName?: string;
   availableBalance?: number;
 }
 
-interface BePayOrder {
+interface PixOrder {
   orderId: string;
   externalId?: string;
   direction: 'BRL_TO_USDT' | 'USDT_TO_BRL';
@@ -85,7 +85,7 @@ interface BePayOrder {
   updatedAt?: string;
 }
 
-interface BePayQuote {
+interface PixQuote {
   direction: string;
   sourceAsset: string;
   targetAsset: string;
@@ -168,7 +168,7 @@ const SURFACE = '#141518';
 const INPUT_BG = '#0C0D0F';
 const ACCENT = '#FF6B2B';
 
-export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
+export const PixPanel: React.FC<PixPanelProps> = ({
   mode,
   fullName,
   availableBalance,
@@ -188,13 +188,13 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
   const [beneficiaryName, setBeneficiaryName] = useState(fullName || '');
   const [beneficiaryDocument, setBeneficiaryDocument] = useState('');
 
-  const [quote, setQuote] = useState<BePayQuote | null>(null);
+  const [quote, setQuote] = useState<PixQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
 
-  const [activeOrder, setActiveOrder] = useState<BePayOrder | null>(null);
+  const [activeOrder, setActiveOrder] = useState<PixOrder | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [orders, setOrders] = useState<BePayOrder[]>([]);
+  const [orders, setOrders] = useState<PixOrder[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [simBusy, setSimBusy] = useState(false);
@@ -233,10 +233,10 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
   const loadOrders = async (silent = false) => {
     if (!silent) setHistoryLoading(true);
     try {
-      const res = await fetch('/api/rain-gateway?action=bepay-pix-status');
+      const res = await fetch('/api/rain-gateway?action=pix-status');
       const data = await res.json();
       if (res.ok) {
-        const list: BePayOrder[] = Array.isArray(data.orders) ? data.orders : [];
+        const list: PixOrder[] = Array.isArray(data.orders) ? data.orders : [];
         setOrders(list);
         if (typeof data.isSandbox === 'boolean') setIsSandbox(data.isSandbox);
         if (activeOrder?.orderId) {
@@ -253,7 +253,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
 
   const refreshSingleOrder = async (orderId: string) => {
     try {
-      const res = await fetch(`/api/rain-gateway?action=bepay-pix-status&orderId=${encodeURIComponent(orderId)}`);
+      const res = await fetch(`/api/rain-gateway?action=pix-status&orderId=${encodeURIComponent(orderId)}`);
       const data = await res.json();
       if (res.ok && data.order) {
         setActiveOrder(data.order);
@@ -310,7 +310,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch(
-          `/api/rain-gateway?action=bepay-pix-quote&direction=${direction}&amount=${amountNum.toFixed(2)}&network=TRON`
+          `/api/rain-gateway?action=pix-quote&direction=${direction}&amount=${amountNum.toFixed(2)}&network=TRON`
         );
         const data = await res.json();
         if (cancelled) return;
@@ -371,7 +371,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'bepay-pix-deposit',
+            action: 'pix-deposit',
             amountBrl: amountNum,
             payerDocument: cleanDoc || undefined,
             payerName: fullName || undefined,
@@ -388,7 +388,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            action: 'bepay-pix-withdraw',
+            action: 'pix-withdraw',
             amountUsdt: amountNum,
             keyType,
             key: pixKey.trim(),
@@ -417,7 +417,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
       const res = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'bepay-pix-simulate', orderId: activeOrder.orderId }),
+        body: JSON.stringify({ action: 'pix-simulate', orderId: activeOrder.orderId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Falha na simulação.');
@@ -438,7 +438,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
       const res = await fetch('/api/rain-gateway', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'bepay-pix-cancel', orderId: activeOrder.orderId }),
+        body: JSON.stringify({ action: 'pix-cancel', orderId: activeOrder.orderId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Falha ao cancelar ordem.');
@@ -567,7 +567,7 @@ export const BePayPixPanel: React.FC<BePayPixPanelProps> = ({
     );
   };
 
-  const renderOrderTracking = (order: BePayOrder) => {
+  const renderOrderTracking = (order: PixOrder) => {
     const isBuy = order.direction === 'BRL_TO_USDT';
     const isAwaiting = order.status === 'awaiting_deposit';
     const isDone = order.status === 'completed';

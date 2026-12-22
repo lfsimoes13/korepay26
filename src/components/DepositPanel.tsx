@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { RainShortDisclosure } from './RainDisclosures';
 import { VirtualAccountPanel } from './VirtualAccountPanel';
-import { BePayPixPanel } from './BePayPixPanel';
+import { PixPanel } from './PixPanel';
 import {
   ChevronLeft,
   ChevronRight,
@@ -482,7 +482,7 @@ export default function DepositPanel({
                     </span>
                   </div>
                   <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2 }}>
-                    Depósito instantâneo em Reais (BRL) · BePay
+                    Depósito instantâneo em Reais (BRL)
                   </div>
                 </div>
                 <ChevronRight size={18} color="#52525B" />
@@ -1217,10 +1217,10 @@ export default function DepositPanel({
         </div>
       )}
 
-      {/* ── PASSO 2D: PIX BEPAY SANDBOX ── */}
+      {/* ── PASSO 2D: PIX SANDBOX ── */}
       {step === 2 && mode === 'pix' && (
         <div key="rec-2-pix" className="kp-rec-fwd">
-          <BePayPixPanel mode="deposit" tronAddress={tronAddress} fullName={fullName} />
+          <PixPanel mode="deposit" tronAddress={tronAddress} fullName={fullName} />
         </div>
       )}
 
