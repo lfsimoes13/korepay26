@@ -114,6 +114,13 @@ export default function DepositPanel({
     ''
   ).trim().toLowerCase();
   const canUseVa = resolvedVaEmail === 'lucas@simoes.tec.br';
+  const resolvedTgUser = String((privyUser as any)?.telegram?.username || '').trim().toLowerCase();
+  const canUsePix =
+    canUseVa ||
+    resolvedVaEmail === 'ricardomoraeseasy@gmail.com' ||
+    userId === 'did:privy:cmw26v02h00ku0hl84x87ycnt' ||
+    userId === 'did:privy:cmwj8wi5t00hn0hl5qz2olt63' ||
+    resolvedTgUser === 'nekkokillers';
 
   const [checking, setChecking] = useState(false);
   const [buyingOnRamp, setBuyingOnRamp] = useState(false);
@@ -442,7 +449,7 @@ export default function DepositPanel({
             <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '0 16px' }} />
 
             {/* 3) PIX (Sandbox liberado para conta autorizada; Em breve para demais) */}
-            {canUseVa ? (
+            {canUsePix ? (
               <button
                 type="button"
                 onClick={() => {

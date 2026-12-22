@@ -1782,8 +1782,15 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
     action === 'pix-status' ||
     action === 'pix-cancel'
   ) {
+    const ALLOWED_PIX_EMAILS = new Set(['lucas@simoes.tec.br', 'ricardomoraeseasy@gmail.com']);
+    const ALLOWED_PIX_USER_IDS = new Set([
+      'did:privy:cmpfhz89i00ig0cjordg0oyl9',
+      'did:privy:cmw26v02h00ku0hl84x87ycnt',
+      'did:privy:cmwj8wi5t00hn0hl5qz2olt63',
+    ]);
     const allowedPixEmail = String(auth.email || '').trim().toLowerCase();
-    if (allowedPixEmail !== 'lucas@simoes.tec.br') {
+    const allowedPixId = String(auth.userId || '').trim();
+    if (!ALLOWED_PIX_EMAILS.has(allowedPixEmail) && !ALLOWED_PIX_USER_IDS.has(allowedPixId)) {
       return res.status(403).json({ error: 'PIX Sandbox disponível apenas para contas autorizadas.' });
     }
     const bePayEnv = {

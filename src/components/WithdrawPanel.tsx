@@ -113,6 +113,13 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
     ''
   ).trim().toLowerCase();
   const canUseVa = resolvedVaEmail === 'lucas@simoes.tec.br';
+  const resolvedTgUser = String((privyUser as any)?.telegram?.username || '').trim().toLowerCase();
+  const canUsePix =
+    canUseVa ||
+    resolvedVaEmail === 'ricardomoraeseasy@gmail.com' ||
+    userId === 'did:privy:cmw26v02h00ku0hl84x87ycnt' ||
+    userId === 'did:privy:cmwj8wi5t00hn0hl5qz2olt63' ||
+    resolvedTgUser === 'nekkokillers';
   const [walletAddress, setWalletAddress] = useState('');
 
   // Amount & submit state
@@ -731,7 +738,7 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
             <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '0 16px' }} />
 
             {/* Opção PIX (Sandbox liberado para conta autorizada) */}
-            {canUseVa && (
+            {canUsePix && (
               <>
                 <button
                   type="button"
