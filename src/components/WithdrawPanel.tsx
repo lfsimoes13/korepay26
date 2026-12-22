@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { VirtualAccountPanel } from './VirtualAccountPanel';
+import { BePayPixPanel } from './BePayPixPanel';
 import {
   ChevronLeft,
   ChevronRight,
@@ -32,13 +33,13 @@ interface WithdrawPanelProps {
   logAction?: (type: 'info' | 'success' | 'error' | 'web3', msg: string) => void;
 }
 
-type PayMode = 'korepay' | 'external';
+type PayMode = 'korepay' | 'external' | 'pix';
 type WithdrawNetwork = 'tron' | 'solana';
 type Step = 1 | 2 | 3 | 4;
 
 interface RecentPayee {
   id: string;
-  mode: PayMode;
+  mode: 'korepay' | 'external';
   label: string; // @username ou endereço resumido
   sublabel: string; // Nome completo ou "TRON (TRC-20)" / "Solana (SPL)"
   target: string; // username sem @ ou endereço completo
@@ -53,6 +54,15 @@ interface LookedUpUser {
   fullName: string;
   avatarUrl: string | null;
 }
+
+const PixIconSvg: React.FC<{ size?: number }> = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M16.24 7.76L13.12 10.88C12.5 11.5 11.5 11.5 10.88 10.88L7.76 7.76L10.59 4.93C11.37 4.15 12.63 4.15 13.41 4.93L16.24 7.76Z" fill="#32BCAD" />
+    <path d="M7.76 16.24L10.88 13.12C11.5 12.5 12.5 12.5 13.12 13.12L16.24 16.24L13.41 19.07C12.63 19.85 11.37 19.85 10.59 19.07L7.76 16.24Z" fill="#32BCAD" />
+    <path d="M4.93 10.59L7.05 8.47L9.88 11.3C10.27 11.69 10.27 12.31 9.88 12.7L7.05 15.53L4.93 13.41C4.15 12.63 4.15 11.37 4.93 10.59Z" fill="#32BCAD" />
+    <path d="M19.07 13.41L16.95 15.53L14.12 12.7C13.73 12.31 13.73 11.69 14.12 11.3L16.95 8.47L19.07 10.59C19.85 11.37 19.85 12.63 19.07 13.41Z" fill="#32BCAD" />
+  </svg>
+);
 
 const KorePayMarkSvg: React.FC<{ size?: number }> = ({ size = 24 }) => (
   <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -720,6 +730,58 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
 
             <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '0 16px' }} />
 
+            {/* Opção PIX (Sandbox liberado para conta autorizada) */}
+            {canUseVa && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('pix');
+                    setAmountStr('');
+                    goToStep(2, 'forward');
+                  }}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 14,
+                    padding: '16px 16px',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  <div style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 13,
+                    background: 'rgba(50, 188, 173, 0.14)',
+                    border: '1px solid rgba(50, 188, 173, 0.32)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <PixIconSvg size={22} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA' }}>PIX (Brasil)</span>
+                      <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999, background: 'rgba(255,107,43,0.16)', border: '1px solid rgba(255,107,43,0.35)', color: '#FF9E75' }}>
+                        Sandbox
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2 }}>
+                      Enviar em Reais via BePay · Sandbox
+                    </div>
+                  </div>
+                  <ChevronRight size={18} color="#52525B" />
+                </button>
+                <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '0 16px' }} />
+              </>
+            )}
+
             {/* Opção 3: Conta Bancária dos EUA — ACH / Wire (Em breve) */}
             <div
               aria-disabled="true"
@@ -840,8 +902,15 @@ export const WithdrawPanel: React.FC<WithdrawPanelProps> = ({
         </div>
       )}
 
+      {/* ── PASSO 2 (PIX BEPAY SANDBOX) ── */}
+      {step === 2 && mode === 'pix' && (
+        <div key="step-2-pix" className={animDir === 'forward' ? 'kp-step-forward' : 'kp-step-back'}>
+          <BePayPixPanel mode="withdraw" availableBalance={availableBalance} fullName={userName} />
+        </div>
+      )}
+
       {/* ── PASSO 2: DADOS DO DESTINATÁRIO + VALOR ── */}
-      {step === 2 && (
+      {step === 2 && mode !== 'pix' && (
         <div key="step-2" className={animDir === 'forward' ? 'kp-step-forward' : 'kp-step-back'} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {mode === 'korepay' ? (
             <>

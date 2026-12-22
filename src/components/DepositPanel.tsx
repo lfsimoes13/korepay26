@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { RainShortDisclosure } from './RainDisclosures';
 import { VirtualAccountPanel } from './VirtualAccountPanel';
+import { BePayPixPanel } from './BePayPixPanel';
 import {
   ChevronLeft,
   ChevronRight,
@@ -31,7 +32,7 @@ interface DepositPanelProps {
   onDepositSuccess?: (amount: number) => void;
 }
 
-type ReceiveMode = 'korepay' | 'stablecoin' | 'buy';
+type ReceiveMode = 'korepay' | 'stablecoin' | 'buy' | 'pix';
 type DepositNetwork = 'tron' | 'solana';
 type BuyPaymentMethod = 'BANK' | 'APPLE_PAY' | 'GOOGLE_PAY' | 'CREDIT_DEBIT_CARD';
 type BuyProvider = 'meld' | 'stripe' | 'auto';
@@ -440,42 +441,89 @@ export default function DepositPanel({
 
             <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '0 16px' }} />
 
-            {/* 3) PIX (Em breve) */}
-            <div
-              style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 14,
-                padding: '16px',
-                opacity: 0.52,
-                cursor: 'not-allowed',
-                boxSizing: 'border-box'
-              }}
-            >
-              <div style={{
-                width: 44,
-                height: 44,
-                borderRadius: 13,
-                background: 'rgba(50, 188, 173, 0.12)',
-                border: '1px solid rgba(50, 188, 173, 0.24)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}>
-                <PixIconSvg size={22} />
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA' }}>PIX</div>
-                <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2 }}>
-                  Depósito instantâneo em Reais (BRL)
+            {/* 3) PIX (Sandbox liberado para conta autorizada; Em breve para demais) */}
+            {canUseVa ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('pix');
+                  goTo(2, 'forward');
+                }}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '16px',
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 13,
+                  background: 'rgba(50, 188, 173, 0.14)',
+                  border: '1px solid rgba(50, 188, 173, 0.32)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <PixIconSvg size={22} />
                 </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA' }}>PIX</span>
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999, background: 'rgba(255,107,43,0.16)', border: '1px solid rgba(255,107,43,0.35)', color: '#FF9E75' }}>
+                      Sandbox
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2 }}>
+                    Depósito instantâneo em Reais (BRL) · BePay
+                  </div>
+                </div>
+                <ChevronRight size={18} color="#52525B" />
+              </button>
+            ) : (
+              <div
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  padding: '16px',
+                  opacity: 0.52,
+                  cursor: 'not-allowed',
+                  boxSizing: 'border-box'
+                }}
+              >
+                <div style={{
+                  width: 44,
+                  height: 44,
+                  borderRadius: 13,
+                  background: 'rgba(50, 188, 173, 0.12)',
+                  border: '1px solid rgba(50, 188, 173, 0.24)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}>
+                  <PixIconSvg size={22} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 700, color: '#FAFAFA' }}>PIX</div>
+                  <div style={{ fontSize: 12.5, color: '#8C929C', marginTop: 2 }}>
+                    Depósito instantâneo em Reais (BRL)
+                  </div>
+                </div>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 600, color: '#8C929C', padding: '4px 9px', borderRadius: 999, background: 'rgba(255,255,255,0.06)' }}>
+                  <Lock size={11} /> Em breve
+                </span>
               </div>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 600, color: '#8C929C', padding: '4px 9px', borderRadius: 999, background: 'rgba(255,255,255,0.06)' }}>
-                <Lock size={11} /> Em breve
-              </span>
-            </div>
+            )}
 
             <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '0 16px' }} />
 
@@ -1166,6 +1214,13 @@ export default function DepositPanel({
           <RainShortDisclosure includeStablecoinNote style={{ marginTop: 4 }} />
             </>
           )}
+        </div>
+      )}
+
+      {/* ── PASSO 2D: PIX BEPAY SANDBOX ── */}
+      {step === 2 && mode === 'pix' && (
+        <div key="rec-2-pix" className="kp-rec-fwd">
+          <BePayPixPanel mode="deposit" tronAddress={tronAddress} fullName={fullName} />
         </div>
       )}
 

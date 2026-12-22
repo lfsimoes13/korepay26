@@ -1774,6 +1774,63 @@ async function gatewayHandler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  if (
+    action === 'bepay-pix-quote' ||
+    action === 'bepay-pix-deposit' ||
+    action === 'bepay-pix-withdraw' ||
+    action === 'bepay-pix-simulate' ||
+    action === 'bepay-pix-status' ||
+    action === 'bepay-pix-cancel'
+  ) {
+    const allowedPixEmail = String(auth.email || '').trim().toLowerCase();
+    if (allowedPixEmail !== 'lucas@simoes.tec.br') {
+      return res.status(403).json({ error: 'PIX Sandbox disponível apenas para contas autorizadas.' });
+    }
+    const bePayEnv = {
+      apiUrl: process.env.BEPAY_API_URL || '',
+      xTenant: process.env.BEPAY_X_TENANT || '',
+      apiKey: process.env.BEPAY_API_KEY || '',
+      serviceAccount: process.env.BEPAY_SERVICE_ACCOUNT || '',
+      password: process.env.BEPAY_PASSWORD || '',
+      supabaseUrl: SUPABASE_URL,
+      supabaseKey: SUPABASE_KEY,
+    };
+    const bpMod = await import('./_bepay-pix.js');
+    if (action === 'bepay-pix-quote') {
+      const r = await bpMod.handleBePayQuote(
+        {
+          direction: String(req.query.direction || req.body?.direction || 'BRL_TO_USDT'),
+          amount: req.query.amount ?? req.body?.amount,
+          network: String(req.query.network || req.body?.network || 'TRON'),
+        },
+        bePayEnv
+      );
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'bepay-pix-deposit') {
+      const r = await bpMod.handleBePayCreateDeposit(auth.userId, req.body || {}, bePayEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'bepay-pix-withdraw') {
+      const r = await bpMod.handleBePayCreateWithdraw(auth.userId, req.body || {}, bePayEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'bepay-pix-simulate') {
+      const r = await bpMod.handleBePaySimulateDeposit(auth.userId, req.body || {}, bePayEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'bepay-pix-status') {
+      const orderId = String(req.query.orderId || req.body?.orderId || '').trim() || undefined;
+      const r = await bpMod.handleBePayGetStatus(auth.userId, orderId, bePayEnv);
+      return res.status(r.status).json(r.body);
+    }
+    if (action === 'bepay-pix-cancel') {
+      const orderId = String(req.body?.orderId || req.query.orderId || '').trim();
+      const r = await bpMod.handleBePayCancelOrder(auth.userId, orderId, bePayEnv);
+      return res.status(r.status).json(r.body);
+    }
+  }
+
   if (action === 'admin-toggle-va') {
     if (!auth.isAdmin) return res.status(403).json({ error: 'Acesso negado.' });
     const targetUserId = String(req.body?.userId || '').trim();
