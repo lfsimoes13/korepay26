@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useWallets } from '@privy-io/react-auth';
 import {
   Building2,
@@ -9,13 +10,17 @@ import {
   ArrowDownLeft,
   ShieldCheck,
   RefreshCw,
-  ExternalLink,
+  FileText,
+  X,
+  CheckCircle2,
+  ChevronDown,
   AlertTriangle,
   Clock,
   RotateCcw,
   FlaskConical,
 } from 'lucide-react';
 import { RainLongDisclosure, RAIN_STABLECOIN_DISTINCTION } from './RainDisclosures';
+import { LEGAL_DOCUMENTS } from '../constants/legalAgreements';
 
 interface VirtualAccountPanelProps {
   mode: 'deposit' | 'withdraw';
@@ -71,6 +76,11 @@ export const VirtualAccountPanel: React.FC<VirtualAccountPanelProps> = ({
   const [error, setError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
+  const [termsScrolledToEnd, setTermsScrolledToEnd] = useState(false);
+  const [termsReadProgress, setTermsReadProgress] = useState(0);
+  const termsScrollRef = useRef<HTMLDivElement>(null);
+  const vaTermsDoc = LEGAL_DOCUMENTS.virtual_account_terms;
 
   const [virtualAccount, setVirtualAccount] = useState<any>(null);
   const [paymentAccounts, setPaymentAccounts] = useState<any[]>([]);
@@ -116,6 +126,337 @@ export const VirtualAccountPanel: React.FC<VirtualAccountPanelProps> = ({
   useEffect(() => {
     loadData();
   }, []);
+
+  const openTermsModal = () => {
+    if (!termsScrolledToEnd) {
+      setTermsReadProgress(0);
+    }
+    setTermsModalOpen(true);
+  };
+
+  const handleTermsScroll = () => {
+    const el = termsScrollRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+    const pct = Math.min(100, Math.max(0, Math.round((el.scrollTop / maxScroll) * 100)));
+    setTermsReadProgress(pct);
+    if (!termsScrolledToEnd && (pct >= 92 || el.scrollTop + el.clientHeight >= el.scrollHeight - 16)) {
+      setTermsScrolledToEnd(true);
+      setTermsReadProgress(100);
+    }
+  };
+
+  useEffect(() => {
+    if (!termsModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTermsModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    const frame = requestAnimationFrame(() => {
+      const el = termsScrollRef.current;
+      if (!el) return;
+      if (!termsScrolledToEnd) {
+        el.scrollTop = 0;
+        if (el.scrollHeight <= el.clientHeight + 24) {
+          setTermsReadProgress(100);
+          setTermsScrolledToEnd(true);
+        }
+      } else {
+        setTermsReadProgress(100);
+      }
+    });
+
+    return () => {
+      cancelAnimationFrame(frame);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [termsModalOpen, termsScrolledToEnd]);
+
+  const renderTermsModal = () => {
+    if (!termsModalOpen || typeof document === 'undefined') return null;
+    return createPortal(
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="va-terms-modal-title"
+        onClick={() => setTermsModalOpen(false)}
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 9999,
+          background: 'rgba(0,0,0,0.78)',
+          backdropFilter: 'blur(8px)',
+          WebkitBackdropFilter: 'blur(8px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 16,
+        }}
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            width: '100%',
+            maxWidth: 460,
+            maxHeight: '82dvh',
+            display: 'flex',
+            flexDirection: 'column',
+            background: '#111216',
+            border: '1px solid #26282F',
+            borderRadius: 20,
+            overflow: 'hidden',
+            boxShadow: '0 24px 64px rgba(0,0,0,0.65)',
+          }}
+        >
+          {/* Header */}
+          <div style={{ background: '#0E0F13', borderBottom: '1px solid #23252C' }}>
+            <div
+              style={{
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                <div
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    background: 'rgba(255,107,43,0.14)',
+                    border: '1px solid rgba(255,107,43,0.34)',
+                    color: '#FF854F',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <FileText size={16} />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    id="va-terms-modal-title"
+                    style={{
+                      fontSize: 13.5,
+                      fontWeight: 700,
+                      color: '#FAFAFA',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {vaTermsDoc.title}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: '#9CA3AF',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      marginTop: 1,
+                    }}
+                  >
+                    {vaTermsDoc.subtitle} · Atualizado em {vaTermsDoc.lastUpdated}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                <span
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: termsScrolledToEnd ? '#34D399' : '#A1A1AA',
+                    fontVariantNumeric: 'tabular-nums',
+                    padding: '2px 7px',
+                    borderRadius: 999,
+                    background: termsScrolledToEnd ? 'rgba(52,211,153,0.12)' : 'rgba(255,255,255,0.06)',
+                  }}
+                >
+                  {termsReadProgress}%
+                </span>
+                <button
+                  type="button"
+                  aria-label="Fechar termos"
+                  onClick={() => setTermsModalOpen(false)}
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 8,
+                    border: '1px solid #26282F',
+                    background: '#171920',
+                    color: '#D4D4D8',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </div>
+            <div style={{ height: 3, width: '100%', background: '#1A1C22' }}>
+              <div
+                style={{
+                  height: '100%',
+                  width: `${termsReadProgress}%`,
+                  background: termsScrolledToEnd ? '#34D399' : '#FF6B2B',
+                  transition: 'width 0.12s ease-out, background 0.2s ease',
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Scrollable Body */}
+          <div
+            ref={termsScrollRef}
+            onScroll={handleTermsScroll}
+            style={{
+              flex: 1,
+              overflowY: 'auto',
+              padding: '18px 20px',
+              WebkitOverflowScrolling: 'touch',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 18,
+            }}
+          >
+            {vaTermsDoc.sections.map((section, idx) => (
+              <section key={idx}>
+                <h3 style={{ margin: '0 0 7px', fontSize: 13.5, fontWeight: 700, color: '#FFFFFF' }}>
+                  {section.heading}
+                </h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {section.paragraphs.map((p, pIdx) => (
+                    <p
+                      key={pIdx}
+                      style={{
+                        margin: 0,
+                        fontSize: 13,
+                        lineHeight: 1.65,
+                        color: '#D4D4D8',
+                      }}
+                    >
+                      {p}
+                    </p>
+                  ))}
+                </div>
+              </section>
+            ))}
+
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: 12,
+                background: termsScrolledToEnd ? 'rgba(52,211,153,0.08)' : '#171920',
+                border: termsScrolledToEnd ? '1px solid rgba(52,211,153,0.35)' : '1px solid #262932',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 12,
+                color: termsScrolledToEnd ? '#6EE7B7' : '#9CA3AF',
+                fontWeight: 600,
+              }}
+            >
+              <CheckCircle2 size={15} color={termsScrolledToEnd ? '#34D399' : '#71717A'} style={{ flexShrink: 0 }} />
+              <span>Fim do documento — Termos de Uso de Virtual Accounts</span>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <div
+            style={{
+              borderTop: '1px solid #23252C',
+              padding: '14px 18px',
+              background: '#0E0F13',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 11.5,
+                fontWeight: 600,
+                color: termsScrolledToEnd ? '#34D399' : '#A1A1AA',
+              }}
+            >
+              {termsScrolledToEnd ? (
+                <>
+                  <CheckCircle2 size={13} color="#34D399" style={{ flexShrink: 0 }} />
+                  <span>Leitura concluída — você já pode aceitar os termos</span>
+                </>
+              ) : (
+                <>
+                  <ChevronDown size={13} color="#FF854F" style={{ flexShrink: 0 }} />
+                  <span>Role até o final do documento para liberar o aceite</span>
+                </>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                type="button"
+                onClick={() => setTermsModalOpen(false)}
+                style={{
+                  height: 42,
+                  padding: '0 16px',
+                  borderRadius: 11,
+                  border: '1px solid #2D3039',
+                  background: '#1C1D22',
+                  color: '#E4E4E7',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                disabled={!termsScrolledToEnd}
+                onClick={() => {
+                  setTermsAccepted(true);
+                  setError('');
+                  setTermsModalOpen(false);
+                }}
+                style={{
+                  flex: 1,
+                  height: 42,
+                  borderRadius: 11,
+                  border: 'none',
+                  background: termsScrolledToEnd
+                    ? 'linear-gradient(135deg, #FF6B2B 0%, #FF8447 100%)'
+                    : '#26282F',
+                  color: termsScrolledToEnd ? '#FFFFFF' : '#71717A',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: termsScrolledToEnd ? 'pointer' : 'not-allowed',
+                  transition: 'background 0.2s ease, color 0.2s ease',
+                }}
+              >
+                Aceitar Termos e Continuar
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>,
+      document.body
+    );
+  };
 
   const copyField = (k: string, val: string) => {
     if (!val) return;
@@ -394,30 +735,52 @@ export const VirtualAccountPanel: React.FC<VirtualAccountPanelProps> = ({
               <input
                 type="checkbox"
                 checked={termsAccepted}
-                onChange={(e) => setTermsAccepted(e.target.checked)}
+                onChange={(e) => {
+                  if (e.target.checked && !termsScrolledToEnd) {
+                    openTermsModal();
+                    return;
+                  }
+                  setTermsAccepted(e.target.checked);
+                  if (e.target.checked) setError('');
+                }}
                 style={{ marginTop: 3, accentColor: '#FF6B2B' }}
               />
               <span>
                 Li e aceito os{' '}
-                <a
-                  href="/legal/virtual-account-terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openTermsModal();
+                  }}
                   style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
                     color: '#FF854F',
                     fontWeight: 700,
+                    fontSize: 'inherit',
+                    fontFamily: 'inherit',
                     textDecoration: 'underline',
                     textUnderlineOffset: 3,
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 3,
+                    gap: 4,
                   }}
                 >
                   Termos de Uso de Virtual Accounts
-                  <ExternalLink size={11} />
-                </a>{' '}
+                  <FileText size={12} />
+                </button>{' '}
                 (serviços bancários fornecidos por SSB, Member FDIC).
+                {termsScrolledToEnd && termsAccepted && (
+                  <CheckCircle2
+                    size={13}
+                    color="#34D399"
+                    style={{ display: 'inline', verticalAlign: 'middle', marginLeft: 5 }}
+                  />
+                )}
               </span>
             </label>
 
@@ -538,6 +901,7 @@ export const VirtualAccountPanel: React.FC<VirtualAccountPanelProps> = ({
 
         {renderTransfersSection()}
         {renderLongDisclosures()}
+        {renderTermsModal()}
       </div>
     );
   }
@@ -650,6 +1014,7 @@ export const VirtualAccountPanel: React.FC<VirtualAccountPanelProps> = ({
 
       {renderTransfersSection()}
       {renderLongDisclosures()}
+      {renderTermsModal()}
     </div>
   );
 };
