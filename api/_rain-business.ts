@@ -1394,6 +1394,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const userId = String(req.query.userId || req.body?.userId || '').trim();
       const email = String(req.query.email || req.body?.email || '').trim().toLowerCase();
       const listCompanies = String(req.query.listCompanies || req.body?.listCompanies || '').trim() === '1';
+      const autoSelect = String(req.query.autoSelect || req.body?.autoSelect || '').trim() === '1';
       const archivedIds = await fetchArchivedBizCompanyIds();
 
       const loadUserScope = async (targetCompanyId: string, targetUserId: string) => {
@@ -1488,6 +1489,79 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(result.status).json(result.body);
       }
 
+      if (autoSelect) {
+        const [listRes, allConsents] = await Promise.all([
+          rainFetch('/issuing/companies?limit=100'),
+          fetchAuthorizedUserConsents(),
+        ]);
+        const rawCompanies = Array.isArray(listRes.data) ? listRes.data : [];
+        const approvedCompanies = rawCompanies
+          .filter(
+            (c: any) =>
+              c?.id &&
+              !archivedIds.has(String(c.id).trim()) &&
+              String(c.applicationStatus || 'approved').toLowerCase() === 'approved'
+          )
+          .slice(0, 10);
+
+        const consentedIds = new Set(allConsents.map((c) => c.userId));
+        const availableCompanies = await Promise.all(
+          approvedCompanies.map(async (c: any) => {
+            const cid = String(c.id).trim();
+            const uRes = await rainFetch(`/issuing/users?companyId=${encodeURIComponent(cid)}&limit=50`);
+            const users = Array.isArray(uRes.data) ? uRes.data : [];
+            return {
+              id: cid,
+              name: c.name || `Company ${cid.slice(0, 6)}`,
+              status: c.applicationStatus || 'approved',
+              users: users.map((u: any) => ({
+                id: String(u.id),
+                firstName: String(u.firstName || ''),
+                lastName: String(u.lastName || ''),
+                email: String(u.email || ''),
+                applicationStatus: String(u.applicationStatus || 'approved'),
+                hasConsent: consentedIds.has(String(u.id)),
+              })),
+            };
+          })
+        );
+
+        let pickCompanyId = '';
+        let pickUserId = '';
+        for (const comp of availableCompanies) {
+          const unaccepted = comp.users.find((u: any) => !u.hasConsent);
+          if (unaccepted) {
+            pickCompanyId = comp.id;
+            pickUserId = unaccepted.id;
+            break;
+          }
+        }
+        if (!pickUserId) {
+          const firstWithUser = availableCompanies.find((comp) => comp.users.length > 0);
+          if (firstWithUser) {
+            pickCompanyId = firstWithUser.id;
+            pickUserId = firstWithUser.users[0].id;
+          }
+        }
+
+        if (!pickCompanyId || !pickUserId) {
+          return res.status(200).json({
+            company: null,
+            user: null,
+            cards: [],
+            transactions: [],
+            consent: null,
+            availableCompanies,
+          });
+        }
+
+        const result = await loadUserScope(pickCompanyId, pickUserId);
+        return res.status(result.status).json({
+          ...result.body,
+          availableCompanies,
+        });
+      }
+
       if (listCompanies) {
         const listRes = await rainFetch('/issuing/companies?limit=100');
         const rawCompanies = Array.isArray(listRes.data) ? listRes.data : [];
@@ -1534,6 +1608,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         agreementUrl = '/legal/authorized-user-agreement',
         displayName,
         limitAmount = 50000,
+        issueCard = true,
       } = req.body || {};
 
       const cleanCompanyId = String(companyId || '').trim();
@@ -1586,6 +1661,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const existingCards = (Array.isArray(cardsRes.data) ? cardsRes.data : []).filter(
         (c: any) => String(c?.userId || '').trim() === cleanUserId
       );
+      if (issueCard === false) {
+        return res.status(200).json({
+          ok: true,
+          consent: consentRecord,
+          card: existingCards[0] || null,
+          alreadyHadCard: existingCards.length > 0,
+        });
+      }
       if (existingCards.length > 0) {
         return res.status(200).json({
           ok: true,
